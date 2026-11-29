@@ -1,0 +1,223 @@
+identity:
+  author: langgenius
+  name: feishu_workspace
+  label:
+    en_US: Feishu / Lark
+    zh_Hans: 飞书
+    ja_JP: Feishu / Lark
+    ko_KR: Feishu / Lark
+  description:
+    en_US: Docs, wiki, messages, calendar, tasks, Base and Sheets in Feishu / Lark, acting as each chat user with their own sign-in
+    zh_Hans: 飞书云文档、知识库、消息、日历、任务、多维表格和电子表格；每个聊天用户以自己的飞书账号登录操作
+    ja_JP: Feishu / Lark のドキュメント、Wiki、メッセージ、カレンダー、タスク、Base、スプレッドシート。各チャットユーザーが自分のアカウントでサインインして操作します
+    ko_KR: Feishu / Lark의 문서, 위키, 메시지, 캘린더, 작업, Base, 스프레드시트를 각 채팅 사용자가 본인 로그인으로 사용
+  icon: icon.svg
+  tags:
+  - productivity
+  - social
+credentials_for_provider:
+  auth_mode:
+    type: select
+    required: false
+    default: per_user
+    label:
+      en_US: Mode
+      zh_Hans: 模式
+      ja_JP: モード
+      ko_KR: 모드
+    options:
+    - value: per_user
+      label:
+        en_US: Each user signs in (own Feishu account, for chat agents)
+        zh_Hans: 每个用户自己登录（各自的飞书账号，适用于对话 Agent）
+        ja_JP: 各ユーザーがサインイン（自分の Feishu アカウントを使用、チャットエージェント向け）
+        ko_KR: 사용자별 로그인 (본인 Feishu 계정 사용, 채팅 에이전트용)
+    - value: app
+      label:
+        en_US: App identity (the bot acts for everyone)
+        zh_Hans: 应用身份（以机器人身份操作）
+        ja_JP: アプリとして実行（ボットが全員に代わって操作）
+        ko_KR: 앱으로 실행 (봇이 모든 사용자를 대신해 작업)
+    help:
+      en_US: 'Each user signs in: the first time a chat user needs Feishu, the tool returns a sign-in link; after they sign in, the tools act as that user, with that user''s permissions. Needs the Sign-in Callback URL below and user-token scopes on the app. App identity: the tools act as the bot and only see what the bot was given access to.'
+      zh_Hans: 每个用户自己登录：聊天用户第一次用到飞书时，工具会返回登录链接；登录后，工具以该用户的身份和权限操作。需要填写下方的登录回调 URL，并为应用开通用户身份权限。应用身份：工具以机器人身份操作，只能访问机器人被授权的内容。
+      ja_JP: 各ユーザーがサインイン：チャットユーザーが初めて Feishu を必要としたときに、ツールがサインインリンクを返します。サインイン後は、ツールがそのユーザー本人として、そのユーザーの権限で操作します。下記のサインインコールバック URL と、アプリでのユーザートークンスコープの有効化が必要です。アプリとして実行：ツールはボットとして操作し、ボットにアクセス権が付与されているものだけを参照できます。
+      ko_KR: '사용자별 로그인: 채팅 사용자가 처음으로 Feishu를 사용해야 할 때 도구가 로그인 링크를 반환하며, 로그인 후에는 도구가 해당 사용자로서 그 사용자의 권한으로 작업합니다. 아래의 로그인 콜백 URL과 앱의 사용자 토큰 권한 범위가 필요합니다. 앱으로 실행: 도구가 봇으로서 작업하며, 봇에 접근 권한이 부여된 항목만 볼 수 있습니다.'
+  region:
+    type: select
+    required: false
+    default: feishu
+    label:
+      en_US: Region
+      zh_Hans: 区域
+      ja_JP: リージョン
+      ko_KR: 지역
+    options:
+    - value: feishu
+      label:
+        en_US: Feishu (China, open.feishu.cn)
+        zh_Hans: 飞书（中国，open.feishu.cn）
+        ja_JP: Feishu（中国、open.feishu.cn）
+        ko_KR: Feishu (중국, open.feishu.cn)
+    - value: lark
+      label:
+        en_US: Lark (international, open.larksuite.com)
+        zh_Hans: Lark（海外，open.larksuite.com）
+        ja_JP: Lark（国際版、open.larksuite.com）
+        ko_KR: Lark (글로벌, open.larksuite.com)
+  client_id:
+    type: text-input
+    required: true
+    label:
+      en_US: App ID
+      zh_Hans: App ID
+      ja_JP: App ID
+      ko_KR: App ID
+    placeholder:
+      en_US: cli_xxxxxxxxxxxxxxxx
+      zh_Hans: cli_xxxxxxxxxxxxxxxx
+      ja_JP: cli_xxxxxxxxxxxxxxxx
+      ko_KR: cli_xxxxxxxxxxxxxxxx
+    help:
+      en_US: Developer console > your custom app > Credentials & Basic Info.
+      zh_Hans: 开发者后台 > 你的企业自建应用 > 凭证与基础信息。
+      ja_JP: 開発者コンソール > カスタムアプリ > 認証情報と基本情報。
+      ko_KR: 개발자 콘솔 > 사용자 지정 앱 > 자격 증명 및 기본 정보.
+    url: https://open.feishu.cn/app
+  client_secret:
+    type: secret-input
+    required: true
+    label:
+      en_US: App Secret
+      zh_Hans: App Secret
+      ja_JP: App Secret
+      ko_KR: App Secret
+    help:
+      en_US: The app's secret. Per-user tokens are encrypted with a key derived from it, so rotating it signs every user out.
+      zh_Hans: 应用的密钥。每个用户的令牌都用由它派生的密钥加密，更换后所有用户都需要重新登录。
+      ja_JP: アプリのシークレット。ユーザーごとのトークンはこれから派生したキーで暗号化されるため、変更するとすべてのユーザーがサインアウトされます。
+      ko_KR: 앱의 시크릿입니다. 사용자별 토큰은 이 값에서 파생된 키로 암호화되므로, 변경하면 모든 사용자가 로그아웃됩니다.
+    url: https://open.feishu.cn/app
+  redirect_uri:
+    type: text-input
+    required: false
+    label:
+      en_US: Sign-in Callback URL
+      zh_Hans: 登录回调 URL
+      ja_JP: サインインコールバック URL
+      ko_KR: 로그인 콜백 URL
+    placeholder:
+      en_US: Only for "Each user signs in", e.g. https://dify.example.com/e/xxxx/feishu/callback
+      zh_Hans: 仅用于“每个用户自己登录”，例如 https://dify.example.com/e/xxxx/feishu/callback
+      ja_JP: 「各ユーザーがサインイン」の場合のみ。例：https://dify.example.com/e/xxxx/feishu/callback
+      ko_KR: '"사용자별 로그인"에만 사용합니다. 예: https://dify.example.com/e/xxxx/feishu/callback'
+    help:
+      en_US: Create this plugin's "Feishu sign-in" endpoint (plugin details > Endpoints), paste its /feishu/callback URL here, and add the same URL to the app's Redirect URLs (developer console > Security Settings).
+      zh_Hans: 先创建本插件的 “Feishu sign-in” 端点（插件详情 > 端点），把它的 /feishu/callback URL 粘贴到这里，并把同一个 URL 加到应用的重定向 URL（开发者后台 > 安全设置）。
+      ja_JP: このプラグインの「Feishu sign-in」エンドポイント（プラグイン詳細 > エンドポイント）を作成し、その /feishu/callback URL をここに貼り付けてください。同じ URL をアプリのリダイレクト URL（開発者コンソール > セキュリティ設定）にも追加してください。
+      ko_KR: 이 플러그인의 "Feishu sign-in" 엔드포인트를 생성(플러그인 세부 정보 > 엔드포인트)하고, 해당 /feishu/callback URL을 여기에 붙여넣은 다음, 같은 URL을 앱의 리디렉션 URL(개발자 콘솔 > 보안 설정)에 추가하세요.
+  scopes:
+    type: text-input
+    required: false
+    label:
+      en_US: Scopes (optional)
+      zh_Hans: 权限范围（可选）
+      ja_JP: スコープ（任意）
+      ko_KR: 권한 범위(선택 사항)
+    placeholder:
+      en_US: Leave blank for the default set
+      zh_Hans: 留空使用默认权限
+      ja_JP: 空欄の場合はデフォルトのセットを使用
+      ko_KR: 기본 권한 범위를 사용하려면 비워 두세요
+    help:
+      en_US: Space-separated user-token scopes to request at sign-in. Every scope must be enabled for the app, or Feishu refuses the sign-in. offline_access is always added. Leave blank to request what all tools need.
+      zh_Hans: 登录时申请的用户身份权限，空格分隔。每个权限都必须已为应用开通，否则飞书会拒绝登录。始终会加上 offline_access。留空则申请全部工具所需的权限。
+      ja_JP: サインイン時に要求するユーザートークンスコープ（スペース区切り）。各スコープはアプリで有効化されている必要があり、有効化されていない場合 Feishu はサインインを拒否します。offline_access は常に追加されます。空欄の場合は、すべてのツールに必要なスコープを要求します。
+      ko_KR: 로그인 시 요청할 사용자 토큰 권한 범위이며 공백으로 구분합니다. 모든 권한 범위가 앱에서 활성화되어 있어야 하며, 그렇지 않으면 Feishu가 로그인을 거부합니다. offline_access는 항상 추가됩니다. 비워 두면 모든 도구에 필요한 권한 범위를 요청합니다.
+oauth_schema:
+  client_schema:
+  - name: client_id
+    type: text-input
+    required: true
+    label:
+      en_US: App ID
+      zh_Hans: App ID
+      ja_JP: App ID
+      ko_KR: App ID
+    url: https://open.feishu.cn/app
+  - name: client_secret
+    type: secret-input
+    required: true
+    label:
+      en_US: App Secret
+      zh_Hans: App Secret
+      ja_JP: App Secret
+      ko_KR: App Secret
+    url: https://open.feishu.cn/app
+  - name: region
+    type: select
+    required: false
+    default: feishu
+    label:
+      en_US: Region
+      zh_Hans: 区域
+      ja_JP: リージョン
+      ko_KR: 지역
+    options:
+    - value: feishu
+      label:
+        en_US: Feishu (China)
+        zh_Hans: 飞书（中国）
+        ja_JP: Feishu（中国）
+        ko_KR: Feishu (중국)
+    - value: lark
+      label:
+        en_US: Lark (international)
+        zh_Hans: Lark（海外）
+        ja_JP: Lark（国際版）
+        ko_KR: Lark (글로벌)
+  credentials_schema:
+  - name: access_token
+    type: secret-input
+    label:
+      en_US: Access Token
+      zh_Hans: 访问令牌
+      ja_JP: アクセストークン
+      ko_KR: 액세스 토큰
+  - name: refresh_token
+    type: secret-input
+    label:
+      en_US: Refresh Token
+      zh_Hans: 刷新令牌
+      ja_JP: リフレッシュトークン
+      ko_KR: 리프레시 토큰
+  - name: region
+    type: text-input
+    label:
+      en_US: Region
+      zh_Hans: 区域
+      ja_JP: リージョン
+      ko_KR: 지역
+tools:
+- tools/append_to_document.yaml
+- tools/create_base_record.yaml
+- tools/create_document.yaml
+- tools/create_event.yaml
+- tools/create_task.yaml
+- tools/current_user.yaml
+- tools/get_document_content.yaml
+- tools/list_chats.yaml
+- tools/list_events.yaml
+- tools/list_messages.yaml
+- tools/list_tasks.yaml
+- tools/list_wiki_nodes.yaml
+- tools/list_wiki_spaces.yaml
+- tools/read_sheet_range.yaml
+- tools/search_base_records.yaml
+- tools/search_documents.yaml
+- tools/send_message.yaml
+- tools/sign_out.yaml
+- tools/write_sheet_range.yaml
+extra:
+  python:
+    source: provider/feishu_workspace.py

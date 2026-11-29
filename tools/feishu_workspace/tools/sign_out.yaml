@@ -1,0 +1,30 @@
+identity:
+  name: feishu_sign_out
+  author: langgenius
+  label:
+    en_US: Sign Out of Feishu
+    zh_Hans: 退出飞书登录
+    ja_JP: Feishu からサインアウト
+    ko_KR: Feishu 로그아웃
+description:
+  human:
+    en_US: 'Each user signs in mode only: forget the current user''s Feishu sign-in for this plugin'
+    zh_Hans: 仅限“每个用户自己登录”模式：清除当前用户在本插件中的飞书登录
+    ja_JP: 「各ユーザーがサインイン」モードのみ：このプラグインにおける現在のユーザーの Feishu サインイン情報を削除
+    ko_KR: '사용자별 로그인 모드 전용: 이 플러그인에서 현재 사용자의 Feishu 로그인 정보를 삭제'
+  llm: Sign the current user out of the Feishu tools. Use only when the user asks to sign out or switch accounts.
+parameters: []
+output_schema:
+  type: object
+  properties:
+    signed_out:
+      type: boolean
+    success:
+      type: boolean
+      description: True when the tool finished; false when it stopped with an error
+    error:
+      type: string
+      description: Why the tool stopped, empty on success
+extra:
+  python:
+    source: tools/sign_out.py
