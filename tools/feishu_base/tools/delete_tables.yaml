@@ -2,6 +2,8 @@ description:
   human:
     en_US: Batch Delete Data Tables from Multidimensional Table
     zh_Hans: 批量删除多维表格中的数据表
+    ja_JP: Base のテーブルを一括削除
+    ko_KR: Base에서 데이터 테이블 일괄 삭제
   llm: A tool for batch deleting data tables from a multidimensional table. (批量删除多维表格中的数据表)
 extra:
   python:
@@ -11,51 +13,56 @@ identity:
   label:
     en_US: Delete Tables
     zh_Hans: 删除数据表
+    ja_JP: テーブルを削除
+    ko_KR: 테이블 삭제
   name: delete_tables
 parameters:
 - form: llm
   human_description:
-    en_US: Unique identifier for the multidimensional table, supports inputting document
-      URL.
+    en_US: Unique identifier for the multidimensional table, supports inputting document URL.
     zh_Hans: 多维表格的唯一标识符，支持输入文档 URL。
+    ja_JP: Base の一意の識別子。ドキュメントの URL も入力できます。
+    ko_KR: Base의 고유 식별자입니다. 문서 URL을 입력할 수도 있습니다.
   label:
     en_US: app_token
     zh_Hans: app_token
+    ja_JP: app_token
+    ko_KR: app_token
   llm_description: 多维表格的唯一标识符，支持输入文档 URL。
   name: app_token
   required: true
   type: string
 - form: llm
   human_description:
-    en_US: 'IDs of the tables to be deleted. Each operation supports deleting up to
-      50 tables. Example: ["tbl1TkhyTWDkSoZ3"]. Ensure that either table_ids or table_names
-      is not empty.
+    en_US: 'IDs of the tables to be deleted. Each operation supports deleting up to 50 tables. Example: ["tbl1TkhyTWDkSoZ3"]. Ensure that either table_ids or table_names is not empty.
 
       '
-    zh_Hans: 待删除的数据表的 ID，每次操作最多支持删除 50 个数据表。示例值：["tbl1TkhyTWDkSoZ3"]。请确保 table_ids
-      和 table_names 至少有一个不为空。
+    zh_Hans: 待删除的数据表的 ID，每次操作最多支持删除 50 个数据表。示例值：["tbl1TkhyTWDkSoZ3"]。请确保 table_ids 和 table_names 至少有一个不为空。
+    ja_JP: 削除するテーブルの ID。1 回の操作で最大 50 個のテーブルを削除できます。例：["tbl1TkhyTWDkSoZ3"]。table_ids と table_names のいずれかを必ず指定してください。
+    ko_KR: '삭제할 테이블의 ID입니다. 한 번에 최대 50개의 테이블을 삭제할 수 있습니다. 예시: ["tbl1TkhyTWDkSoZ3"]. table_ids 또는 table_names 중 하나는 비어 있지 않아야 합니다.'
   label:
     en_US: Table IDs
     zh_Hans: 数据表 ID
-  llm_description: 待删除的数据表的 ID，每次操作最多支持删除 50 个数据表。示例值：["tbl1TkhyTWDkSoZ3"]。请确保 table_ids
-    和 table_names 至少有一个不为空。
+    ja_JP: テーブル ID
+    ko_KR: 테이블 ID
+  llm_description: 待删除的数据表的 ID，每次操作最多支持删除 50 个数据表。示例值：["tbl1TkhyTWDkSoZ3"]。请确保 table_ids 和 table_names 至少有一个不为空。
   name: table_ids
   required: false
   type: string
 - form: llm
   human_description:
-    en_US: 'Names of the tables to be deleted. Each operation supports deleting up
-      to 50 tables. Example: ["Table1", "Table2"]. Ensure that either table_names
-      or table_ids is not empty.
+    en_US: 'Names of the tables to be deleted. Each operation supports deleting up to 50 tables. Example: ["Table1", "Table2"]. Ensure that either table_names or table_ids is not empty.
 
       '
-    zh_Hans: 待删除的数据表的名称，每次操作最多支持删除 50 个数据表。示例值：["数据表1", "数据表2"]。请确保 table_names 和
-      table_ids 至少有一个不为空。
+    zh_Hans: 待删除的数据表的名称，每次操作最多支持删除 50 个数据表。示例值：["数据表1", "数据表2"]。请确保 table_names 和 table_ids 至少有一个不为空。
+    ja_JP: 削除するテーブルの名前。1 回の操作で最大 50 個のテーブルを削除できます。例：["Table1", "Table2"]。table_names と table_ids のいずれかを必ず指定してください。
+    ko_KR: '삭제할 테이블의 이름입니다. 한 번에 최대 50개의 테이블을 삭제할 수 있습니다. 예시: ["Table1", "Table2"]. table_names 또는 table_ids 중 하나는 비어 있지 않아야 합니다.'
   label:
     en_US: Table Names
     zh_Hans: 数据表名称
-  llm_description: 待删除的数据表的名称，每次操作最多支持删除 50 个数据表。示例值：["数据表1", "数据表2"]。请确保 table_names
-    和 table_ids 至少有一个不为空。
+    ja_JP: テーブル名
+    ko_KR: 테이블 이름
+  llm_description: 待删除的数据表的名称，每次操作最多支持删除 50 个数据表。示例值：["数据表1", "数据表2"]。请确保 table_names 和 table_ids 至少有一个不为空。
   name: table_names
   required: false
   type: string
