@@ -1,0 +1,79 @@
+identity:
+  name: create_approval
+  author: langgenius
+  label:
+    en_US: Create Approval Request
+    zh_Hans: 发起审批
+    ja_JP: 承認申請を作成
+    ko_KR: 결재 요청 생성
+description:
+  human:
+    en_US: Submit a new approval request.
+    zh_Hans: 提交一个新的审批申请。
+    ja_JP: 新しい承認申請を提出します。
+    ko_KR: 새 결재 요청을 제출합니다.
+  llm: 'Submit an approval request. form is a JSON list of {id, type, value} for the definition''s fields (see Get Approval Form). Each user signs in: the request is submitted as the signed-in user.'
+parameters:
+- name: approval_code
+  type: string
+  required: true
+  form: llm
+  label:
+    en_US: Approval definition
+    zh_Hans: 审批定义
+    ja_JP: 承認定義
+    ko_KR: 결재 정의
+  human_description:
+    en_US: Approval code of the approval definition (from the approval admin console URL).
+    zh_Hans: 审批定义 Code（可在审批管理后台的链接中找到）。
+    ja_JP: 承認定義のコード（承認管理画面の URL に含まれます）。
+    ko_KR: 결재 정의 코드(결재 관리 콘솔 URL에서 확인).
+  llm_description: approval_code of the approval definition.
+- name: form
+  type: string
+  required: true
+  form: llm
+  label:
+    en_US: Form
+    zh_Hans: 表单
+    ja_JP: フォーム
+    ko_KR: 양식
+  human_description:
+    en_US: 'JSON list of fields, e.g. [{"id": "widget1", "type": "input", "value": "..."}].'
+    zh_Hans: '字段 JSON 列表，例如 [{"id": "widget1", "type": "input", "value": "..."}]。'
+    ja_JP: 'フィールドの JSON リスト。例：[{"id": "widget1", "type": "input", "value": "..."}]。'
+    ko_KR: '필드의 JSON 목록. 예: [{"id": "widget1", "type": "input", "value": "..."}].'
+  llm_description: 'JSON list of the form fields: [{"id": "<field id>", "type": "<field type>", "value": <value>}].'
+- name: title
+  type: string
+  required: false
+  form: llm
+  label:
+    en_US: Title
+    zh_Hans: 标题
+    ja_JP: タイトル
+    ko_KR: 제목
+  human_description:
+    en_US: Optional custom title.
+    zh_Hans: 可选的自定义标题。
+    ja_JP: 任意のタイトル。
+    ko_KR: 선택 제목.
+  llm_description: Optional custom title.
+- name: user
+  type: string
+  required: false
+  form: llm
+  label:
+    en_US: Act for (App identity only)
+    zh_Hans: 代表的用户（仅应用身份）
+    ja_JP: 代理するユーザー（アプリとして実行時のみ）
+    ko_KR: 대신할 사용자(앱으로 실행 시에만)
+  human_description:
+    en_US: 'With the ''App identity'' credential: open_id (ou_...) of the person to submit for. Ignored when each user signs in.'
+    zh_Hans: 仅“应用身份”凭证使用：要代为提交的人的 open_id（ou_...）。每个用户自己登录时忽略。
+    ja_JP: 「アプリとして実行」の認証情報でのみ使用：代理で提出するユーザーの open_id（ou_...）。各ユーザーがサインインする場合は無視されます。
+    ko_KR: '''앱으로 실행'' 자격 증명에서만 사용: 대신 제출할 사람의 open_id(ou_...). 사용자별 로그인 시에는 무시됩니다.'
+  llm_description: 'Only for the ''App identity'' credential: the open_id (ou_...) of the person to submit for. Leave empty otherwise.'
+extra:
+  python:
+    source: tools/create_approval.py

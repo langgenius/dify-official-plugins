@@ -1,0 +1,112 @@
+identity:
+  name: list_approval_tasks
+  author: langgenius
+  label:
+    en_US: List Approval Tasks
+    zh_Hans: 列出审批任务
+    ja_JP: 承認タスクの一覧
+    ko_KR: 결재 작업 목록
+description:
+  human:
+    en_US: Your pending, done, submitted or CC approval tasks.
+    zh_Hans: 列出你的待办、已办、已发起或抄送的审批。
+    ja_JP: 自分の未処理・処理済み・提出済み・CC の承認タスクを一覧表示します。
+    ko_KR: 나의 대기·완료·제출·참조 결재 작업을 나열합니다.
+  llm: 'List the user''s approval tasks: todo (waiting for the user), done, initiated, cc_unread or cc_read. Each item has instance_code and task_id for Approve / Reject / Transfer.'
+parameters:
+- name: status
+  type: select
+  required: false
+  form: llm
+  label:
+    en_US: Which tasks
+    zh_Hans: 任务类型
+    ja_JP: タスクの種類
+    ko_KR: 작업 종류
+  human_description:
+    en_US: Which list to show.
+    zh_Hans: 要查看的列表。
+    ja_JP: 表示する一覧。
+    ko_KR: 표시할 목록.
+  llm_description: todo, done, initiated, cc_unread or cc_read.
+  default: todo
+  options:
+  - value: todo
+    label:
+      en_US: Waiting for me
+      zh_Hans: 待我审批
+      ja_JP: 自分の承認待ち
+      ko_KR: 내 결재 대기
+  - value: done
+    label:
+      en_US: Done
+      zh_Hans: 已审批
+      ja_JP: 処理済み
+      ko_KR: 처리 완료
+  - value: initiated
+    label:
+      en_US: Submitted by me
+      zh_Hans: 我发起的
+      ja_JP: 自分が提出
+      ko_KR: 내가 제출
+  - value: cc_unread
+    label:
+      en_US: CC, unread
+      zh_Hans: 抄送我（未读）
+      ja_JP: CC（未読）
+      ko_KR: 참조(읽지 않음)
+  - value: cc_read
+    label:
+      en_US: CC, read
+      zh_Hans: 抄送我（已读）
+      ja_JP: CC（既読）
+      ko_KR: 참조(읽음)
+- name: user
+  type: string
+  required: false
+  form: llm
+  label:
+    en_US: Act for (App identity only)
+    zh_Hans: 代表的用户（仅应用身份）
+    ja_JP: 代理するユーザー（アプリとして実行時のみ）
+    ko_KR: 대신할 사용자(앱으로 실행 시에만)
+  human_description:
+    en_US: 'With the ''App identity'' credential: open_id (ou_...) of the person to list the tasks of. Ignored when each user signs in.'
+    zh_Hans: 仅“应用身份”凭证使用：要查看其任务的人的 open_id（ou_...）。每个用户自己登录时忽略。
+    ja_JP: 「アプリとして実行」の認証情報でのみ使用：タスクを表示するユーザーの open_id（ou_...）。各ユーザーがサインインする場合は無視されます。
+    ko_KR: '''앱으로 실행'' 자격 증명에서만 사용: 작업을 볼 사람의 open_id(ou_...). 사용자별 로그인 시에는 무시됩니다.'
+  llm_description: 'Only for the ''App identity'' credential: the open_id (ou_...) of the person to list the tasks of. Leave empty otherwise.'
+- name: page_size
+  type: number
+  required: false
+  form: llm
+  label:
+    en_US: Page size
+    zh_Hans: 每页数量
+    ja_JP: ページサイズ
+    ko_KR: 페이지 크기
+  human_description:
+    en_US: Items per page (max 200).
+    zh_Hans: 每页返回的条数（最多 200）。
+    ja_JP: 1 ページの件数（最大 200）。
+    ko_KR: 페이지당 항목 수(최대 200).
+  llm_description: How many items to return (1-200).
+  default: 20
+- name: page_token
+  type: string
+  required: false
+  form: llm
+  label:
+    en_US: Page token
+    zh_Hans: 分页标记
+    ja_JP: ページトークン
+    ko_KR: 페이지 토큰
+  human_description:
+    en_US: Leave empty for the first page; use the page_token of the previous result for the next one.
+    zh_Hans: 第一页留空；下一页填上次结果里的 page_token。
+    ja_JP: 最初のページは空のまま。次のページには前回の結果の page_token を指定します。
+    ko_KR: 첫 페이지는 비워 두고, 다음 페이지는 이전 결과의 page_token을 입력하세요.
+  llm_description: Empty for the first page; the page_token from the previous result for the next page.
+extra:
+  python:
+    source: tools/list_approval_tasks.py
