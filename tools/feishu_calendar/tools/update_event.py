@@ -2,16 +2,14 @@ from collections.abc import Generator
 from typing import Any
 from dify_plugin.entities.tool import ToolInvokeMessage
 from dify_plugin import Tool
-from tools.feishu_api_utils import FeishuRequest
+from tools.feishu_api_utils import SignInAware, FeishuRequest
 
 
-class UpdateEventTool(Tool):
+class UpdateEventTool(SignInAware, Tool):
     def _invoke(self, tool_parameters: dict[str, Any]) -> Generator[ToolInvokeMessage, None, None]:
         app_id = self.runtime.credentials.get("app_id")
         app_secret = self.runtime.credentials.get("app_secret")
-        client = FeishuRequest(
-            app_id, app_secret, self.runtime.credentials.get("api_base_url")
-        )
+        client = FeishuRequest.for_tool(self)
         event_id = tool_parameters.get("event_id")
         summary = tool_parameters.get("summary")
         description = tool_parameters.get("description")
