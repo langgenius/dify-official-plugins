@@ -1,41 +1,112 @@
 credentials_for_provider:
+  auth_mode:
+    type: select
+    required: false
+    default: app
+    label:
+      en_US: Mode
+      zh_Hans: 模式
+      ja_JP: モード
+      ko_KR: 모드
+    options:
+    - value: app
+      label:
+        en_US: App identity (the app / bot acts for everyone)
+        zh_Hans: 应用身份（以应用 / 机器人身份操作）
+        ja_JP: アプリとして実行（アプリ / ボットが全員に代わって操作）
+        ko_KR: 앱으로 실행 (앱 / 봇이 모든 사용자를 대신해 작업)
+    - value: per_user
+      label:
+        en_US: Each user signs in (every chat user acts as themselves)
+        zh_Hans: 每个用户自己登录（每个聊天用户以本人身份操作）
+        ja_JP: 各ユーザーがサインイン（各チャットユーザーが本人として操作）
+        ko_KR: 사용자별 로그인 (각 채팅 사용자가 본인으로 작업)
+    help:
+      en_US: 'App identity: the tools act as the app with a tenant_access_token. Each user signs in: the first time a chat user needs Lark, the tool replies with a sign-in link; after signing in, the tools act as that user. Needs the Sign-in Callback URL below and user token scopes on the app.'
+      zh_Hans: 应用身份：工具以应用身份（tenant_access_token）操作。每个用户自己登录：聊天用户第一次用到Lark 时，工具会回复一个登录链接；登录后工具以该用户本人身份操作。需要填写下方登录回调 URL，并为应用开通用户身份权限。
+      ja_JP: アプリとして実行：ツールは tenant_access_token を使ってアプリとして操作します。各ユーザーがサインイン：チャットユーザーが初めて Lark を必要としたときに、ツールがサインインリンクを返信します。サインイン後は、ツールがそのユーザー本人として操作します。下記のサインインコールバック URL と、アプリでのユーザートークンスコープの有効化が必要です。
+      ko_KR: '앱으로 실행: 도구가 tenant_access_token을 사용해 앱으로서 작업합니다. 사용자별 로그인: 채팅 사용자가 처음으로 Lark를 사용해야 할 때 도구가 로그인 링크로 응답하며, 로그인 후에는 도구가 해당 사용자로서 작업합니다. 아래의 로그인 콜백 URL과 앱의 사용자 토큰 권한 범위가 필요합니다.'
   app_id:
     help:
       en_US: Get your app_id and app_secret from Lark
       zh_Hans: 从 Lark 获取您的 app_id 和 app_secret
+      ja_JP: Lark から app_id と app_secret を取得してください
+      ko_KR: Lark에서 app_id와 app_secret을 발급받으세요
     label:
       en_US: APP ID
+      zh_Hans: APP ID
+      ja_JP: APP ID
+      ko_KR: APP ID
     placeholder:
       en_US: Please input your Lark app id
       zh_Hans: 请输入你的 Lark app id
+      ja_JP: Lark の app id を入力してください
+      ko_KR: Lark app id를 입력하세요
     required: true
     type: text-input
     url: https://open.larksuite.com/app
   app_secret:
     label:
       en_US: APP Secret
+      zh_Hans: APP Secret
+      ja_JP: APP Secret
+      ko_KR: APP Secret
     placeholder:
       en_US: Please input your app secret
       zh_Hans: 请输入你的 Lark app secret
+      ja_JP: app secret を入力してください
+      ko_KR: app secret을 입력하세요
     required: true
     type: secret-input
+  redirect_uri:
+    type: text-input
+    required: false
+    label:
+      en_US: Sign-in Callback URL
+      zh_Hans: 登录回调 URL
+      ja_JP: サインインコールバック URL
+      ko_KR: 로그인 콜백 URL
+    placeholder:
+      en_US: Only for Each user signs in, e.g. https://dify.example.com/e/xxxx/lark/callback
+      zh_Hans: 仅用于“每个用户自己登录”，例如 https://dify.example.com/e/xxxx/lark/callback
+      ja_JP: 「各ユーザーがサインイン」の場合のみ。例：https://dify.example.com/e/xxxx/lark/callback
+      ko_KR: '사용자별 로그인에만 사용합니다. 예: https://dify.example.com/e/xxxx/lark/callback'
+    help:
+      en_US: Create this plugin's 'Lark sign-in' endpoint (plugin details > Endpoints), paste its /lark/callback URL here, and add the same URL to the app's Redirect URLs (developer console > Security Settings).
+      zh_Hans: 先创建本插件的 “Lark sign-in” 端点（插件详情 > 端点），把它的 /lark/callback URL 粘贴到这里，并把同一个 URL 加到应用的重定向 URL（开发者后台 > 安全设置）。
+      ja_JP: このプラグインの「Lark sign-in」エンドポイント（プラグイン詳細 > エンドポイント）を作成し、その /lark/callback URL をここに貼り付けてください。同じ URL をアプリのリダイレクト URL（開発者コンソール > セキュリティ設定）にも追加してください。
+      ko_KR: 이 플러그인의 'Lark sign-in' 엔드포인트를 생성(플러그인 세부 정보 > 엔드포인트)하고, 해당 /lark/callback URL을 여기에 붙여넣은 다음, 같은 URL을 앱의 리디렉션 URL(개발자 콘솔 > 보안 설정)에 추가하세요.
+  scopes:
+    type: text-input
+    required: false
+    default: bitable:app wiki:wiki
+    label:
+      en_US: User token scopes
+      zh_Hans: 用户身份权限
+      ja_JP: ユーザートークンスコープ
+      ko_KR: 사용자 토큰 권한 범위
+    help:
+      en_US: 'Only for Each user signs in: scopes requested at sign-in, space separated. Each must be enabled for the app (Permissions & Scopes > User token scopes). offline_access is always added.'
+      zh_Hans: 仅用于“每个用户自己登录”：登录时申请的权限，空格分隔，每个都必须已为应用开通（权限管理 > 用户身份权限）。始终会加上 offline_access。
+      ja_JP: 「各ユーザーがサインイン」の場合のみ：サインイン時に要求するスコープ（スペース区切り）。各スコープはアプリで有効化されている必要があります（権限とスコープ > ユーザートークンスコープ）。offline_access は常に追加されます。
+      ko_KR: '사용자별 로그인에만 사용: 로그인 시 요청할 권한 범위이며 공백으로 구분합니다. 각 권한 범위는 앱에서 활성화되어 있어야 합니다(권한 및 범위 > 사용자 토큰 권한 범위). offline_access는 항상 추가됩니다.'
 extra:
   python:
     source: provider/lark_base.py
 identity:
   author: Doug Lea
   description:
-    en_US: 'Lark base, requires the following permissions: bitable:app.
-
-      '
-    zh_Hans: 'Lark 多维表格，需要开通以下权限: bitable:app。
-
-      '
+    en_US: Create Bases and tables, and add, update, search, read and delete records in Lark Base. Works as the app, as each chat user (per-user sign-in) or via OAuth.
+    zh_Hans: 在Lark 多维表格中创建多维表格和数据表，新增、更新、查询、读取和删除记录。支持以应用身份、每个聊天用户本人身份（各自登录）或 OAuth 授权使用。
+    ja_JP: Lark Base でベースとテーブルを作成し、レコードの追加・更新・検索・読み取り・削除を行います。アプリとして、チャットユーザー本人として（各自サインイン）、または OAuth で利用できます。
+    ko_KR: Lark Base에서 Base와 테이블을 만들고 레코드를 추가·수정·검색·조회·삭제합니다. 앱으로, 각 채팅 사용자 본인으로(사용자별 로그인), 또는 OAuth로 사용할 수 있습니다.
   icon: icon.svg
   icon_dark: icon-dark.svg
   label:
     en_US: Lark Base
     zh_Hans: Lark 多维表格
+    ja_JP: Lark Base
+    ko_KR: Lark Base
   name: lark_base
   tags:
   - social
@@ -51,3 +122,67 @@ tools:
 - tools/read_records.yaml
 - tools/get_base_info.yaml
 - tools/update_records.yaml
+- tools/sign_out.yaml
+oauth_schema:
+  client_schema:
+  - name: client_id
+    type: text-input
+    required: true
+    label:
+      en_US: App ID
+      zh_Hans: App ID
+      ja_JP: App ID
+      ko_KR: App ID
+    placeholder:
+      en_US: cli_xxxxxxxxxxxxxxxx
+      zh_Hans: cli_xxxxxxxxxxxxxxxx
+      ja_JP: cli_xxxxxxxxxxxxxxxx
+      ko_KR: cli_xxxxxxxxxxxxxxxx
+    help:
+      en_US: Lark developer console > your custom app > Credentials & Basic Info. Add Dify's OAuth callback URL for this plugin to the app's Redirect URLs (Security Settings).
+      zh_Hans: Lark 开发者后台 > 企业自建应用 > 凭证与基础信息。并把 Dify 为本插件显示的 OAuth 回调地址加入应用的重定向 URL（安全设置）。
+      ja_JP: Lark 開発者コンソール > カスタムアプリ > 認証情報と基本情報。このプラグイン用の Dify の OAuth コールバック URL を、アプリのリダイレクト URL（セキュリティ設定）に追加してください。
+      ko_KR: Lark 개발자 콘솔 > 사용자 지정 앱 > 자격 증명 및 기본 정보. 이 플러그인에 대한 Dify의 OAuth 콜백 URL을 앱의 리디렉션 URL(보안 설정)에 추가하세요.
+    url: https://open.larksuite.com/app
+  - name: client_secret
+    type: secret-input
+    required: true
+    label:
+      en_US: App Secret
+      zh_Hans: App Secret
+      ja_JP: App Secret
+      ko_KR: App Secret
+    url: https://open.larksuite.com/app
+  - name: scope
+    type: text-input
+    required: false
+    label:
+      en_US: Scopes (optional)
+      zh_Hans: 权限范围（可选）
+      ja_JP: スコープ（任意）
+      ko_KR: 권한 범위(선택 사항)
+    placeholder:
+      en_US: bitable:app wiki:wiki
+      zh_Hans: bitable:app wiki:wiki
+      ja_JP: bitable:app wiki:wiki
+      ko_KR: bitable:app wiki:wiki
+    help:
+      en_US: User token scopes to request, space separated. Each must be enabled for the app (Permissions & Scopes > User token scopes). Leave blank for the default; offline_access is always added.
+      zh_Hans: 授权时申请的用户身份权限，空格分隔，每个都必须已为应用开通（权限管理 > 用户身份权限）。留空使用默认值，始终会加上 offline_access。
+      ja_JP: 要求するユーザートークンスコープ（スペース区切り）。各スコープはアプリで有効化されている必要があります（権限とスコープ > ユーザートークンスコープ）。空欄の場合はデフォルトが使用されます。offline_access は常に追加されます。
+      ko_KR: 요청할 사용자 토큰 권한 범위이며 공백으로 구분합니다. 각 권한 범위는 앱에서 활성화되어 있어야 합니다(권한 및 범위 > 사용자 토큰 권한 범위). 기본값을 사용하려면 비워 두세요. offline_access는 항상 추가됩니다.
+  credentials_schema:
+  - name: access_token
+    type: secret-input
+    label:
+      en_US: Access Token
+      zh_Hans: 访问令牌
+      ja_JP: アクセストークン
+      ko_KR: 액세스 토큰
+  - name: refresh_token
+    type: secret-input
+    label:
+      en_US: Refresh Token
+      zh_Hans: 刷新令牌
+      ja_JP: リフレッシュトークン
+      ko_KR: 리프레시 토큰
