@@ -1,0 +1,80 @@
+identity:
+  name: search_documents
+  author: langgenius
+  label:
+    en_US: Search Documents
+    zh_Hans: 搜索文档
+    ja_JP: ドキュメントを検索
+    ko_KR: 문서 검색
+description:
+  human:
+    en_US: Search Feishu documents and wiki pages by keyword.
+    zh_Hans: 按关键词搜索飞书云文档和知识库。
+    ja_JP: キーワードで Feishu のドキュメントと Wiki を検索します。
+    ko_KR: 키워드로 Feishu 문서와 위키를 검색합니다.
+  llm: Search Feishu cloud documents and wiki pages the caller can see, by keyword. Returns title, summary, type, token and URL of each hit.
+parameters:
+- name: query
+  type: string
+  required: true
+  form: llm
+  label:
+    en_US: Keyword
+    zh_Hans: 关键词
+    ja_JP: キーワード
+    ko_KR: 키워드
+  human_description:
+    en_US: Search keyword.
+    zh_Hans: 搜索关键词。
+    ja_JP: 検索キーワード。
+    ko_KR: 검색 키워드.
+  llm_description: Search keyword.
+- name: doc_types
+  type: string
+  required: false
+  form: llm
+  label:
+    en_US: Document types
+    zh_Hans: 文档类型
+    ja_JP: ドキュメントの種類
+    ko_KR: 문서 유형
+  human_description:
+    en_US: 'Optional, comma separated: DOCX, SHEET, BITABLE, MINDNOTE, FILE, WIKI…'
+    zh_Hans: 可选，逗号分隔：DOCX、SHEET、BITABLE、MINDNOTE、FILE、WIKI 等。
+    ja_JP: 任意。カンマ区切り：DOCX、SHEET、BITABLE、MINDNOTE、FILE、WIKI など。
+    ko_KR: '선택 사항. 쉼표로 구분: DOCX, SHEET, BITABLE, MINDNOTE, FILE, WIKI 등.'
+  llm_description: Optional comma-separated filter of document types, e.g. DOCX,SHEET,BITABLE.
+- name: page_size
+  type: number
+  required: false
+  form: llm
+  label:
+    en_US: Page size
+    zh_Hans: 每页数量
+    ja_JP: ページサイズ
+    ko_KR: 페이지 크기
+  human_description:
+    en_US: Items per page (max 20).
+    zh_Hans: 每页返回的条数（最多 20）。
+    ja_JP: 1 ページの件数（最大 20）。
+    ko_KR: 페이지당 항목 수(최대 20).
+  llm_description: How many items to return (1-20).
+  default: 20
+- name: page_token
+  type: string
+  required: false
+  form: llm
+  label:
+    en_US: Page token
+    zh_Hans: 分页标记
+    ja_JP: ページトークン
+    ko_KR: 페이지 토큰
+  human_description:
+    en_US: Leave empty for the first page; use the page_token of the previous result for the next one.
+    zh_Hans: 第一页留空；下一页填上次结果里的 page_token。
+    ja_JP: 最初のページは空のまま。次のページには前回の結果の page_token を指定します。
+    ko_KR: 첫 페이지는 비워 두고, 다음 페이지는 이전 결과의 page_token을 입력하세요.
+  llm_description: Empty for the first page; the page_token from the previous result for the next page.
+extra:
+  python:
+    source: tools/search_documents.py

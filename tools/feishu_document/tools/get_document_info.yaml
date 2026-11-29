@@ -1,0 +1,34 @@
+identity:
+  name: get_document_info
+  author: langgenius
+  label:
+    en_US: Get Document Info
+    zh_Hans: 获取文档信息
+    ja_JP: ドキュメント情報を取得
+    ko_KR: 문서 정보 가져오기
+description:
+  human:
+    en_US: Title, link, owner and last change of a document.
+    zh_Hans: 获取文档的标题、链接、所有者和最近修改时间。
+    ja_JP: ドキュメントのタイトル、リンク、所有者、最終更新を取得します。
+    ko_KR: 문서의 제목, 링크, 소유자, 마지막 수정 정보를 가져옵니다.
+  llm: Get a document's title, URL, owner, creation and last modification time.
+parameters:
+- name: document_id
+  type: string
+  required: true
+  form: llm
+  label:
+    en_US: Document
+    zh_Hans: 文档
+    ja_JP: ドキュメント
+    ko_KR: 문서
+  human_description:
+    en_US: Document ID or link (a /docx/ link or a /wiki/ link to a document).
+    zh_Hans: 文档 ID 或链接（/docx/ 链接，或指向文档的 /wiki/ 链接）。
+    ja_JP: ドキュメント ID またはリンク（/docx/ リンク、またはドキュメントを指す /wiki/ リンク）。
+    ko_KR: 문서 ID 또는 링크(/docx/ 링크 또는 문서를 가리키는 /wiki/ 링크).
+  llm_description: The document ID, or the document's URL (/docx/... or a /wiki/... link to a document).
+extra:
+  python:
+    source: tools/get_document_info.py
