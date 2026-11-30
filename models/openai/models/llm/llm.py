@@ -3,7 +3,8 @@ from __future__ import annotations
 import os
 from collections.abc import Generator, Mapping
 from decimal import Decimal
-from typing import Any
+from functools import partial
+from typing import Any, cast
 from urllib.parse import urlsplit
 
 from openai import OpenAI
@@ -17,6 +18,9 @@ from dify_plugin.errors.model import CredentialsValidateFailedError
 
 from ..common_openai import GPT62_MODELS, _CommonOpenAI
 from . import chat, decisions, responses, stream as response_stream, tokens
+from ._client_cache import ClientCache
+
+_CLIENT_CACHE = ClientCache()
 
 CHAT_ONLY_PREFIXES = ("gpt-audio",)
 RESPONSES_ONLY_PREFIXES = (
@@ -107,7 +111,42 @@ class OpenAILargeLanguageModel(_CommonOpenAI, LargeLanguageModel):
         stream: bool = True,
         user: str | None = None,
     ) -> LLMResult | Generator[LLMResultChunk, None, None]:
-        client = OpenAI(**self._to_credential_kwargs(credentials))
+        generate = partial(
+            self._generate_with_client,
+            model=model,
+            credentials=credentials,
+            prompt_messages=prompt_messages,
+            model_parameters=model_parameters,
+            tools=tools,
+            stop=stop,
+            stream=stream,
+            user=user,
+        )
+        kwargs = self._to_credential_kwargs(credentials)
+        if stream and model != decisions.MODEL:
+
+            def generate_stream() -> Generator[LLMResultChunk, None, None]:
+                with _CLIENT_CACHE.acquire(OpenAI, kwargs) as client:
+                    yield from cast(
+                        Generator[LLMResultChunk, None, None], generate(client)
+                    )
+
+            return generate_stream()
+        with _CLIENT_CACHE.acquire(OpenAI, kwargs) as client:
+            return generate(client)
+
+    def _generate_with_client(
+        self,
+        client: OpenAI,
+        model: str,
+        credentials: dict,
+        prompt_messages: list[PromptMessage],
+        model_parameters: dict,
+        tools: list[PromptMessageTool] | None,
+        stop: list[str] | None,
+        stream: bool,
+        user: str | None,
+    ) -> LLMResult | Generator[LLMResultChunk, None, None]:
         if model == decisions.MODEL:
             return decisions.generate(
                 self,
