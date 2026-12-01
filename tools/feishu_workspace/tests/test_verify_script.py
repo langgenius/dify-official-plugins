@@ -8,12 +8,16 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
+import pytest
 import requests
 
 from tests.fakes import FakeResponse
 from tools import user_auth
 
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "verify_oauth.py"
+
+if not SCRIPT.exists():
+    pytest.skip("verify_oauth.py is intentionally excluded from the plugin package", allow_module_level=True)
 
 
 def load_script():
