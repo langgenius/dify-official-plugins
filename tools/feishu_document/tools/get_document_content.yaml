@@ -2,6 +2,8 @@ description:
   human:
     en_US: Get document content
     zh_Hans: 获取飞书云文档的内容
+    ja_JP: ドキュメントの内容を取得
+    ko_KR: 문서 내용 가져오기
   llm: A tool for retrieving content from Feishu cloud documents.
 extra:
   python:
@@ -11,16 +13,21 @@ identity:
   label:
     en_US: Get Document Content
     zh_Hans: 获取飞书云文档的内容
+    ja_JP: ドキュメントの内容を取得
+    ko_KR: 문서 내용 가져오기
   name: get_document_content
 parameters:
 - form: llm
   human_description:
-    en_US: Unique identifier for a Feishu document. You can also input the document's
-      URL.
+    en_US: Unique identifier for a Feishu document. You can also input the document's URL.
     zh_Hans: 飞书文档的唯一标识，支持输入文档的 URL。
+    ja_JP: Feishu ドキュメントの一意の識別子。ドキュメントの URL も入力できます。
+    ko_KR: Feishu 문서의 고유 식별자입니다. 문서 URL을 입력할 수도 있습니다.
   label:
     en_US: document_id
     zh_Hans: 飞书文档的唯一标识
+    ja_JP: ドキュメント ID
+    ko_KR: 문서 ID
   llm_description: 飞书文档的唯一标识，支持输入文档的 URL。
   name: document_id
   required: true
@@ -28,40 +35,49 @@ parameters:
 - default: markdown
   form: form
   human_description:
-    en_US: Format of the document return, optional values are text, markdown, can
-      be empty, default is markdown.
+    en_US: Format of the document return, optional values are text, markdown, can be empty, default is markdown.
     zh_Hans: 文档返回格式，可选值有 text、markdown，可以为空，默认值为 markdown。
+    ja_JP: ドキュメントの返却形式。指定可能な値は text、markdown です。空欄でも構いません。デフォルトは markdown です。
+    ko_KR: 문서 반환 형식입니다. 선택 가능한 값은 text, markdown이며 비워 둘 수 있습니다. 기본값은 markdown입니다.
   label:
     en_US: mode
     zh_Hans: 文档返回格式
+    ja_JP: 返却形式
+    ko_KR: 반환 형식
   llm_description: 文档返回格式，可选值有 text、markdown，可以为空，默认值为 markdown。
   name: mode
   options:
   - label:
       en_US: text
       zh_Hans: text
+      ja_JP: text
+      ko_KR: text
     value: text
   - label:
       en_US: markdown
       zh_Hans: markdown
+      ja_JP: markdown
+      ko_KR: markdown
     value: markdown
   required: false
   type: select
 - default: '0'
   form: form
   human_description:
-    en_US: 'Specifies the language for MentionUser, optional values are [0, 1]. 0:
-      User''s default name, 1: User''s English name, default is 0.
+    en_US: 'Specifies the language for MentionUser, optional values are [0, 1]. 0: User''s default name, 1: User''s English name, default is 0.
 
       '
     zh_Hans: '指定返回的 MentionUser，即@用户的语言，可选值有 [0,1]。0: 该用户的默认名称，1: 该用户的英文名称，默认值为 0。
 
       '
+    ja_JP: MentionUser の言語を指定します。指定可能な値は [0, 1] です。0：ユーザーのデフォルト名、1：ユーザーの英語名。デフォルトは 0 です。
+    ko_KR: 'MentionUser의 언어를 지정합니다. 선택 가능한 값은 [0, 1]입니다. 0: 사용자의 기본 이름, 1: 사용자의 영어 이름. 기본값은 0입니다.'
   label:
     en_US: lang
     zh_Hans: 指定@用户的语言
-  llm_description: '指定返回的 MentionUser，即@用户的语言，可选值有 [0,1]。0: 该用户的默认名称，1: 该用户的英文名称，默认值为
-    0。
+    ja_JP: 言語
+    ko_KR: 언어
+  llm_description: '指定返回的 MentionUser，即@用户的语言，可选值有 [0,1]。0: 该用户的默认名称，1: 该用户的英文名称，默认值为 0。
 
     '
   name: lang
@@ -69,10 +85,14 @@ parameters:
   - label:
       en_US: User's default name
       zh_Hans: 用户的默认名称
+      ja_JP: ユーザーのデフォルト名
+      ko_KR: 사용자의 기본 이름
     value: '0'
   - label:
       en_US: User's English name
       zh_Hans: 用户的英文名称
+      ja_JP: ユーザーの英語名
+      ko_KR: 사용자의 영어 이름
     value: '1'
   required: false
   type: select
