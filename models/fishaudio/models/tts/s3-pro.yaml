@@ -1,0 +1,6 @@
+model: s3-pro
+model_type: tts
+model_properties:
+  audio_type: 'mp3'
+  max_workers: 5
+  word_limit: 1000
