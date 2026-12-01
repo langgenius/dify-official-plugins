@@ -1,0 +1,62 @@
+identity:
+  name: feishu_append_to_document
+  author: langgenius
+  label:
+    en_US: Append to Document
+    zh_Hans: 追加文档内容
+    ja_JP: ドキュメントに追記
+    ko_KR: 문서에 추가
+description:
+  human:
+    en_US: Append text to the end of a Feishu document
+    zh_Hans: 在飞书文档末尾追加文本
+    ja_JP: Feishu ドキュメントの末尾にテキストを追加
+    ko_KR: Feishu 문서 끝에 텍스트 추가
+  llm: Append plain text to the end of a Feishu docx document (one paragraph per line).
+parameters:
+- name: document
+  type: string
+  required: true
+  form: llm
+  label:
+    en_US: Document
+    zh_Hans: 文档
+    ja_JP: ドキュメント
+    ko_KR: 문서
+  human_description:
+    en_US: Document URL, wiki page URL, or document ID.
+    zh_Hans: Document URL, wiki page URL, or document ID.
+    ja_JP: ドキュメントの URL、Wiki ページの URL、またはドキュメント ID。
+    ko_KR: 문서 URL, 위키 페이지 URL 또는 문서 ID입니다.
+  llm_description: Document URL, wiki page URL, or document ID.
+- name: content
+  type: string
+  required: true
+  form: llm
+  label:
+    en_US: Content
+    zh_Hans: 内容
+    ja_JP: 内容
+    ko_KR: 내용
+  human_description:
+    en_US: Text to append; each line becomes a paragraph.
+    zh_Hans: Text to append; each line becomes a paragraph.
+    ja_JP: 追加するテキスト。各行が 1 つの段落になります。
+    ko_KR: 추가할 텍스트입니다. 각 줄이 하나의 단락이 됩니다.
+  llm_description: Text to append; each line becomes a paragraph.
+output_schema:
+  type: object
+  properties:
+    document_id:
+      type: string
+    paragraphs:
+      type: integer
+    success:
+      type: boolean
+      description: True when the tool finished; false when it stopped with an error
+    error:
+      type: string
+      description: Why the tool stopped, empty on success
+extra:
+  python:
+    source: tools/append_to_document.py
