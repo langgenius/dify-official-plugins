@@ -62,7 +62,8 @@ Reference: https://github.com/langgenius/dify-official-plugins/blob/main/.assets
 ## Version
 
 - [ ] Bumped top-level `version` in `manifest.yaml` (not the one under `meta`)
-- [ ] `dify_plugin>=0.3.0,<0.11.0` is declared in `pyproject.toml` and locked in `uv.lock` (or kept in `requirements.txt` for legacy plugins without `uv.lock`) — [SDK docs](https://github.com/langgenius/dify-plugin-sdks/blob/main/python/README.md)
+- [ ] The `dify_plugin` dependency is declared in `pyproject.toml` and locked in `uv.lock` (or kept in `requirements.txt` for legacy plugins without `uv.lock`) — [SDK docs](https://github.com/langgenius/dify-plugin-sdks/blob/main/python/README.md)
+  - Use `>=0.3.0,<0.11.0` by default. If the plugin requires a different SDK range, note that range and the Dify version tested for reviewer approval.
 
 <!--
 Version format: MAJOR.MINOR.PATCH — each segment may be 2 digits (e.g. 10.11.22)
