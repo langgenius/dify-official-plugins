@@ -2,6 +2,8 @@ description:
   human:
     en_US: Get Spreadsheet
     zh_Hans: 获取电子表格信息
+    ja_JP: スプレッドシートを取得
+    ko_KR: 스프레드시트 가져오기
   llm: A tool for getting information from spreadsheets. (获取电子表格信息)
 extra:
   python:
@@ -11,15 +13,21 @@ identity:
   label:
     en_US: Get Spreadsheet
     zh_Hans: 获取电子表格信息
+    ja_JP: スプレッドシートを取得
+    ko_KR: 스프레드시트 가져오기
   name: get_spreadsheet
 parameters:
 - form: llm
   human_description:
     en_US: Spreadsheet token, supports input of spreadsheet URL.
     zh_Hans: 电子表格 token，支持输入电子表格 URL。
+    ja_JP: スプレッドシート token。スプレッドシートの URL も入力できます。
+    ko_KR: 스프레드시트 토큰입니다. 스프레드시트 URL을 입력할 수도 있습니다.
   label:
     en_US: Spreadsheet Token
     zh_Hans: 电子表格 token
+    ja_JP: スプレッドシート token
+    ko_KR: 스프레드시트 토큰
   llm_description: 电子表格 token，支持输入电子表格 URL。
   name: spreadsheet_token
   required: true
@@ -27,26 +35,35 @@ parameters:
 - default: open_id
   form: form
   human_description:
-    en_US: User ID type, optional values are open_id, union_id, user_id, with a default
-      value of open_id.
+    en_US: User ID type, optional values are open_id, union_id, user_id, with a default value of open_id.
     zh_Hans: 用户 ID 类型，可选值有 open_id、union_id、user_id，默认值为 open_id。
+    ja_JP: ユーザー ID タイプ。指定可能な値は open_id、union_id、user_id で、デフォルト値は open_id です。
+    ko_KR: 사용자 ID 유형입니다. 선택 가능한 값은 open_id, union_id, user_id이며 기본값은 open_id입니다.
   label:
     en_US: user_id_type
     zh_Hans: 用户 ID 类型
+    ja_JP: ユーザー ID タイプ
+    ko_KR: 사용자 ID 유형
   llm_description: 用户 ID 类型，可选值有 open_id、union_id、user_id，默认值为 open_id。
   name: user_id_type
   options:
   - label:
       en_US: open_id
       zh_Hans: open_id
+      ja_JP: open_id
+      ko_KR: open_id
     value: open_id
   - label:
       en_US: union_id
       zh_Hans: union_id
+      ja_JP: union_id
+      ko_KR: union_id
     value: union_id
   - label:
       en_US: user_id
       zh_Hans: user_id
+      ja_JP: user_id
+      ko_KR: user_id
     value: user_id
   required: false
   type: select
