@@ -136,7 +136,7 @@ def main() -> int:
         return 2
 
     print(f"Region {region}: sign-in {accounts_host}, API {api_host}")
-    print(f"App ID {app_id}, App Secret {mask(app_secret)}")
+    print(f"App ID {app_id}, App Secret: configured")
     print(f"Callback {redirect_uri}  (must be in the app's Redirect URLs)")
     print(f"Scopes requested: {user_auth.scope(credentials)}\n")
 
