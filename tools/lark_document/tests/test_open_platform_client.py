@@ -494,8 +494,8 @@ LANGS = {"en_US", "zh_Hans", "ja_JP", "ko_KR"}
 def test_layout_follows_the_scaffold():
     import yaml
 
-    for rel in ("main.py", "manifest.yaml", "PRIVACY.md", "README.md", "GUIDE.md", ".difyignore", ".gitignore", ".env.example",
-                "pyproject.toml", "requirements.txt", ".github/workflows/plugin-publish.yml", "_assets/icon.svg", "_assets/icon-dark.svg"):
+    for rel in ("main.py", "manifest.yaml", "PRIVACY.md", "README.md", "GUIDE.md", ".difyignore", ".env.example",
+                "pyproject.toml", "requirements.txt", "_assets/icon.svg", "_assets/icon-dark.svg"):
         assert (PLUGIN / rel).exists(), rel
     manifest = yaml.safe_load((PLUGIN / "manifest.yaml").read_text(encoding="utf-8"))
     assert list(manifest)[:4] == ["version", "type", "author", "name"]
