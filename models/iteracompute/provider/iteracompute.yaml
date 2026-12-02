@@ -1,0 +1,160 @@
+identity:
+  author: langgenius
+  name: iteracompute
+  label:
+    en_US: IteraCompute
+    zh_Hans: IteraCompute
+    ja_JP: IteraCompute
+    pt_BR: IteraCompute
+  description:
+    en_US: Unified API gateway for frontier LLMs (Claude, GPT, Gemini, DeepSeek, Qwen, Kimi, MiniMax, GLM).
+    zh_Hans: 统一的前沿大模型 API 网关，支持 Claude、GPT、Gemini、DeepSeek、Qwen、Kimi、MiniMax 与 GLM。
+    ja_JP: フロンティアLLM向けの統合APIゲートウェイ。
+    pt_BR: Gateway de API unificado para LLMs de ponta.
+  icon: icon.svg
+background: "#EEF6FF"
+configurate_methods:
+  - predefined-model
+  - customizable-model
+extra:
+  python:
+    provider_source: provider/iteracompute.py
+    model_sources:
+      - "models/llm/llm.py"
+help:
+  title:
+    en_US: Get your API key from IteraCompute
+    zh_Hans: 从 IteraCompute 获取 API Key
+    ja_JP: IteraCompute から API キーを取得
+    pt_BR: Obtenha sua chave de API no IteraCompute
+  url:
+    en_US: https://iteracompute.com/
+    zh_Hans: https://iteracompute.com/
+    ja_JP: https://iteracompute.com/
+    pt_BR: https://iteracompute.com/
+supported_model_types:
+  - llm
+icon_large:
+  en_US: icon.svg
+icon_large_dark:
+  en_US: icon.svg
+icon_small:
+  en_US: icon.svg
+icon_small_dark:
+  en_US: icon.svg
+label:
+  en_US: IteraCompute
+  zh_Hans: IteraCompute
+  ja_JP: IteraCompute
+  pt_BR: IteraCompute
+model_credential_schema:
+  credential_form_schemas:
+    - variable: api_key
+      label:
+        en_US: API Key
+        zh_Hans: API 密钥
+        ja_JP: API キー
+        pt_BR: Chave da API
+      type: secret-input
+      required: true
+      placeholder:
+        en_US: Enter your IteraCompute API Key
+        zh_Hans: 在此输入您的 IteraCompute API Key
+        ja_JP: IteraCompute API キーを入力してください
+        pt_BR: Digite sua chave de API do IteraCompute
+    - variable: endpoint_url
+      label:
+        en_US: API Base URL
+        zh_Hans: API Base URL
+        ja_JP: API Base URL
+        pt_BR: URL Base da API
+      type: text-input
+      required: false
+      placeholder:
+        en_US: https://api.iteracompute.com/v1
+        zh_Hans: https://api.iteracompute.com/v1
+        ja_JP: https://api.iteracompute.com/v1
+        pt_BR: https://api.iteracompute.com/v1
+    - variable: mode
+      label:
+        en_US: Completion mode
+        zh_Hans: 对话模式
+        ja_JP: 完了モード
+        pt_BR: Modo de conclusão
+      type: select
+      required: false
+      default: chat
+      options:
+        - label:
+            en_US: Chat
+            zh_Hans: 对话
+            ja_JP: チャット
+            pt_BR: Chat
+          value: chat
+        - label:
+            en_US: Completion
+            zh_Hans: 补全
+            ja_JP: 完了
+            pt_BR: Conclusão
+          value: completion
+      placeholder:
+        en_US: Select completion mode
+        zh_Hans: 选择对话类型
+        ja_JP: 完了モードを選択
+        pt_BR: Selecione o modo de conclusão
+      show_on:
+        - variable: __model_type
+          value: llm
+  model:
+    label:
+      en_US: Model Name
+      zh_Hans: 模型名称
+      ja_JP: モデル名
+      pt_BR: Nome do Modelo
+    placeholder:
+      en_US: Enter full model ID (e.g. anthropic/claude-sonnet-5-5)
+      zh_Hans: 输入完整模型 ID（例如 anthropic/claude-sonnet-5-5）
+      ja_JP: "モデルIDを入力してください（例: anthropic/claude-sonnet-5-5）"
+      pt_BR: Digite o ID completo do modelo (ex. anthropic/claude-sonnet-5-5)
+models:
+  llm:
+    position: models/llm/_position.yaml
+    predefined:
+      - models/llm/Auto.yaml
+      - models/llm/anthropic/*.yaml
+      - models/llm/deepseek/*.yaml
+      - models/llm/gemini/*.yaml
+      - models/llm/minimax/*.yaml
+      - models/llm/moonshotai/*.yaml
+      - models/llm/openai/*.yaml
+      - models/llm/qwen/*.yaml
+      - models/llm/z-ai/*.yaml
+provider: iteracompute
+provider_credential_schema:
+  credential_form_schemas:
+    - variable: api_key
+      label:
+        en_US: API Key
+        zh_Hans: API 密钥
+        ja_JP: API キー
+        pt_BR: Chave da API
+      type: secret-input
+      required: true
+      placeholder:
+        en_US: Enter your IteraCompute API Key
+        zh_Hans: 在此输入您的 IteraCompute API Key
+        ja_JP: IteraCompute API キーを入力してください
+        pt_BR: Digite sua chave de API do IteraCompute
+    - variable: endpoint_url
+      label:
+        en_US: API Base URL
+        zh_Hans: API Base URL
+        ja_JP: API Base URL
+        pt_BR: URL Base da API
+      type: text-input
+      required: false
+      placeholder:
+        en_US: https://api.iteracompute.com/v1
+        zh_Hans: https://api.iteracompute.com/v1
+        ja_JP: https://api.iteracompute.com/v1
+        pt_BR: https://api.iteracompute.com/v1

@@ -1,0 +1,38 @@
+version: 0.0.1
+type: plugin
+author: langgenius
+name: iteracompute
+label:
+  en_US: IteraCompute
+  zh_Hans: IteraCompute
+  ja_JP: IteraCompute
+  pt_BR: IteraCompute
+description:
+  en_US: Unified OpenAI-compatible AI model gateway providing access to Claude, GPT, Gemini, DeepSeek, Qwen, Kimi, MiniMax, and GLM models with one API key.
+  zh_Hans: 统一的 OpenAI 兼容 AI 模型网关，一个 API Key 即可调用 Claude、GPT、Gemini、DeepSeek、Qwen、Kimi、MiniMax 与 GLM 等主流大模型。
+  ja_JP: 1つのAPIキーでClaude、GPT、Gemini、DeepSeek、Qwen、Kimi、MiniMax、GLMモデルにアクセスできる統合OpenAI互換AIゲートウェイ。
+  pt_BR: Gateway unificado de modelos de IA compatível com OpenAI oferecendo acesso a Claude, GPT, Gemini, DeepSeek, Qwen, Kimi, MiniMax e GLM com uma única chave de API.
+icon: icon.svg
+icon_dark: icon.svg
+resource:
+  memory: 268435456
+  permission:
+    model:
+      enabled: true
+      llm: true
+plugins:
+  models:
+    - provider/iteracompute.yaml
+meta:
+  version: 0.0.1
+  arch:
+    - amd64
+    - arm64
+  runner:
+    language: python
+    version: "3.12"
+    entrypoint: main
+  minimum_dify_version: 1.0.0
+created_at: "2026-12-02T00:00:00Z"
+privacy: PRIVACY.md
+verified: false
