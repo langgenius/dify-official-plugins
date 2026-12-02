@@ -74,3 +74,5 @@ If you need stronger isolation for STT recognition, set `TONGYI_STT_SUBPROCESS=1
 The plugin calls the DashScope 1.x API surface (`dashscope.Generation`, `dashscope.MultiModalConversation`, `dashscope.get_tokenizer`, `dashscope.api_entities.dashscope_response`, `dashscope.common.error`). dashscope 2.x keeps this surface available through its built-in `legacy_1x` compatibility layer, so the `dashscope>=1.27.4` requirement resolves to 2.x without plugin code changes; the lockfile currently ships dashscope 2.0.1.
 
 Verified against dashscope 2.1.4 on Python 3.12 with real API calls through `TongyiLargeLanguageModel.invoke`: non-streaming completion and streaming (`stream=True` with `incremental_output=True`) both pass, including chunk aggregation and usage reporting.
+
+References: [dashscope Python SDK repository](https://github.com/dashscope/dashscope-sdk-python), [SDK documentation](https://dashscope.github.io/dashscope-sdk-python/), [1.x migration guide](https://dashscope.github.io/dashscope-sdk-python/migration/), [Legacy 1.x API reference](https://dashscope.github.io/dashscope-sdk-python/reference/legacy/).
