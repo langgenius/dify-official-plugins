@@ -247,7 +247,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
-    { name = "dify-plugin", specifier = ">=0.10.2" },
+    { name = "dify-plugin", specifier = ">=0.10.2,<0.11.0" },
     { name = "tiktoken", specifier = ">=0.14.0" },
     { name = "transformers", specifier = ">=5.16.1" },
 ]
