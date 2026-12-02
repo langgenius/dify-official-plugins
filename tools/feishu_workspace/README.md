@@ -26,7 +26,8 @@ directly. Each chat user can sign in with their own Feishu account, so the tools
    ![App ID and App Secret](_assets/feishu-credentials.png)
 
 4. Open **Permissions & Scopes > Add permission scopes to app > User token scopes** and enable:
-   `offline_access docx:document docs:document.content:read drive:drive search:docs:read wiki:wiki im:message im:message.send_as_user im:chat:readonly calendar:calendar task:task:read task:task:write bitable:app sheets:spreadsheet`
+   `offline_access docx:document docs:document.content:read drive:drive search:docs:read wiki:wiki im:message im:message.send_as_user im:chat:readonly search:message im:message.p2p_msg:get_as_user im:message.group_msg:get_as_user contact:user.basic_profile:readonly calendar:calendar task:task:read task:task:write bitable:app sheets:spreadsheet`
+   Only need some tools? Enable just their scopes and list them in the credential's **Scopes** field (also available for OAuth).
    (for "App identity", enable the same scopes under **Tenant token scopes** and add the bot feature).
 
    ![User token scopes](_assets/feishu-scopes-user-identity.png)
@@ -50,8 +51,17 @@ directly. Each chat user can sign in with their own Feishu account, so the tools
 ## Tools
 
 Current user, sign out · search documents, create document, read document, append to document ·
-list wiki spaces, list wiki nodes · list chats, list messages, send message · list events, create event ·
+list wiki spaces, list wiki nodes · list chats, list messages, new messages, chat context, send message · list events, create event ·
 list tasks, create task · search Base records, create Base record · read / write Sheet range.
+
+### New Messages and Chat Context
+
+*New Messages* returns every message the signed-in person can see in a time window, in direct chats and groups, oldest
+first, with sender and chat names and whether the message mentions them. It uses the message search API with an empty
+keyword (`search:message`), reads each message (`im:message` plus `im:message.p2p_msg:get_as_user` /
+`im:message.group_msg:get_as_user`) and looks up names (`contact:user.basic_profile:readonly`). Poll it from a scheduled
+workflow to react to new Feishu messages. *Chat Context* reads the messages around a point in one chat or topic. Both
+act as a person, so they need the *Each user signs in* or OAuth credential.
 
 ## Privacy
 

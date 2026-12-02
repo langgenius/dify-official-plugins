@@ -18,6 +18,7 @@ No other service, proxy or relay is contacted, and no data is sent to the plugin
 ## What is sent
 
 Tool calls send the parameters you or the agent provide (document IDs, message text, event details, …) to the
-Feishu / Lark Open Platform and return its answer to Dify. Tokens and secrets never appear in tool output.
+Feishu / Lark Open Platform and return its answer to Dify. *New Messages* and *Chat Context* read the messages the signed-in person can see
+(and the names of their senders) only when a workflow or agent calls them; nothing is stored by the plugin. Tokens and secrets never appear in tool output.
 
 Data you read or write through the tools is governed by Feishu / Lark's own privacy policy and your organization's settings.
