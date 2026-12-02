@@ -49,6 +49,7 @@ SCOPE = (
     "offline_access "
     "docx:document docs:document.content:read drive:drive search:docs:read wiki:wiki "
     "im:message im:message.send_as_user im:chat:readonly "
+    "search:message im:message.p2p_msg:get_as_user im:message.group_msg:get_as_user contact:user.basic_profile:readonly "
     "calendar:calendar task:task:read task:task:write "
     "bitable:app sheets:spreadsheet"
 )

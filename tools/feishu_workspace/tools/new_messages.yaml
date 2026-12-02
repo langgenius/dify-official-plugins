@@ -1,0 +1,170 @@
+identity:
+  name: feishu_new_messages
+  author: langgenius
+  label:
+    en_US: New Messages
+    zh_Hans: 取新消息
+    ja_JP: 新着メッセージ
+    ko_KR: 새 메시지
+description:
+  human:
+    en_US: Every message you can see in a time window, in direct chats and groups,
+      with sender and chat names
+    zh_Hans: 取一段时间内你能看到的所有消息（单聊和群聊），附带发送人和会话名称
+    ja_JP: 指定した時間帯に見えるすべてのメッセージ（個別チャットとグループ）を送信者名・チャット名付きで取得
+    ko_KR: 지정한 시간대에 볼 수 있는 모든 메시지(1:1 채팅과 그룹)를 보낸 사람과 채팅 이름과 함께 가져옵니다
+  llm: List every Feishu message the signed-in person can see between start_time and
+    end_time, in direct (p2p) chats and groups, oldest first, with sender names, chat
+    names and whether it mentions them. Needs the person's own sign-in (not app identity).
+parameters:
+- name: start_time
+  type: string
+  required: true
+  form: llm
+  label:
+    en_US: From
+    zh_Hans: 开始时间
+    ja_JP: 開始時刻
+    ko_KR: 시작 시간
+  human_description:
+    en_US: ISO 8601 time, e.g. 2026-12-02T10:00:00+09:00.
+    zh_Hans: ISO 8601 时间，例如 2026-12-02T10:00:00+09:00。
+    ja_JP: 'ISO 8601 形式の時刻（例: 2026-12-02T10:00:00+09:00）。'
+    ko_KR: 'ISO 8601 시간(예: 2026-12-02T10:00:00+09:00).'
+  llm_description: Start of the window, ISO 8601.
+- name: end_time
+  type: string
+  required: false
+  form: llm
+  label:
+    en_US: To
+    zh_Hans: 结束时间
+    ja_JP: 終了時刻
+    ko_KR: 종료 시간
+  human_description:
+    en_US: ISO 8601 time; empty means now.
+    zh_Hans: ISO 8601 时间；留空表示现在。
+    ja_JP: ISO 8601 形式の時刻。空欄なら現在。
+    ko_KR: ISO 8601 시간. 비우면 현재 시각.
+  llm_description: End of the window, ISO 8601; empty means now.
+- name: chat_type
+  type: select
+  required: false
+  form: llm
+  label:
+    en_US: Chat type
+    zh_Hans: 会话类型
+    ja_JP: チャットの種類
+    ko_KR: 채팅 유형
+  human_description:
+    en_US: All, direct chats only, or groups only.
+    zh_Hans: 全部、只要单聊，或只要群聊。
+    ja_JP: すべて・個別チャットのみ・グループのみ。
+    ko_KR: 전체, 1:1 채팅만, 그룹만.
+  llm_description: all, p2p or group.
+  default: all
+  options:
+  - value: all
+    label:
+      en_US: All
+      zh_Hans: 全部
+      ja_JP: すべて
+      ko_KR: 전체
+  - value: p2p
+    label:
+      en_US: Direct chats
+      zh_Hans: 单聊
+      ja_JP: 個別チャット
+      ko_KR: 1:1 채팅
+  - value: group
+    label:
+      en_US: Groups
+      zh_Hans: 群聊
+      ja_JP: グループ
+      ko_KR: 그룹
+- name: only_at_me
+  type: boolean
+  required: false
+  form: llm
+  label:
+    en_US: Only @me
+    zh_Hans: 只要 @我 的
+    ja_JP: 自分宛て @ のみ
+    ko_KR: 나를 @한 것만
+  human_description:
+    en_US: Only messages that mention you (including @all).
+    zh_Hans: 只取 @了你 的消息（含 @所有人）。
+    ja_JP: 自分がメンションされたメッセージのみ（@all を含む）。
+    ko_KR: 나를 멘션한 메시지만(@all 포함).
+  llm_description: Only messages mentioning the person.
+  default: false
+- name: query
+  type: string
+  required: false
+  form: llm
+  label:
+    en_US: Keyword
+    zh_Hans: 关键词
+    ja_JP: キーワード
+    ko_KR: 키워드
+  human_description:
+    en_US: Optional keyword; empty returns everything in the window.
+    zh_Hans: 可选；留空返回这段时间的全部消息。
+    ja_JP: 任意。空欄なら時間帯内のすべて。
+    ko_KR: 선택 사항. 비우면 시간대의 모든 메시지.
+  llm_description: Optional keyword (max 50 characters); leave empty for all messages.
+- name: max_messages
+  type: number
+  required: false
+  form: llm
+  label:
+    en_US: Max messages
+    zh_Hans: 最多条数
+    ja_JP: 最大件数
+    ko_KR: 최대 개수
+  human_description:
+    en_US: At most this many messages (1-300).
+    zh_Hans: 最多返回多少条（1-300）。
+    ja_JP: 最大件数（1〜300）。
+    ko_KR: 최대 개수(1-300).
+  llm_description: At most this many messages (1-300).
+  default: 100
+- name: timezone
+  type: string
+  required: false
+  form: llm
+  label:
+    en_US: Time zone
+    zh_Hans: 时区
+    ja_JP: タイムゾーン
+    ko_KR: 시간대
+  human_description:
+    en_US: IANA time zone for times given without an offset, e.g. Asia/Tokyo. Default
+      UTC.
+    zh_Hans: 没写时差的时间按这个时区理解，例如 Asia/Tokyo；默认 UTC。
+    ja_JP: 'オフセットなしの時刻に使う IANA タイムゾーン（例: Asia/Tokyo）。既定は UTC。'
+    ko_KR: '오프셋 없는 시간에 적용할 IANA 시간대(예: Asia/Tokyo). 기본값 UTC.'
+  llm_description: IANA time zone for times given without an offset, e.g. Asia/Tokyo.
+    Default UTC.
+output_schema:
+  type: object
+  properties:
+    items:
+      type: array
+      items:
+        type: object
+    count:
+      type: number
+    me_open_id:
+      type: string
+    me_name:
+      type: string
+    success:
+      type: boolean
+      description: True when the tool finished; false when it stopped with an error
+    error:
+      type: string
+      description: Why the tool stopped, empty on success
+extra:
+  python:
+    source: tools/new_messages.py
