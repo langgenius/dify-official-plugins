@@ -30,6 +30,7 @@ from tools.utils import (  # noqa: E402
     _poll_job,
     _response_data,
     _submit_job,
+    call_paddleocr_api,
     download_image_from_url,
     extract_base_url,
     get_api_client_config,
@@ -357,6 +358,37 @@ def test_model_validation_rejects_cross_task_and_unknown_models():
         validate_model("HPD-Parsing", is_document_parsing=True)
 
 
+def test_vl18_model_option_submits_document_job(monkeypatch):
+    tool_yaml = load_tool_yaml("document_parsing_vl")
+    model_parameter = next(param for param in tool_yaml["parameters"] if param["name"] == "model")
+    model = model_parameter["default"]
+    assert model == "PaddleOCR-VL-1.8"
+    assert {"PaddleOCR-VL-1.8", "PaddleOCR-VL-1.6"} <= {
+        option["value"] for option in model_parameter["options"]
+    }
+
+    response = MagicMock(status_code=200)
+    response.json.return_value = {"data": {"jobId": "job-vl18"}}
+    post = MagicMock(return_value=response)
+    monkeypatch.setattr("requests.post", post)
+    monkeypatch.setattr("tools.utils._poll_job", lambda *_: ([], {}))
+
+    call_paddleocr_api(
+        model=model,
+        file_url="https://example.com/report.pdf",
+        file_path=None,
+        options={"returnMarkdownImages": False},
+        client_config={"base_url": "https://paddle.example.com", "headers": {}},
+        is_document_parsing=True,
+    )
+
+    assert post.call_args.kwargs["json"] == {
+        "fileUrl": "https://example.com/report.pdf",
+        "model": "PaddleOCR-VL-1.8",
+        "optionalPayload": {"returnMarkdownImages": False},
+    }
+
+
 def test_poll_rejects_unknown_job_state(monkeypatch):
     response = MagicMock(status_code=200, text="")
     response.json.return_value = {"code": 0, "data": {"state": "paused"}}
@@ -672,7 +704,15 @@ def test_document_parsing_sends_normalized_file_to_api(monkeypatch):
     }
 
 
-def test_document_parsing_vl_sends_normalized_file_to_api(monkeypatch):
+@pytest.mark.parametrize(
+    ("model_parameters", "expected_model"),
+    [
+        ({}, "PaddleOCR-VL-1.8"),
+        ({"model": "PaddleOCR-VL-1.8"}, "PaddleOCR-VL-1.8"),
+        ({"model": "PaddleOCR-VL-1.6"}, "PaddleOCR-VL-1.6"),
+    ],
+)
+def test_document_parsing_vl_sends_normalized_file_to_api(monkeypatch, model_parameters, expected_model):
     file = make_file(
         b"image-bytes",
         filename="scan.jpg",
@@ -693,12 +733,13 @@ def test_document_parsing_vl_sends_normalized_file_to_api(monkeypatch):
             "pageRanges": "1-3",
             "promptLabel": "undefined",
             "useLayoutDetection": True,
+            **model_parameters,
         },
     )
 
     assert "file_path" in captured["kwargs"]
     assert captured["kwargs"]["file_path"] == "temp_file.png"
-    assert captured["kwargs"]["model"] == "PaddleOCR-VL-1.6"
+    assert captured["kwargs"]["model"] == expected_model
     assert captured["kwargs"]["is_document_parsing"] is True
     assert captured["kwargs"]["page_ranges"] == "1-3"
     assert captured["kwargs"]["options"] == {"useLayoutDetection": True}
@@ -879,7 +920,6 @@ def test_document_parsing_vl_yaml_exposes_self_hosted_model():
         for parameter in load_tool_yaml("document_parsing_vl")["parameters"]
         if parameter["name"] == "model"
     )
-    assert model["default"] == "PaddleOCR-VL-1.6"
     assert SELF_HOSTED_VL_MODEL in {option["value"] for option in model["options"]}
 
 
@@ -925,7 +965,7 @@ def test_manifest_version_is_bumped():
     with open(os.path.join(PLUGIN_DIR, "manifest.yaml"), encoding="utf-8") as manifest_file:
         manifest = yaml.safe_load(manifest_file)
 
-    assert manifest["version"] == "0.4.0"
+    assert manifest["version"] == "0.4.1"
 
 
 def test_provider_validation_uses_latest_default_model(monkeypatch):

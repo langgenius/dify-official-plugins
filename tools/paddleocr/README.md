@@ -38,7 +38,7 @@ The `file` input accepts images and PDFs uploaded to Dify. The runtime also acce
 | --- | --- |
 | Text Recognition | `PP-OCRv6` (default), `PP-OCRv5`, `PP-OCRv5-latin` |
 | Document Parsing | `PP-StructureV3` |
-| Large Model Document Parsing | `PaddleOCR-VL-1.6` (default), `PaddleOCR-VL-1.5`, `PaddleOCR-VL`, `PaddleOCR-VL-1.8` (self-hosted) |
+| Large Model Document Parsing | `PaddleOCR-VL-1.8` (AI Studio default), `PaddleOCR-VL-1.6`, `PaddleOCR-VL-1.5`, `PaddleOCR-VL`, `PaddleOCR-VL-1.8` (self-hosted) |
 
 AI Studio models accept an optional PDF page range such as `2,4-6`. Self-hosted PaddleOCR-VL-1.8 processes the entire file. Both document parsing tools can skip Markdown image resources and return an additional DOCX file alongside the Markdown and JSON results.
 
