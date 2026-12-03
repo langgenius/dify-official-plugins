@@ -241,8 +241,12 @@ def download_file(base_url: str, resource: str, file_id: str, headers: dict, get
         # Get content
         file_content = content_response.content
 
-        # Determine MIME type from file extension or use default
+        # Determine MIME type from file extension. The Python runtime may not know the
+        # extension (e.g. .docx on Python 3.12 without a system MIME database), so fall
+        # back to the MIME type Graph reports for the item.
         mime_type = get_mime_type_from_filename(file_name)
+        if mime_type == "application/octet-stream":
+            mime_type = file_metadata.get("file", {}).get("mimeType") or mime_type
 
         return file_content, file_name, mime_type
 
