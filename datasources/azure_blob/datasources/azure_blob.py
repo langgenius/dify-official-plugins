@@ -12,6 +12,14 @@ from azure.core.exceptions import AzureError, ResourceNotFoundError
 logger = logging.getLogger(__name__)
 logger.setLevel(logging.DEBUG)
 
+# Python 3.12's mimetypes has no built-in entry for the Office Open XML formats. On a runtime
+# without a system MIME database these files would be reported as application/octet-stream.
+_OFFICE_MIME_TYPES = {
+    ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+}
+
 from dify_plugin.entities.datasource import (
     DatasourceMessage,
     OnlineDriveBrowseFilesRequest,
@@ -314,11 +322,19 @@ class AzureBlobDataSource(OnlineDriveDatasource):
     
     def _get_content_type(self, blob_name: str, content_settings) -> str:
         """Get content type"""
-        if content_settings and content_settings.content_type:
-            return content_settings.content_type
-        
+        return self._resolve_content_type(blob_name, content_settings.content_type if content_settings else None)
+
+    def _resolve_content_type(self, blob_name: str, content_type: Optional[str]) -> str:
+        """Use the blob's own content type unless it is missing or the generic default."""
+        # Azure stores application/octet-stream for a blob uploaded without a content type,
+        # so that value says nothing about the file.
+        if content_type and content_type != "application/octet-stream":
+            return content_type
+
         # Infer MIME type based on file extension
         mime_type, _ = mimetypes.guess_type(blob_name)
+        if not mime_type:
+            mime_type = _OFFICE_MIME_TYPES.get(os.path.splitext(blob_name)[1].lower())
         return mime_type or "application/octet-stream"
     
     def _download_file(self, request: OnlineDriveDownloadFileRequest) -> Generator[DatasourceMessage, None, None]:
@@ -401,7 +417,7 @@ class AzureBlobDataSource(OnlineDriveDatasource):
 
         with requests.get(url, stream=True, timeout=60) as resp:
             resp.raise_for_status()
-            content_type = resp.headers.get("Content-Type", "application/octet-stream")
+            content_type = self._resolve_content_type(blob_path, resp.headers.get("Content-Type"))
             file_name = os.path.basename(blob_path)
             content_length_header = resp.headers.get("Content-Length")
             try:
