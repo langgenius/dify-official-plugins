@@ -1,0 +1,220 @@
+model: "qwen-mt-flash"
+label:
+  en_US: "qwen-mt-flash"
+  zh_Hans: "qwen-mt-flash"
+model_type: llm
+features:
+  - agent-thought
+model_properties:
+  mode: chat
+  context_size: 8192
+parameter_rules:
+  - name: max_tokens
+    use_template: max_tokens
+    default: 8192
+    min: 1
+    max: 8192
+  - name: source_lang
+    type: string
+    required: true
+    default: auto
+    options:
+      - English
+      - Chinese
+      - Traditional Chinese
+      - Russian
+      - Japanese
+      - Korean
+      - Spanish
+      - French
+      - Portuguese
+      - German
+      - Italian
+      - Thai
+      - Vietnamese
+      - Indonesian
+      - Malay
+      - Arabic
+      - Hindi
+      - Hebrew
+      - Burmese
+      - Tamil
+      - Urdu
+      - Bengali
+      - Polish
+      - Dutch
+      - Romanian
+      - Turkish
+      - Khmer
+      - Lao
+      - Cantonese
+      - Czech
+      - Greek
+      - Swedish
+      - Hungarian
+      - Danish
+      - Finnish
+      - Ukrainian
+      - Bulgarian
+      - Serbian
+      - Telugu
+      - Afrikaans
+      - Armenian
+      - Assamese
+      - Asturian
+      - Basque
+      - Belarusian
+      - Bosnian
+      - Catalan
+      - Cebuano
+      - Croatian
+      - Egyptian Arabic
+      - Estonian
+      - Galician
+      - Georgian
+      - Gujarati
+      - Icelandic
+      - Javanese
+      - Kannada
+      - Kazakh
+      - Latvian
+      - Lithuanian
+      - Luxembourgish
+      - Macedonian
+      - Maithili
+      - Maltese
+      - Marathi
+      - Mesopotamian Arabic
+      - Moroccan Arabic
+      - Najdi Arabic
+      - Nepali
+      - North Azerbaijani
+      - North Levantine Arabic
+      - Northern Uzbek
+      - Norwegian Bokmål
+      - Norwegian Nynorsk
+      - Occitan
+      - Odia
+      - Pangasinan
+      - Sicilian
+      - Sindhi
+      - Sinhala
+      - Slovak
+      - Slovenian
+      - South Levantine Arabic
+      - Swahili
+      - Tagalog
+      - Ta’izzi-Adeni Arabic
+      - Tosk Albanian
+      - Tunisian Arabic
+      - Venetian
+      - Waray
+      - Welsh
+      - Western Persian
+      - auto
+  - name: target_lang
+    type: string
+    required: true
+    default: Chinese
+    options:
+      - English
+      - Chinese
+      - Traditional Chinese
+      - Russian
+      - Japanese
+      - Korean
+      - Spanish
+      - French
+      - Portuguese
+      - German
+      - Italian
+      - Thai
+      - Vietnamese
+      - Indonesian
+      - Malay
+      - Arabic
+      - Hindi
+      - Hebrew
+      - Burmese
+      - Tamil
+      - Urdu
+      - Bengali
+      - Polish
+      - Dutch
+      - Romanian
+      - Turkish
+      - Khmer
+      - Lao
+      - Cantonese
+      - Czech
+      - Greek
+      - Swedish
+      - Hungarian
+      - Danish
+      - Finnish
+      - Ukrainian
+      - Bulgarian
+      - Serbian
+      - Telugu
+      - Afrikaans
+      - Armenian
+      - Assamese
+      - Asturian
+      - Basque
+      - Belarusian
+      - Bosnian
+      - Catalan
+      - Cebuano
+      - Croatian
+      - Egyptian Arabic
+      - Estonian
+      - Galician
+      - Georgian
+      - Gujarati
+      - Icelandic
+      - Javanese
+      - Kannada
+      - Kazakh
+      - Latvian
+      - Lithuanian
+      - Luxembourgish
+      - Macedonian
+      - Maithili
+      - Maltese
+      - Marathi
+      - Mesopotamian Arabic
+      - Moroccan Arabic
+      - Najdi Arabic
+      - Nepali
+      - North Azerbaijani
+      - North Levantine Arabic
+      - Northern Uzbek
+      - Norwegian Bokmål
+      - Norwegian Nynorsk
+      - Occitan
+      - Odia
+      - Pangasinan
+      - Sicilian
+      - Sindhi
+      - Sinhala
+      - Slovak
+      - Slovenian
+      - South Levantine Arabic
+      - Swahili
+      - Tagalog
+      - Ta’izzi-Adeni Arabic
+      - Tosk Albanian
+      - Tunisian Arabic
+      - Venetian
+      - Waray
+      - Welsh
+      - Western Persian
+  - name: domains
+    type: text
+    required: false
+pricing:
+  input: "0.160000"
+  output: "0.490000"
+  unit: "0.000001"
+  currency: "USD"
+deprecated: false

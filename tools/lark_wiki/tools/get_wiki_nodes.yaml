@@ -1,13 +1,13 @@
 description:
   human:
-    en_US: 'Get the list of child nodes in Wiki, make sure the app/bot is a member
-      of the wiki space. See How to add an app as a wiki base administrator (member).
-      https://open.larksuite.com/document/server-docs/docs/wiki-v2/wiki-qa
+    en_US: 'Get the list of child nodes in Wiki, make sure the app/bot is a member of the wiki space. See How to add an app as a wiki base administrator (member). https://open.larksuite.com/document/server-docs/docs/wiki-v2/wiki-qa
 
       '
     zh_Hans: '获取知识库全部子节点列表，请确保应用/机器人为知识空间成员。参阅如何将应用添加为知识库管理员（成员）。https://open.larksuite.com/document/server-docs/docs/wiki-v2/wiki-qa
 
       '
+    ja_JP: Wiki の子ノード一覧を取得します。アプリ / ボットが Wiki スペースのメンバーであることを確認してください。アプリを Wiki の管理者（メンバー）として追加する方法を参照してください。https://open.larksuite.com/document/server-docs/docs/wiki-v2/wiki-qa
+    ko_KR: 위키의 하위 노드 목록을 가져옵니다. 앱/봇이 위키 스페이스의 멤버인지 확인하세요. 앱을 위키 관리자(멤버)로 추가하는 방법을 참고하세요. https://open.larksuite.com/document/server-docs/docs/wiki-v2/wiki-qa
   llm: A tool for getting all sub-nodes of a knowledge base.(获取知识空间子节点列表)
 extra:
   python:
@@ -17,6 +17,8 @@ identity:
   label:
     en_US: Get Wiki Nodes
     zh_Hans: 获取知识空间子节点列表
+    ja_JP: Wiki ノードを取得
+    ko_KR: 위키 노드 가져오기
   name: get_wiki_nodes
 parameters:
 - form: llm
@@ -25,9 +27,13 @@ parameters:
 
       '
     zh_Hans: 知识空间 ID，支持空间链接 URL，例如：https://lark-japan.jp.larksuite.com/wiki/settings/7431084851517718561
+    ja_JP: Wiki スペースの ID。スペースのリンク URL も指定できます。例：https://lark-japan.jp.larksuite.com/wiki/settings/7431084851517718561
+    ko_KR: '위키 스페이스의 ID입니다. 스페이스 링크 URL을 입력할 수도 있습니다. 예: https://lark-japan.jp.larksuite.com/wiki/settings/7431084851517718561'
   label:
     en_US: Space Id
     zh_Hans: 知识空间 ID
+    ja_JP: スペース ID
+    ko_KR: 스페이스 ID
   llm_description: 知识空间 ID，支持空间链接 URL，例如：https://lark-japan.jp.larksuite.com/wiki/settings/7431084851517718561
   name: space_id
   required: true
@@ -37,25 +43,29 @@ parameters:
   human_description:
     en_US: The size of each page, with a maximum value of 50.
     zh_Hans: 分页大小，最大值 50。
+    ja_JP: 1 ページあたりの件数。最大値は 50 です。
+    ko_KR: 페이지당 크기이며, 최댓값은 50입니다.
   label:
     en_US: Page Size
     zh_Hans: 分页大小
+    ja_JP: ページサイズ
+    ko_KR: 페이지 크기
   llm_description: 分页大小，最大值 50。
   name: page_size
   required: false
   type: number
 - form: llm
   human_description:
-    en_US: The pagination token. Leave empty for the first request to start from the
-      beginning; if the paginated query result has more items, a new page_token will
-      be returned, which can be used to get the next set of results.
-    zh_Hans: 分页标记，第一次请求不填，表示从头开始遍历；分页查询结果还有更多项时会同时返回新的 page_token，下次遍历可采用该 page_token
-      获取查询结果。
+    en_US: The pagination token. Leave empty for the first request to start from the beginning; if the paginated query result has more items, a new page_token will be returned, which can be used to get the next set of results.
+    zh_Hans: 分页标记，第一次请求不填，表示从头开始遍历；分页查询结果还有更多项时会同时返回新的 page_token，下次遍历可采用该 page_token 获取查询结果。
+    ja_JP: ページトークン。最初のリクエストでは空欄にすると先頭から取得します。ページング結果にさらに項目がある場合は新しい page_token が返され、次の結果の取得に使用できます。
+    ko_KR: 페이지 토큰입니다. 첫 요청에서는 비워 두면 처음부터 조회합니다. 페이지 조회 결과에 항목이 더 있으면 새 page_token이 반환되며, 이를 사용해 다음 결과를 가져올 수 있습니다.
   label:
     en_US: Page Token
     zh_Hans: 分页标记
-  llm_description: 分页标记，第一次请求不填，表示从头开始遍历；分页查询结果还有更多项时会同时返回新的 page_token，下次遍历可采用该 page_token
-    获取查询结果。
+    ja_JP: ページトークン
+    ko_KR: 페이지 토큰
+  llm_description: 分页标记，第一次请求不填，表示从头开始遍历；分页查询结果还有更多项时会同时返回新的 page_token，下次遍历可采用该 page_token 获取查询结果。
   name: page_token
   required: false
   type: string
@@ -63,9 +73,13 @@ parameters:
   human_description:
     en_US: The token of the parent node.
     zh_Hans: 父节点 token
+    ja_JP: 親ノードの token。
+    ko_KR: 상위 노드의 토큰입니다.
   label:
     en_US: Parent Node Token
     zh_Hans: 父节点 token
+    ja_JP: 親ノード token
+    ko_KR: 상위 노드 토큰
   llm_description: 父节点 token
   name: parent_node_token
   required: false

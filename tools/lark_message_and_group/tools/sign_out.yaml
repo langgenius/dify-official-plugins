@@ -1,0 +1,19 @@
+identity:
+  name: sign_out
+  author: langgenius
+  label:
+    en_US: Sign out
+    zh_Hans: 退出登录
+    ja_JP: サインアウト
+    ko_KR: 로그아웃
+description:
+  human:
+    en_US: 'Each user signs in mode: forget your Lark sign-in, e.g. to switch accounts.'
+    zh_Hans: 每个用户自己登录模式：清除你的Lark 登录，例如要切换账号时。
+    ja_JP: 各ユーザーがサインインモード：Lark のサインイン情報を削除します（アカウントを切り替える場合など）。
+    ko_KR: '사용자별 로그인 모드: Lark 로그인 정보를 삭제합니다(예: 계정을 전환할 때).'
+  llm: Signs the current user out of Lark (only for the 'Each user signs in' credential). Use it when the user asks to sign out or to switch Lark accounts.
+parameters: []
+extra:
+  python:
+    source: tools/sign_out.py

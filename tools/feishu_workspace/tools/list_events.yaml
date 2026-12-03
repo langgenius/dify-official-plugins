@@ -1,0 +1,94 @@
+identity:
+  name: feishu_list_events
+  author: langgenius
+  label:
+    en_US: List Calendar Events
+    zh_Hans: 列出日程
+    ja_JP: カレンダーの予定一覧
+    ko_KR: 캘린더 일정 목록
+description:
+  human:
+    en_US: List events on the user's Feishu calendar in a time range
+    zh_Hans: 列出用户飞书日历中某时间段的日程
+    ja_JP: ユーザーの Feishu カレンダーで、指定した期間の予定を一覧表示
+    ko_KR: 사용자의 Feishu 캘린더에서 지정한 기간의 일정 목록 조회
+  llm: List events (recurring ones expanded) on the primary Feishu calendar between start_time and end_time (at most 40 days; default the next 7 days).
+parameters:
+- name: start_time
+  type: string
+  required: false
+  form: llm
+  label:
+    en_US: From
+    zh_Hans: 开始时间
+    ja_JP: 開始日時
+    ko_KR: 시작
+  human_description:
+    en_US: ISO 8601 time. Default now.
+    zh_Hans: ISO 8601 time. Default now.
+    ja_JP: ISO 8601 形式の日時。デフォルトは現在時刻です。
+    ko_KR: ISO 8601 시간입니다. 기본값은 현재 시간입니다.
+  llm_description: ISO 8601 time. Default now.
+- name: end_time
+  type: string
+  required: false
+  form: llm
+  label:
+    en_US: To
+    zh_Hans: 结束时间
+    ja_JP: 終了日時
+    ko_KR: 종료
+  human_description:
+    en_US: ISO 8601 time. Default start + 7 days.
+    zh_Hans: ISO 8601 time. Default start + 7 days.
+    ja_JP: ISO 8601 形式の日時。デフォルトは開始 + 7 日です。
+    ko_KR: ISO 8601 시간입니다. 기본값은 시작 시간 + 7일입니다.
+  llm_description: ISO 8601 time. Default start + 7 days.
+- name: timezone
+  type: string
+  required: false
+  form: llm
+  label:
+    en_US: Time zone
+    zh_Hans: 时区
+    ja_JP: タイムゾーン
+    ko_KR: 시간대
+  human_description:
+    en_US: IANA time zone for times given without an offset, e.g. Asia/Shanghai or Asia/Tokyo. Default UTC.
+    zh_Hans: IANA time zone for times given without an offset, e.g. Asia/Shanghai or Asia/Tokyo. Default UTC.
+    ja_JP: オフセットなしで指定された時刻に適用する IANA タイムゾーン。例：Asia/Shanghai または Asia/Tokyo。デフォルトは UTC です。
+    ko_KR: '오프셋 없이 입력된 시간에 적용할 IANA 시간대입니다. 예: Asia/Shanghai 또는 Asia/Tokyo. 기본값은 UTC입니다.'
+  llm_description: IANA time zone for times given without an offset, e.g. Asia/Shanghai or Asia/Tokyo. Default UTC.
+- name: calendar_id
+  type: string
+  required: false
+  form: llm
+  label:
+    en_US: Calendar ID
+    zh_Hans: 日历 ID
+    ja_JP: カレンダー ID
+    ko_KR: 캘린더 ID
+  human_description:
+    en_US: Optional; default the primary calendar.
+    zh_Hans: Optional; default the primary calendar.
+    ja_JP: 任意。デフォルトはメインカレンダーです。
+    ko_KR: 선택 사항입니다. 기본값은 기본 캘린더입니다.
+  llm_description: Optional; default the primary calendar.
+output_schema:
+  type: object
+  properties:
+    calendar_id:
+      type: string
+    items:
+      type: array
+      items:
+        type: object
+    success:
+      type: boolean
+      description: True when the tool finished; false when it stopped with an error
+    error:
+      type: string
+      description: Why the tool stopped, empty on success
+extra:
+  python:
+    source: tools/list_events.py

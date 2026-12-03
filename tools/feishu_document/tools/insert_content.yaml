@@ -1,0 +1,93 @@
+identity:
+  name: insert_content
+  author: langgenius
+  label:
+    en_US: Insert Content
+    zh_Hans: 插入内容
+    ja_JP: コンテンツを挿入
+    ko_KR: 콘텐츠 삽입
+description:
+  human:
+    en_US: Insert Markdown under a heading of a document.
+    zh_Hans: 在文档的某个标题下插入 Markdown 内容。
+    ja_JP: ドキュメントの見出しの下に Markdown を挿入します。
+    ko_KR: 문서의 제목 아래에 Markdown을 삽입합니다.
+  llm: 'Insert Markdown content under a heading of the document: at the end of that heading''s section (default) or right after the heading.'
+parameters:
+- name: document_id
+  type: string
+  required: true
+  form: llm
+  label:
+    en_US: Document
+    zh_Hans: 文档
+    ja_JP: ドキュメント
+    ko_KR: 문서
+  human_description:
+    en_US: Document ID or link (a /docx/ link or a /wiki/ link to a document).
+    zh_Hans: 文档 ID 或链接（/docx/ 链接，或指向文档的 /wiki/ 链接）。
+    ja_JP: ドキュメント ID またはリンク（/docx/ リンク、またはドキュメントを指す /wiki/ リンク）。
+    ko_KR: 문서 ID 또는 링크(/docx/ 링크 또는 문서를 가리키는 /wiki/ 링크).
+  llm_description: The document ID, or the document's URL (/docx/... or a /wiki/... link to a document).
+- name: heading
+  type: string
+  required: true
+  form: llm
+  label:
+    en_US: Heading
+    zh_Hans: 标题
+    ja_JP: 見出し
+    ko_KR: 제목
+  human_description:
+    en_US: Text of the heading to insert under.
+    zh_Hans: 要插入到其下方的标题文字。
+    ja_JP: 挿入先の見出しのテキスト。
+    ko_KR: 아래에 삽입할 제목의 텍스트.
+  llm_description: Exact text of an existing heading in the document.
+- name: content
+  type: string
+  required: true
+  form: llm
+  label:
+    en_US: Content
+    zh_Hans: 内容
+    ja_JP: 内容
+    ko_KR: 내용
+  human_description:
+    en_US: Markdown to insert.
+    zh_Hans: 要插入的 Markdown。
+    ja_JP: 挿入する Markdown。
+    ko_KR: 삽입할 Markdown.
+  llm_description: Markdown to insert.
+- name: location
+  type: select
+  required: false
+  form: llm
+  label:
+    en_US: Location
+    zh_Hans: 位置
+    ja_JP: 場所
+    ko_KR: 장소
+  human_description:
+    en_US: Where under the heading.
+    zh_Hans: 插入到标题下的哪个位置。
+    ja_JP: 見出しの下のどこに挿入するか。
+    ko_KR: 제목 아래 어디에 넣을지.
+  llm_description: 'section_end: at the end of the heading''s section; after_heading: right after the heading.'
+  default: section_end
+  options:
+  - value: section_end
+    label:
+      en_US: End of the section
+      zh_Hans: 该节末尾
+      ja_JP: セクションの末尾
+      ko_KR: 섹션 끝
+  - value: after_heading
+    label:
+      en_US: Right after the heading
+      zh_Hans: 紧跟标题之后
+      ja_JP: 見出しの直後
+      ko_KR: 제목 바로 다음
+extra:
+  python:
+    source: tools/insert_content.py

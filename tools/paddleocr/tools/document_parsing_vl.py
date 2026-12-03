@@ -4,6 +4,11 @@ from typing import Any
 
 from dify_plugin import Tool
 from dify_plugin.entities.tool import ToolInvokeMessage
+from tools.self_hosted import (
+    SELF_HOSTED_VL_MODEL,
+    call_self_hosted_vl,
+    get_self_hosted_config,
+)
 from tools.utils import (
     DEFAULT_VL_MODEL,
     DOCX_MIME_TYPE,
@@ -32,48 +37,37 @@ def build_paddleocr_vl_options(params: dict[str, Any]) -> dict[str, Any]:
 class DocumentParsingVlTool(Tool):
     def _invoke(self, tool_parameters: dict[str, Any]) -> Generator[ToolInvokeMessage]:
         """Invoke the PaddleOCR API to parse the document images using a VLM."""
-        access_token = self.runtime.credentials.get("aistudio_access_token")
-        if not isinstance(access_token, str) or not access_token.strip():
-            raise RuntimeError(
-                "The AI Studio access token is not configured or invalid. "
-                "Please provide it in the plugin settings."
+        credentials = self.runtime.credentials
+        model = tool_parameters.get("model") or DEFAULT_VL_MODEL
+        page_ranges = tool_parameters.get("pageRanges")
+        is_self_hosted = model == SELF_HOSTED_VL_MODEL
+        if is_self_hosted:
+            self_hosted_url, self_hosted_headers = get_self_hosted_config(credentials)
+            if page_ranges and (not isinstance(page_ranges, str) or page_ranges.strip()):
+                raise RuntimeError("PDF page ranges require an AI Studio model.")
+        else:
+            client_config = get_api_client_config(
+                credentials.get("aistudio_access_token"), base_url=credentials.get("base_url")
             )
 
-        # Get base_url (optional, uses default if not provided)
-        base_url = self.runtime.credentials.get("base_url")
-
         # Normalize file input - returns (input_value, is_temp_file, file_type_code)
-        file_input, is_temp_file, _file_type_code = normalize_file_input(
+        file_input, is_temp_file, file_type = normalize_file_input(
             tool_parameters.get("file"), tool_parameters.get("fileType")
         )
 
         try:
-            # Build options from parameters
             options = build_paddleocr_vl_options(tool_parameters)
 
-            # Get API client config
-            client_config = get_api_client_config(access_token, base_url=base_url)
-
-            # Get model selection
-            model = tool_parameters.get("model") or DEFAULT_VL_MODEL
-            page_ranges = tool_parameters.get("pageRanges")
-
-            # Call API
-            if file_input.startswith(("http://", "https://")):
-                result = call_paddleocr_api(
-                    model=model,
-                    file_url=file_input,
-                    file_path=None,
-                    options=options,
-                    client_config=client_config,
-                    is_document_parsing=True,
-                    page_ranges=page_ranges,
+            if is_self_hosted:
+                result = call_self_hosted_vl(
+                    self_hosted_url, self_hosted_headers, file_input, file_type, options
                 )
             else:
+                is_url = file_input.startswith(("http://", "https://"))
                 result = call_paddleocr_api(
                     model=model,
-                    file_url=None,
-                    file_path=file_input,
+                    file_url=file_input if is_url else None,
+                    file_path=None if is_url else file_input,
                     options=options,
                     client_config=client_config,
                     is_document_parsing=True,

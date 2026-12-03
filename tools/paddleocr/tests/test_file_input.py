@@ -22,6 +22,7 @@ from tools.document_parsing_vl import (  # noqa: E402
     DocumentParsingVlTool,
     build_paddleocr_vl_options,
 )
+from tools.self_hosted import SELF_HOSTED_VL_MODEL  # noqa: E402
 from tools.text_recognition import TextRecognitionTool, build_ocr_options  # noqa: E402
 from tools.utils import (  # noqa: E402
     DOCX_MIME_TYPE,
@@ -744,6 +745,95 @@ def test_document_parsing_vl_sends_normalized_file_to_api(monkeypatch, model_par
     assert captured["kwargs"]["options"] == {"useLayoutDetection": True}
 
 
+def test_vl18_parses_uploaded_pdf_with_self_hosted_api(monkeypatch):
+    file = make_file(
+        b"%PDF-1.7",
+        filename="report.pdf",
+        mime_type="application/pdf",
+        extension=".pdf",
+    )
+    encoded_docx = base64.b64encode(b"docx-bytes").decode()
+    encoded_image = base64.b64encode(b"image-bytes").decode()
+    response = MagicMock(status_code=200)
+    response.json.return_value = {
+        "logId": "parse-123",
+        "errorCode": 0,
+        "result": {
+            "layoutParsingResults": [
+                {
+                    "markdown": {
+                        "text": '# Parsed\n<img src="imgs/chart.jpg">',
+                        "images": {"imgs/chart.jpg": encoded_image},
+                    },
+                    "exports": {"docx": {"content": encoded_docx}},
+                }
+            ]
+        },
+    }
+    post = MagicMock(return_value=response)
+    monkeypatch.setattr("requests.post", post)
+    upload = MagicMock(return_value=MagicMock(preview_url="https://example.com/chart.jpg"))
+    tool = DocumentParsingVlTool.from_credentials(
+        {
+            "self_hosted_vl_url": "https://example.com/paddle/layout-parsing/",
+            "self_hosted_vl_token": " gateway-token ",
+        }
+    )
+    monkeypatch.setattr(tool, "session", MagicMock(file=MagicMock(upload=upload)))
+    messages = list(
+        tool._invoke(
+            {
+                "model": SELF_HOSTED_VL_MODEL,
+                "file": file,
+                "outputFormats": "docx",
+                "extraOptions": '{"useLayoutDeform": true}',
+            }
+        )
+    )
+
+    assert post.call_args.args == ("https://example.com/paddle/layout-parsing",)
+    assert post.call_args.kwargs["headers"] == {"Authorization": "Bearer gateway-token"}
+    assert post.call_args.kwargs["json"] == {
+        "file": base64.b64encode(b"%PDF-1.7").decode(),
+        "fileType": 0,
+        "outputFormats": ["docx"],
+        "useLayoutDeform": True,
+    }
+    upload.assert_called_once_with("paddleocr_vl_image_0.jpg", b"image-bytes", "image/jpeg")
+    assert messages[0].message.text == '# Parsed\n<img src="https://example.com/chart.jpg">'
+    assert messages[1].message.blob == b"docx-bytes"
+    assert messages[2].message.json_object == {
+        "job_id": "parse-123",
+        "pages": [
+            {
+                "markdown_text": '# Parsed\n<img src="imgs/chart.jpg">',
+                "markdown_images": {"imgs/chart.jpg": encoded_image},
+                "output_images": {},
+            }
+        ],
+    }
+
+
+def test_vl18_requires_service_url():
+    tool = DocumentParsingVlTool.from_credentials({"aistudio_access_token": "token"})
+    with pytest.raises(RuntimeError, match="Self-hosted PaddleOCR-VL URL"):
+        list(tool._invoke({"model": SELF_HOSTED_VL_MODEL, "file": "https://example.com/doc.pdf"}))
+
+
+def test_vl18_rejects_pdf_page_ranges():
+    tool = DocumentParsingVlTool.from_credentials({"self_hosted_vl_url": "https://example.com"})
+    with pytest.raises(RuntimeError, match="PDF page ranges require an AI Studio model"):
+        list(
+            tool._invoke(
+                {
+                    "model": SELF_HOSTED_VL_MODEL,
+                    "file": "https://example.com/doc.pdf",
+                    "pageRanges": "1-3",
+                }
+            )
+        )
+
+
 @pytest.mark.parametrize(
     ("tool_cls", "expected_filename"),
     [
@@ -824,6 +914,15 @@ def test_text_recognition_yaml_exposes_all_official_models():
     ]
 
 
+def test_document_parsing_vl_yaml_exposes_self_hosted_model():
+    model = next(
+        parameter
+        for parameter in load_tool_yaml("document_parsing_vl")["parameters"]
+        if parameter["name"] == "model"
+    )
+    assert SELF_HOSTED_VL_MODEL in {option["value"] for option in model["options"]}
+
+
 @pytest.mark.parametrize(
     "tool_name", ["text_recognition", "document_parsing", "document_parsing_vl"]
 )
@@ -866,7 +965,7 @@ def test_manifest_version_is_bumped():
     with open(os.path.join(PLUGIN_DIR, "manifest.yaml"), encoding="utf-8") as manifest_file:
         manifest = yaml.safe_load(manifest_file)
 
-    assert manifest["version"] == "0.3.3"
+    assert manifest["version"] == "0.4.1"
 
 
 def test_provider_validation_uses_latest_default_model(monkeypatch):
@@ -881,6 +980,23 @@ def test_provider_validation_uses_latest_default_model(monkeypatch):
 
     assert captured["model"] == "PP-OCRv6"
     assert captured["is_document_parsing"] is False
+
+
+def test_provider_validation_accepts_self_hosted_service_without_ai_studio_token(monkeypatch):
+    response = MagicMock(status_code=200)
+    response.json.return_value = {"logId": "health-check", "errorCode": 0, "errorMsg": "Healthy"}
+    get = MagicMock(return_value=response)
+    post = MagicMock()
+    monkeypatch.setattr("requests.get", get)
+    monkeypatch.setattr("requests.post", post)
+
+    provider = object.__new__(PaddleocrProvider)
+    provider._validate_credentials({"self_hosted_vl_url": "http://ocr:8080/layout-parsing"})
+
+    get.assert_called_once_with(
+        "http://ocr:8080/health", headers={}, timeout=10, allow_redirects=False
+    )
+    post.assert_not_called()
 
 
 @pytest.mark.parametrize("token", ["", "   ", None])

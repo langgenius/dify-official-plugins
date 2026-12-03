@@ -1,0 +1,95 @@
+identity:
+  name: list_approval_requests
+  author: langgenius
+  label:
+    en_US: List Approval Requests
+    zh_Hans: 列出审批实例
+    ja_JP: 承認申請の一覧
+    ko_KR: 결재 요청 목록
+description:
+  human:
+    en_US: Your approval requests (or, with App identity, all requests of a definition).
+    zh_Hans: 列出你发起的审批（应用身份下列出某审批定义的全部实例）。
+    ja_JP: 自分が提出した承認申請（アプリとして実行時は定義のすべての申請）を一覧表示します。
+    ko_KR: 내가 제출한 결재 요청(앱으로 실행 시 정의의 모든 요청)을 나열합니다.
+  llm: 'List approval requests. Each user signs in / OAuth: the ones the user submitted (optionally of one definition). App identity: all requests of approval_code created between start_time and end_time.'
+parameters:
+- name: approval_code
+  type: string
+  required: false
+  form: llm
+  label:
+    en_US: Approval definition
+    zh_Hans: 审批定义
+    ja_JP: 承認定義
+    ko_KR: 결재 정의
+  human_description:
+    en_US: Approval code of the approval definition (from the approval admin console URL).
+    zh_Hans: 审批定义 Code（可在审批管理后台的链接中找到）。
+    ja_JP: 承認定義のコード（承認管理画面の URL に含まれます）。
+    ko_KR: 결재 정의 코드(결재 관리 콘솔 URL에서 확인).
+  llm_description: approval_code of the approval definition.
+- name: start_time
+  type: string
+  required: false
+  form: llm
+  label:
+    en_US: From
+    zh_Hans: 开始时间
+    ja_JP: 開始日時
+    ko_KR: 시작
+  human_description:
+    en_US: Format 2006-01-02 15:04:05 (China time) or ISO 8601.
+    zh_Hans: 格式 2006-01-02 15:04:05（北京时间）或 ISO 8601。
+    ja_JP: 形式 2006-01-02 15:04:05（中国時間）または ISO 8601。
+    ko_KR: 형식 2006-01-02 15:04:05(중국 시간) 또는 ISO 8601.
+  llm_description: Time as 2006-01-02 15:04:05 (China time) or ISO 8601 with offset.
+- name: end_time
+  type: string
+  required: false
+  form: llm
+  label:
+    en_US: To
+    zh_Hans: 结束时间
+    ja_JP: 終了日時
+    ko_KR: 종료
+  human_description:
+    en_US: Format 2006-01-02 15:04:05 (China time) or ISO 8601.
+    zh_Hans: 格式 2006-01-02 15:04:05（北京时间）或 ISO 8601。
+    ja_JP: 形式 2006-01-02 15:04:05（中国時間）または ISO 8601。
+    ko_KR: 형식 2006-01-02 15:04:05(중국 시간) 또는 ISO 8601.
+  llm_description: Time as 2006-01-02 15:04:05 (China time) or ISO 8601 with offset.
+- name: page_size
+  type: number
+  required: false
+  form: llm
+  label:
+    en_US: Page size
+    zh_Hans: 每页数量
+    ja_JP: ページサイズ
+    ko_KR: 페이지 크기
+  human_description:
+    en_US: Items per page (max 100).
+    zh_Hans: 每页返回的条数（最多 100）。
+    ja_JP: 1 ページの件数（最大 100）。
+    ko_KR: 페이지당 항목 수(최대 100).
+  llm_description: How many items to return (1-100).
+  default: 20
+- name: page_token
+  type: string
+  required: false
+  form: llm
+  label:
+    en_US: Page token
+    zh_Hans: 分页标记
+    ja_JP: ページトークン
+    ko_KR: 페이지 토큰
+  human_description:
+    en_US: Leave empty for the first page; use the page_token of the previous result for the next one.
+    zh_Hans: 第一页留空；下一页填上次结果里的 page_token。
+    ja_JP: 最初のページは空のまま。次のページには前回の結果の page_token を指定します。
+    ko_KR: 첫 페이지는 비워 두고, 다음 페이지는 이전 결과의 page_token을 입력하세요.
+  llm_description: Empty for the first page; the page_token from the previous result for the next page.
+extra:
+  python:
+    source: tools/list_approval_requests.py

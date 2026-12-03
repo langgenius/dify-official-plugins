@@ -2,6 +2,8 @@ description:
   human:
     en_US: List Events
     zh_Hans: 获取日程列表
+    ja_JP: 予定一覧
+    ko_KR: 일정 목록
   llm: A tool for listing events in Feishu.(在飞书中获取日程列表)
 extra:
   python:
@@ -11,32 +13,40 @@ identity:
   label:
     en_US: List Events
     zh_Hans: 获取日程列表
+    ja_JP: 予定一覧
+    ko_KR: 일정 목록
   name: list_events
 parameters:
 - form: llm
   human_description:
-    en_US: 'The start time, defaults to 0:00 of the current day if not provided, format:
-      2006-01-02 15:04:05.
+    en_US: 'The start time, defaults to 0:00 of the current day if not provided, format: 2006-01-02 15:04:05.
 
       '
     zh_Hans: 开始时间，不传值时默认当天 0 点时间，格式为:2006-01-02 15:04:05。
+    ja_JP: 開始日時。指定しない場合は当日の 0:00 になります。形式：2006-01-02 15:04:05。
+    ko_KR: '시작 시간입니다. 입력하지 않으면 당일 0:00으로 설정됩니다. 형식: 2006-01-02 15:04:05.'
   label:
     en_US: Start Time
     zh_Hans: 开始时间
+    ja_JP: 開始日時
+    ko_KR: 시작 시간
   llm_description: 开始时间，不传值时默认当天 0 点时间，格式为:2006-01-02 15:04:05。
   name: start_time
   required: false
   type: string
 - form: llm
   human_description:
-    en_US: 'The end time, defaults to 23:59 of the current day if not provided, format:
-      2006-01-02 15:04:05.
+    en_US: 'The end time, defaults to 23:59 of the current day if not provided, format: 2006-01-02 15:04:05.
 
       '
     zh_Hans: 结束时间，不传值时默认当天 23:59 分时间，格式为:2006-01-02 15:04:05。
+    ja_JP: 終了日時。指定しない場合は当日の 23:59 になります。形式：2006-01-02 15:04:05。
+    ko_KR: '종료 시간입니다. 입력하지 않으면 당일 23:59로 설정됩니다. 형식: 2006-01-02 15:04:05.'
   label:
     en_US: End Time
     zh_Hans: 结束时间
+    ja_JP: 終了日時
+    ko_KR: 종료 시간
   llm_description: 结束时间，不传值时默认当天 23:59 分时间，格式为:2006-01-02 15:04:05。
   name: end_time
   required: false
@@ -44,29 +54,31 @@ parameters:
 - default: 50
   form: form
   human_description:
-    en_US: The page size, i.e., the number of data entries returned in a single request.
-      The default value is 50, and the value range is [50,1000].
+    en_US: The page size, i.e., the number of data entries returned in a single request. The default value is 50, and the value range is [50,1000].
     zh_Hans: 分页大小，即单次请求所返回的数据条目数。默认值为 50，取值范围为 [50,1000]。
+    ja_JP: ページサイズ（1 回のリクエストで返されるデータ件数）。デフォルト値は 50、指定範囲は [50,1000] です。
+    ko_KR: 페이지 크기, 즉 한 번의 요청에서 반환되는 데이터 항목 수입니다. 기본값은 50이며 값 범위는 [50,1000]입니다.
   label:
     en_US: Page Size
     zh_Hans: 分页大小
+    ja_JP: ページサイズ
+    ko_KR: 페이지 크기
   llm_description: 分页大小，即单次请求所返回的数据条目数。默认值为 50，取值范围为 [50,1000]。
   name: page_size
   required: false
   type: number
 - form: llm
   human_description:
-    en_US: The pagination token. Leave it blank for the first request, indicating
-      to start traversing from the beginning; when the pagination query result has
-      more items, a new page_token will be returned simultaneously, which can be used
-      to obtain the query result in the next traversal.
-    zh_Hans: 分页标记，第一次请求不填，表示从头开始遍历；分页查询结果还有更多项时会同时返回新的 page_token，下次遍历可采用该 page_token
-      获取查询结果。
+    en_US: The pagination token. Leave it blank for the first request, indicating to start traversing from the beginning; when the pagination query result has more items, a new page_token will be returned simultaneously, which can be used to obtain the query result in the next traversal.
+    zh_Hans: 分页标记，第一次请求不填，表示从头开始遍历；分页查询结果还有更多项时会同时返回新的 page_token，下次遍历可采用该 page_token 获取查询结果。
+    ja_JP: ページトークン。最初のリクエストでは空欄にすると先頭から取得します。ページング結果にさらに項目がある場合は新しい page_token が同時に返され、次の取得でクエリ結果を得るために使用できます。
+    ko_KR: 페이지 토큰입니다. 첫 요청에서는 비워 두세요. 처음부터 순회한다는 의미입니다. 페이지 조회 결과에 항목이 더 있으면 새 page_token이 함께 반환되며, 다음 순회에서 이를 사용해 조회 결과를 가져올 수 있습니다.
   label:
     en_US: Page Token
     zh_Hans: 分页标记
-  llm_description: 分页标记，第一次请求不填，表示从头开始遍历；分页查询结果还有更多项时会同时返回新的 page_token，下次遍历可采用该 page_token
-    获取查询结果。
+    ja_JP: ページトークン
+    ko_KR: 페이지 토큰
+  llm_description: 分页标记，第一次请求不填，表示从头开始遍历；分页查询结果还有更多项时会同时返回新的 page_token，下次遍历可采用该 page_token 获取查询结果。
   name: page_token
   required: false
   type: string
