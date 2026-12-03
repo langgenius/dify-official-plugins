@@ -45,3 +45,8 @@ parameter_rules:
     help:
       en_US: Whether to hide the thought process.
       zh_Hans: 是否隐藏思考过程。
+pricing:
+  input: "5"
+  output: "20"
+  unit: "0.000001"
+  currency: RMB
