@@ -5,7 +5,7 @@ import yaml
 PLUGIN_DIR = Path(__file__).resolve().parents[1]
 TTS_DIR = PLUGIN_DIR / "models" / "tts"
 
-CURRENT_MODELS = ["s2.1-pro", "s2-pro", "drama-3", "s3-pro"]
+CURRENT_MODELS = ["s3-pro", "s2.1-pro", "s2-pro", "drama-3"]
 LEGACY_MODELS = ["s1", "speech-1.5", "speech-1.6"]
 
 
