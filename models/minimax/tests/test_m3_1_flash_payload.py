@@ -29,3 +29,13 @@ def test_flash_effort_is_passed_and_invalid_values_dropped() -> None:
     assert generation_options({"effort": "none"}, "MiniMax-M3.1-Flash").effort is None
     assert generation_options({}, "MiniMax-M3.1-Flash").effort is None
     assert generation_options({}, "MiniMax-M3.1-Flash").exclude_reasoning_tokens is True
+
+
+def test_m4_is_adaptive_with_max_default_effort() -> None:
+    from models.llm._functional import normalize_thinking_payload
+
+    assert generation_options({}, "MiniMax-M4").effort == "max"
+    assert generation_options({"effort": "low"}, "MiniMax-M4").effort == "low"
+    assert normalize_thinking_payload(thinking=None, thinking_budget=1024, request_model="MiniMax-M4") == {
+        "type": "adaptive"
+    }
