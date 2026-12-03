@@ -1,10 +1,19 @@
 import requests
 import logging
 import mimetypes
+import os
 import urllib.parse
 from dify_plugin.entities.datasource import OnlineDriveFile, OnlineDriveFileBucket, OnlineDriveBrowseFilesResponse
 
 logger = logging.getLogger(__name__)
+
+# Python 3.12's mimetypes has no built-in entry for the Office Open XML formats. On a runtime
+# without a system MIME database these files would be reported as application/octet-stream.
+_OFFICE_MIME_TYPES = {
+    ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+}
 
 
 def parse_path(prefix: str, access_token: str) -> tuple[str, str]:
@@ -182,6 +191,8 @@ def browse_drive(
 def get_mime_type_from_filename(filename: str) -> str:
     """Determine MIME type from file extension."""
     mime_type, _ = mimetypes.guess_type(filename)
+    if not mime_type:
+        mime_type = _OFFICE_MIME_TYPES.get(os.path.splitext(filename)[1].lower())
     return mime_type or "application/octet-stream"
 
 
@@ -241,9 +252,8 @@ def download_file(base_url: str, resource: str, file_id: str, headers: dict, get
         # Get content
         file_content = content_response.content
 
-        # Determine MIME type from file extension. The Python runtime may not know the
-        # extension (e.g. .docx on Python 3.12 without a system MIME database), so fall
-        # back to the MIME type Graph reports for the item.
+        # Determine MIME type from file extension. For an extension that cannot be
+        # resolved, fall back to the MIME type Graph reports for the item.
         mime_type = get_mime_type_from_filename(file_name)
         if mime_type == "application/octet-stream":
             mime_type = file_metadata.get("file", {}).get("mimeType") or mime_type
