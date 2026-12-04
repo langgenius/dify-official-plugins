@@ -213,9 +213,8 @@ def test_tool_calls_and_associated_results_are_preserved(invoke, content, expect
         "content": _content(call, expected),
         "tool_calls": TOOL_CALLS,
     }
-    # 关联结果保留现有 Tongyi 的 name 映射，不在本次修改工具协议。
     assert call["messages"][2:] == [
-        {"role": "tool", "content": message.content, "name": message.tool_call_id}
+        {"role": "tool", "content": message.content, "tool_call_id": message.tool_call_id}
         for message in messages[2:]
     ]
     assert call["tools"][0]["function"]["name"] == "get_weather"
@@ -237,7 +236,7 @@ def test_other_roles_are_not_processed(invoke):
         {"role": "system", "content": _content(call, HISTORY)},
         {"role": "user", "content": _content(call, HISTORY)},
         {"role": "assistant", "content": _content(call, "正式回答")},
-        {"role": "tool", "content": HISTORY, "name": "call_1"},
+        {"role": "tool", "content": HISTORY, "tool_call_id": "call_1"},
     ]
     assert messages == original
 

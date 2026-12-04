@@ -33,7 +33,7 @@ def invoke(model, monkeypatch):
         requests.append(json.loads(kwargs["data"]))
         assert kwargs["stream"] is True
         wire = []
-        for fields, finish in frames:
+        for output_tokens, (fields, finish) in enumerate(frames, start=1):
             message = {"role": "assistant", "content": "", **fields}
             if "multimodal-generation" in url:
                 content = message["content"]
@@ -41,7 +41,7 @@ def invoke(model, monkeypatch):
             payload = {
                 "request_id": "offline-stream",
                 "output": {"choices": [{"message": message, "finish_reason": finish}]},
-                "usage": {"input_tokens": 8, "output_tokens": 5},
+                "usage": {"input_tokens": 8, "output_tokens": output_tokens},
             }
             wire.append(f"data: {json.dumps(payload)}\n\n")
         response = Response()
@@ -74,7 +74,7 @@ def invoke(model, monkeypatch):
         assert len([chunk for chunk in chunks if chunk.delta.finish_reason]) == 1
         assert chunks[-1].delta.finish_reason == response_frames[-1][1]
         assert chunks[-1].delta.usage.prompt_tokens == 8
-        assert chunks[-1].delta.usage.completion_tokens == 5
+        assert chunks[-1].delta.usage.completion_tokens == len(response_frames)
         return "".join(chunk.delta.message.content for chunk in chunks), chunks, requests
 
     return run
@@ -144,41 +144,59 @@ def test_stream_without_thinking(invoke, name):
 
 
 @pytest.mark.parametrize("name", ["qwen3.6-flash", "glm-5.1", "qwen3.8-flash", "deepseek-v4-pro"])
-def test_reasoning_tool_round_trip(invoke, name):
-    frames = [({"reasoning_content": "R1"}, "null"), ({"reasoning_content": "R2"}, "null")]
-    for index, (tool_name, arguments) in enumerate([("weather", '{"city":'), ("", '"Paris"}')]):
-        frames.append(
-            (
-                {
-                    "tool_calls": [
-                        {
-                            "index": 0,
-                            "id": "call_weather" if index == 0 else "",
-                            "type": "function",
-                            "function": {"name": tool_name, "arguments": arguments},
-                        }
-                    ]
-                },
-                "null",
-            )
-        )
-    frames.append(({}, "tool_calls"))
+@pytest.mark.parametrize("indexed", [True, False], ids=["fragments", "snapshots"])
+def test_reasoning_tool_round_trip(invoke, name, indexed):
+    expected = [
+        {
+            "id": call_id,
+            "type": "function",
+            "function": {"name": "weather", "arguments": arguments},
+        }
+        for call_id, arguments in [("call_7", '{"city":"Paris"}'), ("call_3", '{"city":"Tokyo"}')]
+    ]
+    first = [
+        {**call, "function": {"name": "weather", "arguments": '{"city":'}}
+        for call in expected
+    ]
+    if indexed:
+        first = [{**call, "index": i} for i, call in enumerate(first)]
+        last = [
+            {"index": 1, "function": {"arguments": '"Tokyo"}'}},
+            {"index": 0, "function": {"arguments": '"Paris"}'}},
+        ]
+    else:
+        last = expected
+    frames = [
+        ({"reasoning_content": "R1"}, "null"),
+        ({"reasoning_content": "R2"}, "null"),
+        ({"tool_calls": first}, "null"),
+        ({"tool_calls": last}, "tool_calls"),
+        ({}, "tool_calls"),
+    ]
     text, chunks, _ = invoke(name, frames)
     assert text == "<think>\nR1R2\n</think>"
     calls = chunks[-1].delta.message.tool_calls
-    assert len(calls) == 1
-    assert calls[0].function.name == "weather"
-    assert json.loads(calls[0].function.arguments) == {"city": "Paris"}
+    assert [call.model_dump() for call in calls] == expected
+    assert all(not chunk.delta.message.tool_calls for chunk in chunks[:-1])
 
     text, _, requests = invoke(
         name,
-        [({"reasoning_content": "R3"}, "null"), ({"content": "Sunny"}, "stop")],
+        [
+            ({"reasoning_content": "R3"}, "null"),
+            ({"content": "Rain in Tokyo, sun in Paris."}, "stop"),
+        ],
         history=[
             UserPromptMessage(content="What is the weather?"),
             AssistantPromptMessage(content=text, tool_calls=calls),
-            ToolPromptMessage(content="Sunny", tool_call_id=calls[0].id),
+            ToolPromptMessage(content="Rain", tool_call_id=calls[1].id),
+            ToolPromptMessage(content="Sun", tool_call_id=calls[0].id),
         ],
     )
-    assert text == "<think>\nR3\n</think>Sunny"
+    assert text == "<think>\nR3\n</think>Rain in Tokyo, sun in Paris."
     assert len(requests) == 2
-    assert requests[-1]["input"]["messages"][-1]["content"] == "Sunny"
+    replay = requests[-1]["input"]["messages"]
+    assert replay[-3]["tool_calls"] == expected
+    assert replay[-2:] == [
+        {"role": "tool", "tool_call_id": "call_3", "content": "Rain"},
+        {"role": "tool", "tool_call_id": "call_7", "content": "Sun"},
+    ]
