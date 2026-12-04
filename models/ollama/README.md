@@ -75,7 +75,7 @@ Use a vision model and set `Vision support` to `Yes`. Dify image inputs are sent
 
 Use a tool-capable chat model and set `Function call support` to `Yes`. Dify will pass available tools to Ollama, execute returned tool calls, and send tool results back with Ollama's `tool_name` message field.
 
-Streaming tool calls are supported. The plugin accumulates streamed `thinking`, `content`, and `tool_calls` so the next agent turn can continue the tool loop.
+Streaming tool calls are supported. The plugin accumulates streamed `thinking`, `content`, and `tool_calls` so the next agent turn can continue the tool loop. It returns the assembled tool calls in the final response chunk, rather than emitting partial calls as they arrive.
 
 ## Configure Embeddings
 
