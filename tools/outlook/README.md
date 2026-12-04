@@ -1,305 +1,198 @@
 # Outlook
 
-Dify's integration with Microsoft Outlook (via Microsoft Graph) for **email and calendar**: read, send and organize mail, and manage calendar events.
+English | [简体中文](readme/README_zh_Hans.md) | [日本語](readme/README_ja_JP.md)
 
-**Version:** 1.1.0
+Integrate Microsoft Outlook with Dify through Microsoft Graph to read, draft, send, reply to, forward, and organize email, and to manage calendar events and availability.
 
-## Choose how to authorize
+**Version:** 1.1.0 | **Minimum Dify version:** 1.7.0
 
-| Mode | Whose mailbox the tools use | Use it for |
+## Authorization modes
+
+| Mode | Mailbox accessed | Best for | Tool `Mailbox` parameter |
+|---|---|---|---|
+| **OAuth** | The Microsoft account connected in the Dify console, shared by all users of that credential | Workflows or apps targeting one fixed mailbox | Not supported |
+| **Service Principal** | An administrator-configured mailbox (`Default Mailbox` or tool `Mailbox`) accessed as the app | Automated workflows on organization or shared mailboxes | Supported (node form field) |
+| **Each user signs in** | Each chat user's own Microsoft mailbox via their personal sign-in | Multi-user chat agents | Not supported |
+
+Multiple credentials can coexist on the plugin.
+Each agent or workflow node selects which credential to use.
+
+## Tools
+
+| Category | Tool (`ID`) | Purpose |
 |---|---|---|
-| **OAuth** | The one person who signed in from the Dify console. Everyone who uses the tool shares that mailbox. | A workflow or app that works on one known mailbox |
-| **Service Principal** (0.7.0) | A mailbox you name, accessed as the app itself; no user signs in | Automation on shared or service mailboxes |
-| **Each user signs in** (1.0.0) | The mailbox of whoever is chatting with the agent. Each user signs in once with their own Microsoft account. | A chat agent that many people use ("what's on my calendar today?") |
-
-All three use the same Microsoft Entra app registration (step 1 below) and can exist side by side: add several authorizations to the plugin and pick one per agent or workflow node.
-
-## Features
-
-### Email
-- **List Messages**: list messages from your Outlook inbox.
-- **Get Message**: details of an email by its ID, including attachment IDs.
-- **Download Attachment**: download an email attachment as a file (from a `message_id` and an `attachment_id`); Dify serves it over a public HTTPS URL.
-- **Send Message**: send an email through Outlook, with optional file attachments.
-- **Send Draft**: send an existing draft, including a reply or forward draft.
-- **Draft Email**: create a draft.
-- **Reply** / **Reply All**: reply in the original conversation, quoting the original email.
-- **Forward**: forward the original email and its attachments to selected recipients.
-- **List Draft Emails**: list your drafts.
-- **Add Attachment to Draft**: add a file attachment to a draft.
-- **Prioritize Email**: set the importance of an email.
-- **Flag Message**: flag or unflag a message.
-
-### Calendar
-- **List Calendars**: list your calendars.
-- **List Events**: list upcoming events, optionally from one calendar.
-- **Search Events**: find events by keyword and/or date range.
-- List Events and Search Events show each event's location and online-meeting join link (Teams, or a Zoom / Google Meet / Webex link in the invitation), so an agent can tell which are online meetings without opening each event (1.0.0).
-- **List Calendar Groups** (0.7.0): calendar groups such as *My Calendars* and *People's calendars*; calendars other people shared with you are usually in the latter.
-- **Calendar groups and shared calendars** (0.7.0): List Calendars, List Events and Search Events take an optional **Calendar Group ID**; they cover every calendar in the group and tag each event with its calendar and owner. Needs `Calendars.Read.Shared`.
-- **Get Schedule** (0.7.0): free/busy of people for a time window, by email and/or a calendar group. Works for anyone in the organization without calendar sharing; subjects only where you may see them.
-- **Create Event**: create a meeting or appointment (attendees, location, Teams online meeting).
-- **Get Event**, **Update Event**, **Delete Event**.
-
-### Account
-- **Sign Out of Outlook** (`outlook_sign_out`, 1.0.0): *Each user signs in* only. Forgets the current user's Outlook sign-in, for switching accounts. Other plugins (for example Teams) keep their own sign-in.
-
-## Reply and forward (1.1.0)
-
-Reply (`reply_message`) and Reply All (`reply_all_message`) create native Outlook replies in the original conversation.
-Outlook supplies the subject, recipients (including Reply-To), and quoted headers and HTML; Reply All excludes the current mailbox using Outlook's normal behavior.
-Forward (`forward_message`) keeps the original content and attachments and requires `to_recipients`.
-All three support OAuth, Service Principal, and Each user signs in with the existing `Mail.ReadWrite` and `Mail.Send` permissions.
-
-1. Get the original `message_id` from List Messages or Get Message.
-2. Set `comment` to only the new text.
-   The default `body_type=text` escapes HTML and preserves single line breaks and paragraphs; use `html` for formatted content.
-3. Leave `send=false` to create a draft, open `web_link` to review it, and pass `draft_id` to Send Draft when ready.
-   Use `send=true` only when the user asks to send immediately.
-4. Optionally append comma-separated `additional_to` / `additional_cc` addresses and upload `attachments`.
-   Existing To/Cc recipients keep their groups; duplicate addresses are skipped, ignoring case.
-   The Mailbox setting is available only for Service Principal credentials.
-
-New attachments are limited to 25 MB each (26,214,400 bytes), including in Add Attachment to Draft.
-Files under 3 MB (3,145,728 bytes) use direct upload; files at or above that size use Microsoft's upload session API.
-Large uploads are available in the global and China clouds; US Government and DoD support only the smaller uploads.
-Shared or delegated mailboxes have [Microsoft limitations](https://learn.microsoft.com/en-us/graph/api/attachment-createuploadsession?view=graph-rest-1.0), and the tenant's total message size limit still applies.
-Forward preserves existing attachments through Outlook; this upload limit applies to newly added files.
-
-A recipient update or attachment failure stops sending and returns `success=false` with the known draft ID and link.
-The draft and attachments already added are retained for review; Add Attachment to Draft also reports partial progress with `success=false`.
-Check the draft before retrying so that you do not duplicate attachments.
-`sent=true` means Microsoft Graph accepted the send request, not that delivery is confirmed.
-If sending times out, `sent=false` means the result is unconfirmed: check `error` and Sent Items before retrying.
-Creation timeouts similarly require checking Drafts before retrying.
-The returned `draft_id` is the ID from creation and may stop resolving after sending; `web_link` is intended for reviewing an unsent draft.
-
-For workflows that process untrusted incoming email, fix `send=false` in the workflow and require review before calling Send Draft.
-Instructions inside an email should not authorize sending or forwarding it.
+| Email | **List Messages** (`list_messages`), **Get Message** (`get_message`) | List inbox or folder messages and fetch full message details and attachment IDs |
+| Email | **Download Attachment** (`download_attachment`) | Download a file attachment from a message into Dify |
+| Email | **Send Message** (`send_message`) | Send a new plain-text email directly with optional small file attachments |
+| Email | **Draft Email** (`draft_email`), **List Draft Emails** (`list_draft_emails`) | Create a new draft email and list existing drafts |
+| Email | **Add Attachment to Draft** (`add_attachment_to_draft`), **Send Draft** (`send_draft`) | Attach files to an existing unsent draft and send it |
+| Email | **Reply** (`reply_message`), **Reply All** (`reply_all_message`), **Forward** (`forward_message`) | Create native reply or forward drafts (with optional immediate send and attachments) |
+| Email | **Prioritize Email** (`prioritize_email`), **Flag Email** (`flag_email`) | Set message importance or follow-up flag status |
+| Calendar | **List Calendar Groups** (`list_calendar_groups`), **List Calendars** (`list_calendars`) | Discover calendar groups (such as shared calendars) and list calendars |
+| Calendar | **List Events** (`list_events`), **Search Events** (`search_events`) | List calendar events or search by keyword and date range |
+| Calendar | **Get Schedule (Free/Busy)** (`get_schedule`) | Check free/busy availability for email addresses or a calendar group |
+| Calendar | **Create Event** (`create_event`), **Get Event** (`get_event`), **Update Event** (`update_event`), **Delete Event** (`delete_event`) | Create, inspect, update, and delete calendar events |
+| Account | **Sign Out of Outlook** (`outlook_sign_out`) | Remove the current user's stored sign-in in **Each user signs in** mode |
 
 ## Step 1: Register an app in Microsoft Entra ID
 
-Every mode needs an app registration. You need an account that may register apps and grant admin consent in your tenant.
+Every mode uses a Microsoft Entra ID app registration.
+See [Microsoft's app registration quickstart](https://learn.microsoft.com/en-us/entra/identity-platform/quickstart-register-app) for portal navigation details.
 
-1. Open the [Microsoft Entra admin center](https://entra.microsoft.com) → **App registrations** → **New registration**.
+1. In the Microsoft Entra admin center, create a new app registration.
+   Choose an account type that matches your audience: single tenant for one organization, or a compatible multi-tenant or personal-account registration if you plan to use `common` or personal Microsoft accounts.
+2. Under **Overview**, copy the **Application (client) ID** and **Directory (tenant) ID**.
+3. Under **API permissions** > **Add a permission** > **Microsoft Graph**, add the permissions required for your chosen mode:
 
-   ![New registration](_assets/entra-new-registration.png)
-
-2. Enter a name (for example `Dify Outlook`) and keep **Single tenant only**. Under **Redirect URI**, choose **Web**. If you will use OAuth, enter the callback URL that Dify shows (see [OAuth](#oauth)); otherwise leave it empty and add redirect URIs later. Click **Register**.
-
-   ![Register an application](_assets/entra-register-form.png)
-
-3. On the app's **Overview**, copy the **Application (client) ID** and the **Directory (tenant) ID**.
-
-   ![Client ID and tenant ID](_assets/entra-overview-ids.png)
-
-4. Under **API permissions** → **Add a permission** → **Microsoft Graph**, add the permissions for the modes you will use:
-
-   | Permission | Type | Needed by |
+   | Permissions | Type | Required by |
    |---|---|---|
-   | `Mail.Read`, `Mail.ReadWrite`, `Mail.Send` | Delegated | OAuth, Each user signs in |
-   | `Calendars.ReadWrite` | Delegated | OAuth, Each user signs in |
-   | `Calendars.Read.Shared` | Delegated | OAuth, Each user signs in (shared calendars, Get Schedule) |
-   | `offline_access` | Delegated | OAuth, Each user signs in (keeps users signed in) |
+   | `Mail.Read`, `Mail.ReadWrite`, `Mail.Send`, `Calendars.ReadWrite`, `Calendars.Read.Shared`, `offline_access` | Delegated | OAuth, Each user signs in |
    | `Mail.ReadWrite`, `Mail.Send`, `Calendars.ReadWrite` | Application | Service Principal |
 
-   The `User.Read` permission that new apps get by default can stay.
+4. Grant admin consent when required.
+   Service Principal requires admin consent, and organizational deployments of delegated modes should also grant admin consent to avoid consent blocks for standard users.
+   Organizational policies or personal accounts may still show authentication or consent prompts.
+5. Under **Certificates & secrets** > **Client secrets**, create a new secret and copy its **Value** immediately (do not copy the **Secret ID**).
 
-5. Click **Grant admin consent for \<your organization\>** and confirm with **Yes**. Service Principal requires this. For *Each user signs in* it is strongly recommended: users then never see a consent screen, and signing in takes one click if they are already signed in to Microsoft in the browser.
+   ![Copy the client secret Value](_assets/entra-client-secret.png)
 
-   ![Grant admin consent](_assets/entra-grant-consent.png)
+6. Every mode also provides a **Microsoft Cloud** setting (`Global`, `US Government`, `US Government DoD`, or `China` operated by 21Vianet) that switches both the sign-in host and Microsoft Graph endpoint together.
 
-6. Under **Certificates & secrets** → **Client secrets**, click **New client secret**. Copy the **Value** right away (it is shown only once); the **Secret ID** is not the secret.
+## Step 2: Configure a mode in Dify
 
-   ![New client secret](_assets/entra-client-secret.png)
+### OAuth
 
-Then set up the mode you chose.
-
-## OAuth
-
-1. In Dify, open **Plugins** → **Outlook**. Next to **Add OAuth**, click the settings icon.
-
-   ![OAuth client settings button](_assets/dify-oauth-client-button.png)
-
-2. The dialog shows the redirect URI to use: add it to the app registration (**Authentication** → **Add Redirect URI** → **Web**). Fill in **Client ID**, **Client Secret** and **Tenant ID** (leave it blank or `common` for personal or multi-tenant accounts), choose the Microsoft Cloud, and save.
+1. In Dify, open **Plugins** > **Outlook** and click the settings icon next to **Add OAuth**.
+2. Copy the redirect URI shown in the dialog and add it under **Authentication** > **Add Redirect URI** > **Web** in your Entra app registration.
+3. Enter **Client ID**, **Client Secret**, and **Tenant ID** (leave blank or `common` only with a compatible multi-tenant or personal-account registration), select **Microsoft Cloud**, and save.
 
    ![OAuth client settings](_assets/dify-oauth-client-settings.png)
 
-3. Click **Add OAuth** and sign in with the Microsoft account whose mailbox the tools should use.
+4. Click **Add OAuth** and sign in with the Microsoft account whose mailbox the tools will share.
 
-> Upgrading from before 0.7.0 adds the `Calendars.Read.Shared` scope: add it to the app registration and authorize again once.
+### Service Principal
 
-## Service Principal
+1. Ensure the app has the Graph **Application** permissions from Step 1 with admin consent granted.
+   Because Microsoft Graph application grants and Exchange RBAC grants are additive, a scoped Exchange RBAC assignment alone does not narrow an existing organization-wide Entra application grant.
+   Administrators who need mailbox-scoped access should follow Microsoft's complete [RBAC for Applications in Exchange Online](https://learn.microsoft.com/en-us/exchange/permissions-exo/application-rbac) procedure, including removing or replacing conflicting unscoped grants.
+2. In Dify, open **Plugins** > **Outlook** > **Add API Key**, choose **Service Principal**, and fill in **Tenant ID** (your directory ID, not `common`), **Client ID**, **Client Secret**, **Default Mailbox** (for example `support@contoso.com`), and **Microsoft Cloud**.
+3. On save, the plugin acquires an app token and reads the default mailbox inbox to verify access.
+4. To override the default mailbox for an agent tool or workflow node, set **Mailbox** in that tool's configuration form.
 
-Use this when a workflow should run as the organization rather than as a person: nobody signs in, nothing breaks when someone leaves, and the audit log shows the app.
+### Each user signs in
 
-1. Give the app the **Application** permissions from step 1 and grant admin consent.
-2. Recommended: limit the app to the mailboxes it needs with an Exchange Online [RBAC for Applications](https://learn.microsoft.com/exchange/permissions-exo/application-rbac) assignment. Otherwise application permissions reach every mailbox in the tenant.
-3. In Dify, click **Add API Key**, set **Mode** to *Service Principal*, and fill in **Tenant ID** (your directory ID, not `common`), **Client ID**, **Client Secret** and **Default Mailbox** (for example `support@contoso.com`). Dify signs in and reads that inbox to check the permissions.
-4. Each tool has an optional **Mailbox** setting, set in the node and never chosen by the LLM, to use a different mailbox with the same authorization.
+1. In **Plugins** > **Outlook** > **ENDPOINTS**, click **+**, enter a name, save, and copy the generated public HTTPS `.../outlook/callback` URL.
 
-## Each user signs in: a personal Outlook assistant
+   ![Copy the endpoint callback URL](_assets/dify-endpoint-url.png)
 
-Build an agent that answers "What's in my email?" and "What's on my calendar today?" for whoever is chatting with it. The first time a user needs Outlook, the agent gives them a Microsoft sign-in link. After they sign in, the tools act on their own mailbox and calendar, and they stay signed in for later conversations.
+   If a self-hosted Dify instance displays `http://localhost/...`, set `ENDPOINT_URL_TEMPLATE=https://<your-dify-domain>/e/{hook_id}` in `docker/.env` and restart the API service (`docker compose up -d api`) with your deployment configuration so Dify generates the public HTTPS callback URL.
+2. In your Entra app registration, open **Authentication** > **Add Redirect URI** > **Web** and add that exact `https://.../outlook/callback` URL.
+3. In Dify **Plugins** > **Outlook** > **Add API Key**, set **Mode** to **Each user signs in**, enter **Tenant ID** (recommended to restrict sign-in to your directory), **Client ID**, **Client Secret**, **Sign-in Callback URL**, and **Microsoft Cloud**, and leave **Default Mailbox** empty.
 
-### 1. Create the sign-in endpoint
+   ![Per-user authorization form](_assets/dify-per-user-form-bottom.png)
 
-The plugin receives the browser's return from Microsoft at its own endpoint.
+4. Add **Outlook** tools (including `outlook_sign_out`) to your agent, and select this credential in the Outlook credential menu rather than an OAuth or Service Principal credential.
 
-1. In **Plugins** → **Outlook**, scroll to **ENDPOINTS** and click **+**.
+   ![Select the per-user credential on the agent](_assets/agent-credential.png)
 
-   ![Add endpoint](_assets/dify-endpoint-add.png)
-
-2. Enter a name and save. There is nothing else to fill in.
-
-   ![Endpoint name](_assets/dify-endpoint-name.png)
-
-3. Copy the endpoint URL with the copy button. It looks like `https://<your-dify-domain>/e/<id>/outlook/callback`.
-
-   ![Endpoint URL](_assets/dify-endpoint-url.png)
-
-> **The URL starts with `http://localhost`?** Your self-hosted Dify still uses the default `ENDPOINT_URL_TEMPLATE=http://localhost/e/{hook_id}`. The endpoint is served at your real domain; only the displayed URL is wrong. Either set `ENDPOINT_URL_TEMPLATE=https://<your-dify-domain>/e/{hook_id}` in `docker/.env` and restart the API (`docker compose up -d api`), or replace `http://localhost` in the copied URL with your Dify address. Microsoft accepts `http` only for `localhost`, so the URL must use `https`.
->
-> ![Endpoint URL with localhost](_assets/dify-endpoint-url-localhost.png)
-
-### 2. Register the endpoint URL with Microsoft
-
-In the app registration, open **Authentication** → **Add Redirect URI** → **Web**, paste the endpoint URL and click **Configure**. Make sure it is the `https` URL, not `localhost`; a mismatch shows up later as error `AADSTS50011` on the Microsoft sign-in page.
-
-![Add redirect URI](_assets/entra-redirect-uri.png)
-
-### 3. Add the authorization in Dify
-
-1. In **Plugins** → **Outlook**, click **Add API Key**.
-
-   ![Add API Key](_assets/dify-add-api-key.png)
-
-2. Fill in the form:
-   - **Authorization Name**: any name, for example `Dify Outlook Agent`.
-   - **Mode**: *Each user signs in (own mailbox, for chat agents)*.
-   - **Tenant ID**: your directory (tenant) ID. It limits sign-in to accounts of your organization.
-   - **Client ID** and **Client Secret**: from step 1.
-
-   ![Authorization form, top](_assets/dify-per-user-form-top.png)
-
-   - **Default Mailbox**: leave empty; it is not used in this mode.
-   - **Sign-in Callback URL**: the endpoint URL from section 1. Dify rejects a `localhost` URL.
-   - **Microsoft Cloud**: *Global* unless your tenant is in a national cloud.
-
-   ![Authorization form, bottom](_assets/dify-per-user-form-bottom.png)
-
-   On save, Dify checks the fields and, with a specific tenant ID, that Microsoft accepts the client ID and secret. No user's mailbox is accessed, and the authorization stores no user token.
-
-### 4. Set up the agent
-
-1. Create an agent, click **Add** under **TOOLS**, and add **Outlook**. Keep the email and calendar tools you want and **Sign Out of Outlook**.
-2. In the credential menu next to Outlook, choose the authorization from section 3. If the menu shows an OAuth authorization instead, the tools act on that one shared mailbox and Sign Out of Outlook does nothing.
-
-   ![Choose the authorization](_assets/agent-credential.png)
-
-3. Use instructions like these:
+5. Add instructions like the following to your agent prompt:
 
    ```
    You can use the Outlook tools to access the current user's own mailbox and calendar.
-   - When the user asks about their schedule or meetings, call list_events or search_events.
-   - When the user asks about their email, call list_messages or get_message. Create a draft instead of sending unless the user clearly asks you to send.
-   - If a tool says the user needs to sign in and returns a link, give the link to the user exactly as returned. Ask them to open it, sign in with their own Microsoft account, and reply "done" when finished. After they reply, call the same tool again.
-   - Never make up emails or events. If a tool returns an error, tell the user what it says.
-   - If the user asks to sign out or switch accounts, call outlook_sign_out.
+   - If a tool returns a sign-in link, give the exact link to the user, ask them to sign in and return to chat, and retry the same tool after they reply.
+   - Create a draft instead of sending unless the user explicitly asks you to send.
+   - Never fabricate email or calendar data; report tool errors accurately.
+   - Call outlook_sign_out when the user asks to sign out or switch accounts.
    ```
 
-4. Publish the agent.
+6. On first use, the tool returns a sign-in link valid for 15 minutes.
+   The user should return to the chat promptly (within about 10 minutes) so the authorization code can be redeemed before it expires.
+   If the code expires before redemption, retrying the tool issues a fresh 15-minute link.
 
-### 5. What users see
+## Usage notes
 
-1. The first question returns a short sign-in link to the plugin's endpoint, valid for 15 minutes. Opening it redirects the browser to Microsoft's sign-in page.
+### Read mail and compose a new message
 
-   ![Sign-in link](_assets/chat-sign-in-link.png)
+- Use `list_messages` to find a message, then pass its ID to `get_message` for the body and attachment IDs.
+  Pass a message ID and an attachment ID to `download_attachment` to retrieve a file.
+- For a new message, use `draft_email`, optionally add files with `add_attachment_to_draft`, and pass the same `draft_id` to `send_draft` after review.
+  Use `list_draft_emails` to find existing drafts.
+- Use `send_message` when you want to send a new message immediately.
 
-2. The user opens it and signs in with their own Microsoft account.
+### Reply, Reply All, and Forward
 
-   ![Choose an account](_assets/chat-choose-account.png)
+- `reply_message` and `reply_all_message` require `message_id` and `comment`.
+  Outlook selects the reply recipients and preserves the original conversation and quoted message.
+- `forward_message` requires `message_id`, `to_recipients`, and `comment`, and preserves the original email content and attachments through Outlook.
+- Put only new reply or forward text in `comment`.
+  `body_type` defaults to `text` (escaping HTML and preserving line breaks) and also accepts `html`.
+- `send` defaults to `false` to create a draft and return `draft_id` and `web_link` for review before calling `send_draft`.
+  For workflows processing untrusted incoming email, pin `send=false` and require review before calling `send_draft`.
+- `additional_to` and `additional_cc` accept comma-separated addresses, preserving existing To/Cc groups and skipping case-insensitive duplicates.
+- For `reply_message`, `reply_all_message`, `forward_message`, and `add_attachment_to_draft`, newly attached files can be up to 25 MiB each in Global and China clouds, while US Government and US Government DoD clouds accept only new files below 3 MiB.
+  `send_message` does not support large-file uploads, so keep its attachments small (a few MB total) or use the draft flow.
+  Tenant total message size limits and [Microsoft upload session limits](https://learn.microsoft.com/en-us/graph/api/attachment-createuploadsession?view=graph-rest-1.0) for shared or delegated mailboxes still apply.
+- If recipient updates or attachment uploads fail on `reply_message`, `reply_all_message`, or `forward_message`, sending is stopped and the created draft and completed attachments remain in Drafts (`success=false` with `draft_id` and `web_link`).
+  `add_attachment_to_draft` similarly returns `success=false` with partial progress (`attachments`, `count`) if a file fails.
+  Check Drafts before retrying to avoid duplicate attachments.
+- `sent=true` means Microsoft Graph accepted the send request, not confirmed delivery.
+  Timeouts during creation or sending can leave the outcome unknown (`sent=false` with details in `error`), so check Drafts or Sent Items before retrying.
+- `draft_id` is the created draft ID (which may no longer resolve after sending), and `web_link` is intended for reviewing an unsent draft.
 
-3. A page titled **Signed in** asks them to go back to the chat right away and say they are done: sign-in must be finished there within 10 minutes. It also says to continue only if they started the sign-in themselves; if someone else sent them the link, they can cancel it there.
-4. They reply "done", and the agent answers from their own mailbox. The first answer after signing in mentions the account used, so a wrong account is easy to spot. If Microsoft rejects the authorization code as expired or already used, the tool immediately returns a fresh sign-in link, valid for 15 minutes, for the agent to give the user. The user signs in again and replies right away so the agent can call the tool again.
+### Calendar
 
-   ![Answer from the user's mailbox](_assets/chat-answer.png)
-
-5. "Sign out" forgets their sign-in; the next request asks them to sign in again.
-
-   ![Sign out](_assets/chat-sign-out.png)
-
-### How long users stay signed in
-
-The access token is renewed in the background every hour, and Microsoft's refresh token stays valid while it is used (about 90 days of inactivity), so active users normally sign in once. Plugin upgrades keep sign-ins. Users are asked to sign in again when:
-
-- **Dify sees a different user.** The plugin identifies users by Dify's user ID:
-  - In the console (debugging and preview), it is the member's account: stable.
-  - In a **public web app without login**, every browser (and private window, or cleared cookies) is a new anonymous user who signs in separately.
-  - Through the **Service API**, it is the `user` value the caller sends. Keep it the same for the same person. The caller can put any value there, so only call the API from a trusted backend that has authenticated the user.
-  - Passing `sys.user_id` in a web app URL makes the ID stable, but anyone can edit the URL and act as another user. Use it only for demos.
-- They sign out, change their password, or an administrator revokes their sessions or the app's consent.
-- Your organization's Conditional Access requires signing in again after a set time.
-- The **client secret is rotated**: tokens are encrypted with a key derived from it, so everyone signs in again.
-
-### Security notes
-
-- Tokens never reach the agent: tool results carry data, not tokens, so prompt injection cannot leak them. Each user's tokens are kept encrypted in the plugin's storage and are not written to logs.
-- One user can never use another user's sign-in; the user ID comes from Dify, not from the LLM.
-- The endpoint only holds a one-time authorization code briefly. Turning it into a token also needs the client secret and a PKCE verifier that the endpoint never sees.
-- A user could send their own sign-in link to a colleague. If the colleague signs in with it, the colleague's mailbox is connected to the sender's chat. The **Signed in** page warns about this and offers **cancel this sign-in**. Tell users to sign in only from links they asked for. An administrator can end any connection by revoking the user's sessions in Entra.
-- To disconnect everyone at once, rotate the client secret or remove the app's consent in Entra.
-
-## National clouds
-
-OAuth, Service Principal and Each user signs in have a **Microsoft Cloud** setting: Global, US Government, US Government DoD, or China (21Vianet). It switches the sign-in host and the Microsoft Graph host together. Existing authorizations keep using the global cloud.
-
-## Usage
-
-Add the Outlook tools to an agent or a workflow, fill in the inputs, and run. For calendar, a common flow is **List Calendars** → **Create Event** / **List Events**.
-
-To look at the calendars of people who shared theirs with you (for example an assistant and the executives): **List Calendar Groups** → take the ID of *People's calendars* → **Search Events** with that Calendar Group ID and a date range, or **Get Schedule** with it for free/busy.
+- A standard calendar flow starts with `list_calendars`, followed by `list_events`, `search_events`, or `create_event`.
+- Use `list_calendar_groups` to find groups such as *People's calendars* and pass `calendar_group_id` to `list_calendars`, `list_events`, `search_events`, or `get_schedule` to inspect grouped or shared calendars, subject to sharing permissions.
+- `list_events` and `search_events` include `location` and `online_meeting_url` (and `is_online_meeting`) when present.
+  Both tools also report per-calendar failures in `errors` when a group contains unreadable calendars while still returning events from accessible calendars.
+- `get_schedule` checks free/busy availability by `emails` and/or `calendar_group_id` and is [unavailable for personal Microsoft accounts](https://learn.microsoft.com/en-us/graph/api/calendar-getschedule?view=graph-rest-1.0).
 
 ## Output variables
 
-Besides `text` and `json` (unchanged), every tool returns typed variables that later workflow nodes can pick directly, without parsing `json`. Every tool has `success` (boolean) and `error` (string, empty on success), so a workflow can branch with an IF node; list tools return an array of flat items plus `count`.
+Use `success` (boolean) and `error` (string, empty on success) to branch in workflows, and the typed variables below to pass results to later nodes.
+Tools also return text, JSON, or files depending on the operation and its result.
+For `list_events` and `search_events`, check `errors` for individual calendar failures even when `success=true`.
+For `download_attachment`, check `downloaded` before using a file: an attachment without downloadable file content can return `success=true` with `downloaded=false`.
 
-| Tool | Variables (besides `success`, `error`) |
+| Tool | Output variables (besides `success`, `error`) |
 |---|---|
-| List Messages | `messages`, `count` |
-| Get Message | `message_id`, `conversation_id`, `subject`, `from_name`, `from_address`, `to`, `cc`, `received_datetime`, `body`, `body_type`, `web_link`, `attachment_ids`, `attachment_names` |
-| Download Attachment | `file_name`, `content_type`, `size`, `downloaded` |
-| Send Message | `subject`, `to`, `attachment_count` |
-| Send Draft | `draft_id`, `subject` |
-| Draft Email | `draft_id`, `subject`, `conversation_id`, `web_link` |
-| Reply / Reply All / Forward | `draft_id`, `subject`, `to`, `cc`, `conversation_id`, `web_link`, `sent` |
-| List Draft Emails | `drafts`, `count` |
-| Add Attachment to Draft | `attachments`, `count` |
-| Prioritize Email | `message_id`, `importance` |
-| Flag Email | `message_id`, `flag_status` |
-| List Calendar Groups | `calendar_groups`, `count` |
-| List Calendars | `calendars`, `count` |
-| List Events | `events`, `count`, `errors` |
-| Search Events | `events`, `count`, `errors` |
-| Get Schedule (Free/Busy) | `schedules`, `busy_people`, `count` |
-| Create Event | `event_id`, `subject`, `start`, `end`, `time_zone`, `location`, `web_link`, `online_meeting_url` |
-| Get Event | `event_id`, `subject`, `start`, `end`, `time_zone`, `location`, `web_link`, `online_meeting_url` |
-| Update Event | `event_id`, `subject`, `start`, `end`, `time_zone`, `location`, `web_link`, `online_meeting_url` |
-| Delete Event | `event_id` |
-| Sign Out of Outlook | `signed_out` |
+| `list_messages` | `messages`, `count` |
+| `get_message` | `message_id`, `conversation_id`, `subject`, `from_name`, `from_address`, `to`, `cc`, `received_datetime`, `body`, `body_type`, `web_link`, `attachment_ids`, `attachment_names` |
+| `download_attachment` | `file_name`, `content_type`, `size`, `downloaded` |
+| `send_message` | `subject`, `to`, `attachment_count` |
+| `send_draft` | `draft_id`, `subject` |
+| `draft_email` | `draft_id`, `subject`, `conversation_id`, `web_link` |
+| `reply_message`, `reply_all_message`, `forward_message` | `draft_id`, `subject`, `to`, `cc`, `conversation_id`, `web_link`, `sent` |
+| `list_draft_emails` | `drafts`, `count` |
+| `add_attachment_to_draft` | `attachments`, `count` |
+| `prioritize_email` | `message_id`, `importance` |
+| `flag_email` | `message_id`, `flag_status` |
+| `list_calendar_groups` | `calendar_groups`, `count` |
+| `list_calendars` | `calendars`, `count` |
+| `list_events`, `search_events` | `events`, `count`, `errors` |
+| `get_schedule` | `schedules`, `busy_people`, `count` |
+| `create_event`, `get_event`, `update_event` | `event_id`, `subject`, `start`, `end`, `time_zone`, `location`, `web_link`, `online_meeting_url` |
+| `delete_event` | `event_id` |
+| `outlook_sign_out` | `signed_out` |
+
+## Sessions, security, and privacy
+
+- In **Each user signs in** mode, session isolation depends on trustworthy Dify user identities (`user_id`).
+  Public web apps without login assign a separate anonymous identity per browser and cookie state, while Service API callers must derive a stable `user` value from an authenticated backend identity (never use editable URL parameters to pass user IDs).
+- Per-user tokens are stored encrypted in plugin storage (keyed by client ID and user ID, encrypted with a key derived from the client secret) and are not included in tool outputs.
+- Rotating the client secret invalidates stored per-user tokens and requires users to sign in again.
+- Tell users to open only sign-in links they requested themselves, because signing in via another person's link connects their mailbox to that person's chat (the callback page includes a warning and a cancel option).
+- Tool operations send inputs to Microsoft Graph, retrieved mail or calendar data enters the Dify app, and files from `download_attachment` follow your Dify instance's file access settings.
+  See [PRIVACY.md](PRIVACY.md) for details.
 
 ## Troubleshooting
 
 | Symptom | Cause and fix |
 |---|---|
-| `AADSTS50011: The redirect URI ... does not match` on the Microsoft page | The URL in the request is not registered on the app. Add exactly that URL under **Authentication** → **Web**. For Each user signs in, it must be the `https` endpoint URL, not `localhost`. |
-| `AADSTS7000215` / invalid client secret | Use the secret's **Value**, not its Secret ID, and check it has not expired. |
-| `OAuth credential for tool provider ... could not be refreshed` | The agent or node uses an OAuth authorization whose sign-in expired or was revoked. Authorize again, or choose another authorization. |
-| Sign Out of Outlook says the credential is shared by the workspace | The agent uses an OAuth or Service Principal authorization. Choose the *Each user signs in* authorization. |
-| Users are asked to sign in again in another browser | The web app is public, so each browser is a different anonymous Dify user. See [How long users stay signed in](#how-long-users-stay-signed-in). |
-| The endpoint URL starts with `http://localhost` | Set `ENDPOINT_URL_TEMPLATE`, see [section 1](#1-create-the-sign-in-endpoint). |
-| A Service Principal tool returns 403 for a mailbox | Admin consent is missing for the application permissions, or an Exchange RBAC for Applications scope excludes that mailbox. |
-
-## Privacy
-
-This plugin sends the inputs of the selected operation to Microsoft Graph. With *Each user signs in*, it keeps each user's tokens, encrypted, in the plugin's storage. See [PRIVACY.md](PRIVACY.md) for details.
+| `AADSTS50011` redirect URI mismatch | Add the exact redirect URI (for **Each user signs in**, the `https://.../outlook/callback` endpoint URL) under **Authentication** > **Web** in Entra. |
+| `AADSTS7000215` or invalid client secret | Use the client secret **Value** (not Secret ID) and verify it has not expired. |
+| `OAuth credential ... could not be refreshed` | The OAuth sign-in expired or was revoked; re-authorize the OAuth credential in Dify or switch credentials. |
+| `outlook_sign_out` reports a workspace-shared credential | The agent is using an OAuth or Service Principal credential; select the **Each user signs in** credential instead. |
+| Users are prompted to sign in again across browsers or calls | The Dify user identity changed (new anonymous browser/cookies or inconsistent Service API `user` value); use a stable authenticated user identity. |
+| Endpoint URL shows `http://localhost/...` | Set `ENDPOINT_URL_TEMPLATE=https://<your-dify-domain>/e/{hook_id}` in `docker/.env` and restart the API service. |
+| Service Principal returns `403` or `404` for a mailbox | For `403`, verify Graph application permissions, admin consent, and any Exchange access/RBAC rules; for `404`, confirm the target address is a valid Exchange Online mailbox in the tenant. |
