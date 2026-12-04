@@ -33,7 +33,7 @@ Before using this plugin:
    - Visit [Jina AI](https://jina.ai)
    - Sign up for an account
    - Navigate to your dashboard to get your API key
-   - Note: The plugin works without an API key but with lower rate limits
+   - Single-page reads work without an API key at the anonymous Reader rate limit.
 
 2. **Configure the Plugin in Dify**:
    - Navigate to the datasource plugins section in Dify
@@ -63,7 +63,7 @@ Use Sitemap: false
 
 ### Website Crawling
 
-To crawl multiple pages from a website:
+To crawl multiple pages from a website, configure an API key first.
 
 **Parameters:**
 - **Start URL** (required): The base URL to start crawling

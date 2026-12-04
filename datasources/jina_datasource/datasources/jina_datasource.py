@@ -1,11 +1,14 @@
 import time
+from collections.abc import Generator, Mapping
+from typing import Any
 
 import requests
-from typing import Any, Generator
-
-from dify_plugin.entities.datasource import WebSiteInfo, WebSiteInfoDetail
+from dify_plugin.entities.datasource import (
+    WebsiteCrawlMessage,
+    WebSiteInfo,
+    WebSiteInfoDetail,
+)
 from dify_plugin.interfaces.datasource.website import WebsiteCrawlDatasource
-from dify_plugin.entities.tool import ToolInvokeMessage
 
 
 class JinaReaderDatasource(WebsiteCrawlDatasource):
@@ -13,14 +16,24 @@ class JinaReaderDatasource(WebsiteCrawlDatasource):
     _api_key: str
 
     def _get_website_crawl(
-        self, datasource_parameters: dict[str, Any]
-    ) -> Generator[ToolInvokeMessage, None, None]:
+        self, datasource_parameters: Mapping[str, Any]
+    ) -> Generator[WebsiteCrawlMessage, None, None]:
         """
         invoke tools
         """
-        api_key = self.runtime.credentials.get("api_key", "")
-        self._api_key = api_key
+        self._api_key = (self.runtime.credentials.get("api_key") or "").strip()
+        crawl_sub_pages = datasource_parameters.get("crawl_sub_pages", False)
+        if crawl_sub_pages and not self._api_key:
+            raise ValueError("Turn off Crawl Subpages to use Jina Reader without an API key.")
+
         try:
+            if not crawl_sub_pages:
+                page = self._read_page(datasource_parameters["url"])
+                yield self.create_crawl_message(
+                    WebSiteInfo(web_info_list=[page], status="completed", total=1, completed=1)
+                )
+                return
+
             crawl_res = WebSiteInfo(web_info_list=[], status="", total=0, completed=0)
             start_res = self._handle_new_job(datasource_parameters)
             crawl_res.status = "processing"
@@ -41,15 +54,28 @@ class JinaReaderDatasource(WebsiteCrawlDatasource):
                     yield self.create_crawl_message(crawl_res)
                     time.sleep(5)
 
-        except Exception as e:
-            raise ValueError(f"An error occurred: {str(e)}")
+        except Exception as error:
+            raise ValueError(f"An error occurred: {error!s}") from error
 
-    def _handle_new_job(self, datasource_parameters: dict[str, Any]):
+    def _read_page(self, url: str) -> WebSiteInfoDetail:
+        headers = {"Accept": "application/json"}
+        if self._api_key:
+            headers["Authorization"] = f"Bearer {self._api_key}"
+        response = requests.post(
+            self._jina_reader_endpoint, headers=headers, json={"url": url}, timeout=30
+        )
+        response.raise_for_status()
+        page = response.json()["data"]
+        return WebSiteInfoDetail(
+            source_url=page.get("url") or url,
+            title=page.get("title") or "",
+            description=page.get("description") or "",
+            content=page["content"],
+        )
+
+    def _handle_new_job(self, datasource_parameters: Mapping[str, Any]):
         url = datasource_parameters.get("url")
-        crawl_sub_pages = datasource_parameters.get("crawl_sub_pages", False)
         limit = datasource_parameters.get("limit", 1)
-        if not crawl_sub_pages:
-            limit = 1
         response = requests.post(
             "https://adaptivecrawl-kir3wx7b3a-uc.a.run.app",
             json={
