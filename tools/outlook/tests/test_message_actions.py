@@ -10,7 +10,6 @@ import pytest
 import requests
 import yaml
 from dify_plugin.file.file import File
-from dify_plugin.invocations.storage import StorageInvocation
 
 from tools import graph_client
 from tools.add_attachment_to_draft import AddAttachmentToDraftTool
@@ -400,15 +399,8 @@ def test_forward_deduplicates_primary_recipients_and_ignores_empty_fragments(gra
 
 
 @pytest.mark.parametrize("cls", [cls for cls, _ in CASES] + [AddAttachmentToDraftTool])
-def test_sdk_storage_failure_still_returns_typed_error_outputs(cls, graph_calls):
-    class EmptyStorage(StorageInvocation):
-        def __init__(self):
-            pass
-
-        def _backwards_invoke(self, *args, **kwargs):
-            return iter(())
-
-    out, _ = invoke(
+def test_sdk_storage_failure_still_returns_typed_error_outputs(cls, graph_calls, failing_storage):
+    out, messages = invoke(
         cls,
         {
             "message_id": "source",
@@ -424,9 +416,10 @@ def test_sdk_storage_failure_still_returns_typed_error_outputs(cls, graph_calls)
             "client_secret": "secret",
             "redirect_uri": "https://dify.example/callback",
         },
-        storage=EmptyStorage(),
+        storage=failing_storage,
     )
     assert not out["success"] and "sign-in storage" in out["error"]
+    assert "private-storage-detail" not in str(messages)
     if cls is AddAttachmentToDraftTool:
         assert out["attachments"] == [] and out["count"] == 0
     else:

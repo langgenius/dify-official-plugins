@@ -17,7 +17,7 @@ description:
     pt_BR: Envie um rascunho existente do Outlook, incluindo respostas e encaminhamentos.
     ja_JP: 返信や転送を含む既存の Outlook の下書きを送信します。
     zh_Hant: 傳送現有 Outlook 草稿，包括回覆和轉寄草稿。
-  llm: Send an existing Outlook draft when the user asks to send. Accepts draft_id from draft_message, reply_message, reply_all_message, forward_message, or list_draft.
+  llm: Send an existing Outlook draft when the user asks to send. Accepts draft_id from draft_email, reply_message, reply_all_message, forward_message, or list_draft_emails.
 
 parameters:
   - name: draft_id

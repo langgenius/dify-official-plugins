@@ -37,7 +37,7 @@ parameters:
       pt_BR: O identificador único do rascunho de e-mail
       ja_JP: 下書きメールの一意の識別子
       zh_Hant: 草稿郵件的唯一識別符
-    llm_description: ID of an existing unsent Outlook draft, from draft_message, reply_message, reply_all_message, forward_message, or list_draft.
+    llm_description: ID of an existing unsent Outlook draft, from draft_email, reply_message, reply_all_message, forward_message, or list_draft_emails.
     form: llm
 
   - name: file_to_attach
