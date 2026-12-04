@@ -1,4 +1,4 @@
-from unittest.mock import Mock, patch
+from unittest.mock import MagicMock, Mock, patch
 
 import pytest
 
@@ -6,6 +6,7 @@ from dify_plugin.errors.model import InvokeError
 from dify_plugin.entities.model.llm import LLMResultChunk, LLMResultChunkDelta
 from dify_plugin.entities.model.message import (
     AssistantPromptMessage,
+    PromptMessageTool,
     SystemPromptMessage,
     UserPromptMessage,
 )
@@ -417,9 +418,9 @@ def test_filter_thinking_result_removes_wrapped_non_stream_reasoning():
     assert filtered_result.message.content == "final answer"
 
 
-def test_handle_generate_response_counts_all_prompt_messages_when_usage_missing():
+def test_invoke_counts_messages_tool_definition_and_tool_only_reply_when_usage_missing():
     model = OpenAILargeLanguageModel(model_schemas=[])
-    response = Mock()
+    response = MagicMock(status_code=200, encoding="utf-8")
     response.json.return_value = {
         "id": "chatcmpl-missing-usage",
         "model": "gpt-5-mini",
@@ -447,23 +448,32 @@ def test_handle_generate_response_counts_all_prompt_messages_when_usage_missing(
         SystemPromptMessage(content="system prompt"),
         UserPromptMessage(content="latest user message"),
     ]
-    credentials = {"mode": "chat", "function_calling_type": "tool_call"}
+    credentials = {
+        "endpoint_url": "https://example.test/v1",
+        "mode": "chat",
+        "function_calling_type": "tool_call",
+    }
+    tools = [
+        PromptMessageTool(
+            name="search_docs", description="Search documentation", parameters={"type": "object"}
+        )
+    ]
 
-    with (
-        patch.object(model, "_num_tokens_from_messages", return_value=11) as mock_prompt_counter,
-        patch.object(model, "_num_tokens_from_string", return_value=3) as mock_string_counter,
-    ):
-        result = model._handle_generate_response(
+    with patch("requests.post", return_value=response):
+        result = model._invoke(
             model="gpt-5-mini",
             credentials=credentials,
-            response=response,
             prompt_messages=prompt_messages,
+            model_parameters={},
+            tools=tools,
+            stream=False,
         )
 
-    mock_prompt_counter.assert_called_once_with(prompt_messages, credentials=credentials)
-    mock_string_counter.assert_called_once_with("")
-    assert result.usage.prompt_tokens == 11
-    assert result.usage.completion_tokens == 3
+    assert result.usage.prompt_tokens == model.get_num_tokens(
+        "gpt-5-mini", credentials, prompt_messages, tools
+    )
+    assert result.message.tool_calls[0].id == "call_789"
+    assert result.usage.completion_tokens > 0
 
 
 def test_handle_generate_response_raises_when_choices_missing():

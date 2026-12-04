@@ -3,6 +3,7 @@ import re
 from contextlib import suppress
 from typing import Any, Mapping, Optional, Union, Generator, List
 from urllib.parse import urljoin, urlparse
+from uuid import uuid4
 
 import requests
 from dify_plugin.entities.model import (
@@ -1059,14 +1060,12 @@ class OpenAILargeLanguageModel(OAICompatLargeLanguageModel):
         credentials: dict,
         response: requests.Response,
         prompt_messages: list[PromptMessage],
+        tools: list[PromptMessageTool] | None = None,
     ) -> LLMResult:
         """
         Handle non-streaming chat responses that need OpenAI-compatible normalization.
 
-        Some OpenAI-compatible gateways, including LiteLLM-backed Azure deployments, may
-        legitimately return tool calls without a `content` field. The SDK base class indexes
-        `message["content"]` directly, which raises `KeyError('content')` in that case.
-        vLLM/SGLang-compatible reasoning models can also return thinking traces in
+        vLLM/SGLang-compatible reasoning models can return thinking traces in
         `message.reasoning` or `message.reasoning_content`, while the final answer remains in
         `message.content`.
         """
@@ -1112,29 +1111,22 @@ class OpenAILargeLanguageModel(OAICompatLargeLanguageModel):
                 function_call = self._extract_response_function_call(tool_calls)
                 assistant_message.tool_calls = [function_call] if function_call else []
 
-        usage = response_json.get("usage")
-        if usage:
-            # Gateways differ here: most report prompt_tokens/completion_tokens,
-            # Anthropic-compatible proxies report input_tokens/output_tokens, and
-            # some report only total_tokens. Indexing the OpenAI names raised
-            # KeyError on a response whose content was perfectly usable.
-            prompt_tokens = usage.get("prompt_tokens", usage.get("input_tokens"))
-            completion_tokens = usage.get("completion_tokens", usage.get("output_tokens"))
-            if prompt_tokens is None:
-                prompt_tokens = self._num_tokens_from_messages(prompt_messages, credentials=credentials)
-            if completion_tokens is None:
-                completion_tokens = self._num_tokens_from_string(assistant_message.content or "")
-        else:
-            prompt_tokens = self._num_tokens_from_messages(prompt_messages, credentials=credentials)
-            completion_tokens = self._num_tokens_from_string(assistant_message.content or "")
-
-        usage = self._calc_response_usage(model, credentials, prompt_tokens, completion_tokens)
-
+        usage = response_json.get("usage") or {}
         return LLMResult(
             id=message_id,
             model=response_json.get("model", model),
             message=assistant_message,
-            usage=usage,
+            usage=self._get_response_usage(
+                model,
+                credentials,
+                prompt_messages,
+                assistant_message,
+                {
+                    "prompt_tokens": usage.get("prompt_tokens", usage.get("input_tokens")),
+                    "completion_tokens": usage.get("completion_tokens", usage.get("output_tokens")),
+                },
+                tools,
+            ),
         )
 
     @staticmethod
@@ -1303,18 +1295,17 @@ class OpenAILargeLanguageModel(OAICompatLargeLanguageModel):
                     if parts:
                         input_messages.append({"role": "user", "content": parts})
             elif isinstance(message, AssistantPromptMessage):
-                if message.tool_calls:
-                    for tc in message.tool_calls:
-                        input_messages.append(
-                            {
-                                "type": "function_call",
-                                "call_id": tc.id,
-                                "name": tc.function.name,
-                                "arguments": tc.function.arguments,
-                            }
-                        )
-                elif message.content:
+                if message.content:
                     input_messages.append({"role": "assistant", "content": message.content})
+                for tc in message.tool_calls:
+                    input_messages.append(
+                        {
+                            "type": "function_call",
+                            "call_id": tc.id,
+                            "name": tc.function.name,
+                            "arguments": tc.function.arguments,
+                        }
+                    )
             elif isinstance(message, ToolPromptMessage):
                 input_messages.append(
                     {
@@ -1535,7 +1526,9 @@ class OpenAILargeLanguageModel(OAICompatLargeLanguageModel):
                 if item_type == "function_call":
                     function_name = getattr(item, "name", "")
                     function_args = getattr(item, "arguments", "")
-                    call_id = getattr(item, "call_id", "") or getattr(item, "id", "")
+                    call_id = (
+                        getattr(item, "call_id", "") or getattr(item, "id", "") or str(uuid4())
+                    )
 
                     if isinstance(function_args, dict):
                         args_str = json.dumps(function_args)
@@ -1587,16 +1580,10 @@ class OpenAILargeLanguageModel(OAICompatLargeLanguageModel):
     ) -> Generator:
         full_text = ""
         index = 0
-        is_first = True
         is_reasoning = False
-
-        pending_tool_calls = {}
-        current_tool_call = None
+        response_usage = None
 
         for chunk in response:
-            if is_first:
-                is_first = False
-
             chunk_type = getattr(chunk, "type", "")
 
             if chunk_type == "response.reasoning_summary_text.delta":
@@ -1635,34 +1622,6 @@ class OpenAILargeLanguageModel(OAICompatLargeLanguageModel):
                     )
                     index += 1
 
-            elif chunk_type == "response.output_item.added":
-                item = getattr(chunk, "item", None)
-                if item and hasattr(item, "type"):
-                    item_type = getattr(item, "type", "")
-
-                    if item_type == "function_call":
-                        function_name = getattr(item, "name", "")
-                        call_id = getattr(item, "call_id", "")
-
-                        if function_name and call_id:
-                            pending_tool_calls[call_id] = {
-                                "id": call_id,
-                                "name": function_name,
-                                "arguments": "",
-                            }
-                            current_tool_call = call_id
-
-            elif chunk_type == "response.function_call_arguments.delta":
-                delta_args = getattr(chunk, "delta", "")
-                if current_tool_call and current_tool_call in pending_tool_calls:
-                    pending_tool_calls[current_tool_call]["arguments"] += delta_args
-
-            elif chunk_type == "response.function_call_arguments.done":
-                call_id = getattr(chunk, "item_id", "")
-                final_args = getattr(chunk, "arguments", "")
-                if call_id and call_id in pending_tool_calls:
-                    pending_tool_calls[call_id]["arguments"] = final_args
-
             elif chunk_type == "response.output_item.done":
                 item = getattr(chunk, "item", None)
                 if item and hasattr(item, "type"):
@@ -1671,12 +1630,13 @@ class OpenAILargeLanguageModel(OAICompatLargeLanguageModel):
                     if item_type == "function_call":
                         function_name = getattr(item, "name", "")
                         function_args = getattr(item, "arguments", "")
-                        call_id = getattr(item, "call_id", "")
-
-                        if call_id in pending_tool_calls:
-                            final_args = pending_tool_calls[call_id]["arguments"] or function_args
-                        else:
-                            final_args = function_args
+                        call_id = (
+                            getattr(item, "call_id", "") or getattr(item, "id", "") or str(uuid4())
+                        )
+                        if isinstance(function_args, dict):
+                            function_args = json.dumps(function_args)
+                        elif not isinstance(function_args, str):
+                            function_args = "{}"
 
                         if function_name:
                             tool_call = AssistantPromptMessage.ToolCall(
@@ -1684,7 +1644,7 @@ class OpenAILargeLanguageModel(OAICompatLargeLanguageModel):
                                 type="function",
                                 function=AssistantPromptMessage.ToolCall.ToolCallFunction(
                                     name=function_name,
-                                    arguments=final_args or "{}",
+                                    arguments=function_args,
                                 ),
                             )
 
@@ -1700,10 +1660,8 @@ class OpenAILargeLanguageModel(OAICompatLargeLanguageModel):
                             )
                             index += 1
 
-                            if call_id in pending_tool_calls:
-                                del pending_tool_calls[call_id]
-                            if call_id == current_tool_call:
-                                current_tool_call = None
+            elif chunk_type in ("response.completed", "response.incomplete"):
+                response_usage = getattr(getattr(chunk, "response", None), "usage", None)
 
             elif hasattr(chunk, "delta") and hasattr(chunk.delta, "text"):
                 delta_text = chunk.delta.text or ""
@@ -1718,11 +1676,12 @@ class OpenAILargeLanguageModel(OAICompatLargeLanguageModel):
                     )
                     index += 1
 
-        prompt_tokens = self._num_tokens_from_messages(prompt_messages, credentials=credentials)
-        full_assistant_prompt_message = AssistantPromptMessage(content=full_text)
-        completion_tokens = self._num_tokens_from_string(
-            full_assistant_prompt_message.content or ""
-        )
+        if response_usage is not None:
+            prompt_tokens = response_usage.input_tokens
+            completion_tokens = response_usage.output_tokens
+        else:
+            prompt_tokens = self._num_tokens_from_messages(prompt_messages, credentials=credentials)
+            completion_tokens = self._num_tokens_from_string(full_text)
         usage = self._calc_response_usage(model, credentials, prompt_tokens, completion_tokens)
 
         yield LLMResultChunk(
