@@ -60,15 +60,17 @@ def response(payload=None, status=200, headers=None):
     return result
 
 
-def file_of_size(size, **kwargs):
-    return SimpleNamespace(
-        blob=b"x" * size,
+def file_of_size(size):
+    file = File(
+        url="https://files.example/report.pdf",
+        type="document",
         size=size,
         filename="report.pdf",
         extension=".pdf",
         mime_type="application/pdf",
-        **kwargs,
     )
+    file._blob = b"x" * size
+    return file
 
 
 def invoke(cls, parameters, credentials=None, storage=None):
@@ -261,6 +263,7 @@ def test_append_recipients_preserves_native_lists_and_quoted_body(graph_calls):
         {"attachments": "not a file list"},
         {"attachments": {}},
         {"attachments": False},
+        {"attachments": [{"filename": "report.pdf"}]},
     ],
 )
 def test_invalid_parameters_do_not_create_or_send(cls, action, bad, graph_calls):
@@ -461,18 +464,18 @@ def test_government_cloud_rejects_large_file_before_creating_draft(host, graph_c
     assert not out["success"] and out["draft_id"] == "" and "does not support" in out["error"]
 
 
-def test_oversize_metadata_is_rejected_before_reading_or_creating(graph_calls):
-    class OversizedFile:
-        filename = "large.pdf"
-        size = MAX_ATTACHMENT_SIZE + 1
-
-        @property
-        def blob(self):
-            pytest.fail("Oversized file should not be downloaded")
+def test_oversize_metadata_is_rejected_before_reading_or_creating(graph_calls, monkeypatch):
+    file = File(
+        url="https://files.example/large.pdf",
+        type="document",
+        filename="large.pdf",
+        size=MAX_ATTACHMENT_SIZE + 1,
+    )
+    monkeypatch.setattr(httpx, "get", lambda *a, **kw: pytest.fail("Oversized file was downloaded"))
 
     out, _ = invoke(
         ReplyMessageTool,
-        {"message_id": "source", "comment": "Hi", "attachments": [OversizedFile()]},
+        {"message_id": "source", "comment": "Hi", "attachments": [file.model_dump(mode="json")]},
     )
     assert not out["success"] and out["draft_id"] == "" and "25 MB" in out["error"]
 
@@ -585,9 +588,16 @@ def test_partial_attachment_failure_keeps_progress_and_reports_failure(graph_cal
         ("report.pdf", " folder/renamed.pdf ", "renamed.pdf"),
     ],
 )
-def test_attachment_names_are_nonempty_file_names(filename, name, expected, graph_calls):
+def test_attachment_names_are_nonempty_file_names(
+    filename, name, expected, graph_calls, monkeypatch
+):
     file = file_of_size(3)
     file.filename = filename
+    monkeypatch.setattr(
+        httpx,
+        "get",
+        lambda url, **kw: httpx.Response(200, content=b"xxx", request=httpx.Request("GET", url)),
+    )
 
     def answer(method, url, **kw):
         assert kw["json"]["name"] == expected
@@ -596,7 +606,11 @@ def test_attachment_names_are_nonempty_file_names(filename, name, expected, grap
     graph_calls(answer)
     out, _ = invoke(
         AddAttachmentToDraftTool,
-        {"draft_id": "draft", "file_to_attach": [file], "attachment_name": name},
+        {
+            "draft_id": "draft",
+            "file_to_attach": [file.model_dump(mode="json")],
+            "attachment_name": name,
+        },
     )
     assert out["success"] and out["attachments"][0]["name"] == expected
 
@@ -664,19 +678,26 @@ def test_upload_url_validation_hides_credentials(upload_url, graph_calls):
     assert "upload-secret" not in str(error.value) and len(calls) == 1
 
 
-def test_file_read_failure_keeps_draft_and_does_not_expose_download_url(graph_calls):
-    class UnreadableFile:
-        filename = "report.pdf"
-        size = 3
-
-        @property
-        def blob(self):
-            raise ValueError("Download failed: https://files.example.com/file?token=file-secret")
+def test_file_read_failure_keeps_draft_and_does_not_expose_download_url(graph_calls, monkeypatch):
+    file = File(
+        url="https://files.example.com/file?token=file-secret",
+        type="document",
+        filename="report.pdf",
+        size=3,
+    )
+    monkeypatch.setattr(
+        httpx, "get", lambda url, **kw: httpx.Response(404, request=httpx.Request("GET", url))
+    )
 
     calls = graph_calls(lambda *a, **kw: response(DRAFT, 201))
     out, messages = invoke(
         ReplyMessageTool,
-        {"message_id": "source", "comment": "Hi", "send": True, "attachments": [UnreadableFile()]},
+        {
+            "message_id": "source",
+            "comment": "Hi",
+            "send": True,
+            "attachments": [file.model_dump(mode="json")],
+        },
     )
     assert not out["success"] and not out["sent"] and out["draft_id"] == DRAFT["id"]
     assert "Could not read" in out["error"] and "file-secret" not in str(messages)

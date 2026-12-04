@@ -67,7 +67,7 @@ def response_object(response) -> dict[str, Any]:
 
 
 def _validate_size(graph: GraphContext, size: int) -> None:
-    if not isinstance(size, int) or isinstance(size, bool) or size < 0:
+    if size < 0:
         raise MailError("Attachment size must be a nonnegative number of bytes.")
     if size > MAX_ATTACHMENT_SIZE:
         raise MailError("File too large. The maximum attachment size is 25 MB (26,214,400 bytes).")
@@ -84,19 +84,17 @@ def validate_attachments(graph: GraphContext, files: Any) -> None:
     if not isinstance(files, list):
         raise MailError("Attachments must be a list of files.")
     for file in files:
-        if not hasattr(file, "filename"):
+        if not isinstance(file, File):
             raise MailError("Attachments must contain files.")
-        size = getattr(file, "size", None)
-        if size is not None:
-            _validate_size(graph, size)
+        if file.size is not None:
+            _validate_size(graph, file.size)
 
 
 def upload_attachment(
-    graph: GraphContext, draft_id: str, file: Any, name: str = ""
+    graph: GraphContext, draft_id: str, file: File, name: str = ""
 ) -> dict[str, Any]:
-    if isinstance(file, File):
-        # Keep downloaded bytes out of the caller's list after this upload finishes.
-        file = file.model_copy()
+    # Keep downloaded bytes out of the caller's list after this upload finishes.
+    file = file.model_copy()
     try:
         content = file.blob
     except Exception:
@@ -104,25 +102,13 @@ def upload_attachment(
         raise MailError(
             "Could not read the attachment. Check that the file is accessible."
         ) from None
-    if isinstance(content, str):
-        content = content.encode("utf-8")
-    if not isinstance(content, bytes):
-        raise MailError("The attachment did not contain file bytes.")
     size = len(content)
     _validate_size(graph, size)
-    filename = file.filename or ""
-    extension = getattr(file, "extension", None)
-    if not isinstance(filename, str) or (extension is not None and not isinstance(extension, str)):
-        raise MailError("Attachment filename and extension must be text.")
-    filename = os.path.basename(filename.strip()) or "attachment"
-    if extension and not filename.endswith(extension):
-        filename += extension
+    filename = os.path.basename((file.filename or "").strip()) or "attachment"
+    if file.extension and not filename.endswith(file.extension):
+        filename += file.extension
     name = os.path.basename(name.strip()) or filename
-    content_type = (
-        getattr(file, "mime_type", None)
-        or mimetypes.guess_type(name)[0]
-        or "application/octet-stream"
-    )
+    content_type = file.mime_type or mimetypes.guess_type(name)[0] or "application/octet-stream"
     path = f"messages/{segment(draft_id)}/attachments"
     if size < DIRECT_UPLOAD_LIMIT:
         response = graph_request(

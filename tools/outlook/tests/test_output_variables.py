@@ -8,6 +8,7 @@ from types import SimpleNamespace
 import pytest
 import requests
 import yaml
+from dify_plugin.file.file import File
 
 TOOLS_DIR = Path(__file__).resolve().parents[1] / "tools"
 PY_TYPES = {"string": str, "integer": int, "number": (int, float), "boolean": bool, "object": dict, "array": list}
@@ -15,6 +16,8 @@ PY_TYPES = {"string": str, "integer": int, "number": (int, float), "boolean": bo
 TOOL_FILES = sorted(p.stem for p in TOOLS_DIR.glob("*.yaml") if p.stem != "outlook_sign_out")
 
 ADDR = {"emailAddress": {"name": "Kim", "address": "kim@contoso.com"}}
+FILE = File(url="https://files.example/a.pdf", type="document", filename="a.pdf", extension=".pdf", mime_type="application/pdf", size=3)
+FILE._blob = b"abc"
 ITEM = {
     "id": "x1", "subject": "Hello", "name": "a.pdf", "conversationId": "conv1", "webLink": "https://outlook/x1",
     "sender": ADDR, "from": ADDR, "toRecipients": [ADDR], "ccRecipients": [], "bccRecipients": [],
@@ -33,7 +36,7 @@ PARAMS = {
     "draft_id": "d1", "event_id": "e1", "message_id": "m1", "attachment_id": "a1", "email_id": "m1", "to": "kim@contoso.com",
     "to_recipients": "kim@contoso.com", "subject": "Hello", "message": "hi", "body": "hi", "comment": "hi", "priority_level": "high",
     "flag_status": "flagged", "start_datetime": "2026-12-01T10:00:00", "end_datetime": "2026-12-01T11:00:00",
-    "emails": "kim@contoso.com", "start_date": "2026-12-01", "end_date": "2026-12-01", "file_to_attach": [SimpleNamespace(blob=b"abc", filename="a.pdf", extension=".pdf", mime_type="application/pdf")],
+    "emails": "kim@contoso.com", "start_date": "2026-12-01", "end_date": "2026-12-01", "file_to_attach": [FILE],
 }
 
 
