@@ -149,22 +149,10 @@ def upload_attachment(
         )
     )
     upload_url = session.get("uploadUrl")
-    if not isinstance(upload_url, str):
-        raise MailError("Microsoft Graph returned no attachment upload URL.")
-    try:
-        parsed = urlsplit(upload_url)
-    except ValueError:
-        raise MailError("Microsoft Graph returned an invalid attachment upload URL.") from None
-    if (
-        parsed.scheme != "https"
-        or not parsed.hostname
-        or parsed.username is not None
-        or parsed.password is not None
-    ):
+    if not isinstance(upload_url, str) or not upload_url.startswith("https://"):
         raise MailError("Microsoft Graph returned an invalid attachment upload URL.")
 
-    offset = 0
-    while offset < size:
+    for offset in range(0, size, UPLOAD_CHUNK_SIZE):
         end = min(offset + UPLOAD_CHUNK_SIZE, size)
         try:
             # The upload URL is already authorized; never attach the Graph bearer token.
@@ -183,9 +171,13 @@ def upload_attachment(
             raise MailError(
                 "Attachment upload interrupted. Check the draft before retrying."
             ) from None
+        expected_status = 201 if end == size else 200
+        if response.status_code != expected_status:
+            raise MailError(
+                f"Attachment upload returned HTTP {response.status_code}, expected {expected_status}. "
+                "Check the draft before retrying."
+            )
         if response.status_code == 201:
-            if end != size:
-                raise MailError("Attachment upload finished before all file bytes were sent.")
             location = response.headers.get("Location", "")
             try:
                 location_path = urlsplit(location).path
@@ -203,16 +195,6 @@ def upload_attachment(
                 "contentType": content_type,
                 "isInline": False,
             }
-        if response.status_code != 200:
-            raise MailError(
-                f"Attachment upload failed (HTTP {response.status_code}). Check the draft before retrying."
-            )
         ranges = response_object(response).get("nextExpectedRanges")
-        try:
-            next_offset = int(ranges[0].split("-")[0])
-        except (TypeError, IndexError, KeyError, ValueError, AttributeError):
-            raise MailError("Attachment upload returned an invalid next byte range.") from None
-        if next_offset != end or end == size:
+        if ranges not in ([str(end)], [f"{end}-"]):
             raise MailError("Attachment upload did not confirm the expected byte range.")
-        offset = next_offset
-    raise MailError("Attachment upload did not finish.")

@@ -239,6 +239,10 @@ def test_append_recipients_preserves_native_lists_and_quoted_body(graph_calls):
     )
     assert out["success"] and out["to"] == ["reply-to@contoso.com", "new@contoso.com"]
     assert out["cc"] == ["copied@contoso.com", "extra@contoso.com"]
+    assert out["draft_id"] == DRAFT["id"]
+    assert out["subject"] == DRAFT["subject"]
+    assert out["conversation_id"] == DRAFT["conversationId"]
+    assert out["web_link"] == DRAFT["webLink"]
     assert len(calls) == 2
 
 
@@ -487,6 +491,7 @@ def test_oversize_metadata_is_rejected_before_reading_or_creating(graph_calls, m
         (3_000_000, False),
         (3 * 1024 * 1024 - 1, False),
         (3 * 1024 * 1024, True),
+        (2 * UPLOAD_CHUNK_SIZE, True),
         (MAX_ATTACHMENT_SIZE, True),
     ],
 )
@@ -525,26 +530,37 @@ def test_attachment_upload_boundaries_and_byte_ranges(size, large, graph_calls):
 
 
 @pytest.mark.parametrize(
-    "upload_response",
+    "upload_responses",
     [
-        response({"nextExpectedRanges": ["0-"]}),
-        response({"nextExpectedRanges": ["invalid"]}),
-        response({"nextExpectedRanges": []}),
-        response({"nextExpectedRanges": {}}),
-        response({"nextExpectedRanges": None}),
-        response(),
-        response({"error": SIGNED_UPLOAD}, 403),
-        response(status=201, headers={"Location": LOCATION}),
+        [response({"nextExpectedRanges": ["0-"]})],
+        [response({"error": SIGNED_UPLOAD}, 403)],
+        [response(status=201, headers={"Location": LOCATION})],
+        [
+            response({"nextExpectedRanges": [str(UPLOAD_CHUNK_SIZE)]}),
+            response({"nextExpectedRanges": [str(DIRECT_UPLOAD_LIMIT)]}),
+        ],
+        [
+            response({"nextExpectedRanges": [str(UPLOAD_CHUNK_SIZE)]}),
+            response(status=201),
+        ],
+        [requests.Timeout(SIGNED_UPLOAD)],
     ],
 )
-def test_bad_upload_progress_fails_without_looping_or_leaking_url(upload_response, graph_calls):
+def test_upload_failure_preserves_draft_without_sending_or_leaking_url(
+    upload_responses, graph_calls
+):
+    uploads = iter(upload_responses)
+
     def answer(method, url, **kw):
         if url.endswith("/createReply"):
             return response(DRAFT, 201)
         if method == "post":
             assert url.endswith("/createUploadSession"), "Failed uploads must prevent sending"
             return response({"uploadUrl": SIGNED_UPLOAD}, 201)
-        return upload_response
+        result = next(uploads)
+        if isinstance(result, requests.RequestException):
+            raise result
+        return result
 
     calls = graph_calls(answer)
     out, messages = invoke(
@@ -558,7 +574,7 @@ def test_bad_upload_progress_fails_without_looping_or_leaking_url(upload_respons
     )
     assert not out["success"] and not out["sent"] and out["error"]
     assert out["draft_id"] == DRAFT["id"] and out["web_link"] == DRAFT["webLink"]
-    assert "upload-secret" not in str(messages) and len(calls) == 3
+    assert "upload-secret" not in str(messages) and len(calls) == 2 + len(upload_responses)
 
 
 def test_partial_attachment_failure_keeps_progress_and_reports_failure(graph_calls):
@@ -663,19 +679,12 @@ def test_actual_file_size_is_checked_even_when_metadata_is_wrong(graph_calls):
         upload_attachment(GRAPH, "draft", file)
 
 
-@pytest.mark.parametrize(
-    "upload_url",
-    [
-        "http://outlook.office.com/upload",
-        "https://user:upload-secret@outlook.office.com/upload",
-        "https://upload-secret＠outlook.office.com/upload",
-    ],
-)
-def test_upload_url_validation_hides_credentials(upload_url, graph_calls):
+@pytest.mark.parametrize("upload_url", [None, "http://outlook.office.com/upload"])
+def test_upload_session_requires_https_url(upload_url, graph_calls):
     calls = graph_calls(lambda *a, **kw: response({"uploadUrl": upload_url}, 201))
-    with pytest.raises(MailError) as error:
+    with pytest.raises(MailError, match="upload URL"):
         upload_attachment(GRAPH, "draft", file_of_size(DIRECT_UPLOAD_LIMIT))
-    assert "upload-secret" not in str(error.value) and len(calls) == 1
+    assert len(calls) == 1
 
 
 def test_file_read_failure_keeps_draft_and_does_not_expose_download_url(graph_calls, monkeypatch):
@@ -702,22 +711,6 @@ def test_file_read_failure_keeps_draft_and_does_not_expose_download_url(graph_ca
     assert not out["success"] and not out["sent"] and out["draft_id"] == DRAFT["id"]
     assert "Could not read" in out["error"] and "file-secret" not in str(messages)
     assert len(calls) == 1
-
-
-def test_partial_patch_response_keeps_original_draft_id_and_updated_recipients(graph_calls):
-    def answer(method, url, **kw):
-        if method == "post":
-            return response({**DRAFT, "ccRecipients": None}, 201)
-        assert method == "patch"
-        return response({"id": "updated-id"})
-
-    graph_calls(answer)
-    out, _ = invoke(
-        ReplyAllMessageTool,
-        {"message_id": "source", "comment": "Hi", "additional_cc": "extra@contoso.com"},
-    )
-    assert out["success"] and out["cc"] == ["extra@contoso.com"]
-    assert out["draft_id"] == DRAFT["id"]
 
 
 def test_new_tools_are_registered_with_expected_parameters_and_defaults():

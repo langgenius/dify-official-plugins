@@ -23,7 +23,7 @@ from tools.mail_client import (
 
 
 def _recipients(value: Any) -> list[dict[str, Any]]:
-    if value is None or value == "":
+    if value is None:
         return []
     if not isinstance(value, str) or "\r" in value or "\n" in value:
         raise ValueError("Recipients must be comma-separated email addresses.")
@@ -142,9 +142,7 @@ def invoke_message_action(tool, parameters: dict[str, Any], action: str):
                     json={"toRecipients": to, "ccRecipients": cc},
                 )
             )
-            draft.update(toRecipients=to, ccRecipients=cc)
-            draft.update(updated, id=draft_id)
-            tool._out.update(_draft_outputs(draft))
+            tool._out.update(_draft_outputs(updated), draft_id=draft_id)
 
         stage = "adding attachments"
         for file in files:
