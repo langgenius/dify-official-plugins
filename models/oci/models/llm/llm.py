@@ -43,6 +43,15 @@ COHERE_V2_MODELS = {
     "cohere.command-a-vision",
 }
 
+
+def _api_format(model: str) -> str:
+    if model in COHERE_V2_MODELS:
+        return "COHEREV2"
+    if model.split(".", 1)[0].lower() == "cohere":
+        return "COHERE"
+    return "GENERIC"
+
+
 class OCILargeLanguageModel(LargeLanguageModel):
     def _get_oci_credentials(self, credentials: dict) -> dict:
         if credentials.get("authentication_method") == "instance_principal_authentication":
@@ -214,14 +223,17 @@ class OCILargeLanguageModel(LargeLanguageModel):
             raise InvokeBadRequestError("Cannot set both frequency penalty and presence penalty")
 
         
-        if tools and model_schema is not None and model_schema.features is not None \
-                and ModelFeature.TOOL_CALL not in model_schema.features:
+        if (
+            tools and model_schema is not None and model_schema.features is not None
+            and {ModelFeature.TOOL_CALL, ModelFeature.MULTI_TOOL_CALL}.isdisjoint(model_schema.features)
+        ):
             raise InvokeBadRequestError(f"{model} does not support function calling")
 
         oci_credentials = self._get_oci_credentials(credentials)
         client = oci.generative_ai_inference.GenerativeAiInferenceClient(**oci_credentials)
 
-        vendor = model.split(".")[0].lower()
+        api_format = _api_format(model)
+        converter = Convertor()
 
         compartment_id = credentials.get("compartment_ocid")
         serving_mode = oci.generative_ai_inference.models.OnDemandServingMode(
@@ -244,39 +256,44 @@ class OCILargeLanguageModel(LargeLanguageModel):
         }
         
         # Cohere model call, v2 chat format (Command A Vision only accepts this format)
-        if vendor == "cohere" and model in COHERE_V2_MODELS:
+        if api_format == "COHEREV2":
             chat_request = oci.generative_ai_inference.models.CohereChatRequestV2(
                 stop_sequences = stop,
                 **infer_params
             )
             chat_request.messages = [
-                Convertor()._parse_prompt_message_to_cohere_v2(message) for message in prompt_messages
+                converter._parse_prompt_message_to_cohere_v2(message) for message in prompt_messages
             ]
             if tools:
-                chat_request.tools = Convertor().convert_tools_to_cohere_v2(tools)
+                chat_request.tools = converter.convert_tools_to_cohere_v2(tools)
 
         # Cohere model call, v1 chat format
-        elif vendor == "cohere":
+        elif api_format == "COHERE":
             chat_request = oci.generative_ai_inference.models.CohereChatRequest(
                 stop_sequences = stop,
                 **infer_params
             ) 
 
-            chat_history = []
-            for idx, message in enumerate(prompt_messages, start=1):                
-                if idx < len(prompt_messages):
-                    message = Convertor()._parse_prompt_message_to_cohere(message)
-                    chat_history.append(message)
-                else:
-                    if isinstance(message, ToolPromptMessage):
-                        chat_request.tool_results = Convertor()._parse_prompt_message_to_cohere(message).tool_results
-                        chat_request.message = ""
-                    else:
-                        chat_request.message = Convertor()._get_message_content_text(message.content)
-            chat_request.chat_history = chat_history
+            history_end = len(prompt_messages) - 1
+            if isinstance(prompt_messages[-1], ToolPromptMessage):
+                while history_end > 0 and isinstance(prompt_messages[history_end - 1], ToolPromptMessage):
+                    history_end -= 1
+            chat_request.chat_history = [
+                converter._parse_prompt_message_to_cohere(message)
+                for message in prompt_messages[:history_end]
+            ]
+            if isinstance(prompt_messages[-1], ToolPromptMessage):
+                chat_request.tool_results = [
+                    result
+                    for message in prompt_messages[history_end:]
+                    for result in converter._parse_prompt_message_to_cohere(message).tool_results
+                ]
+                chat_request.message = ""
+            else:
+                chat_request.message = converter._get_message_content_text(prompt_messages[-1].content)
 
             if tools:
-                chat_request.tools = Convertor().convert_tools_to_cohere(tools)
+                chat_request.tools = converter.convert_tools_to_cohere(tools)
         
         # Generic model call
         else:
@@ -286,11 +303,11 @@ class OCILargeLanguageModel(LargeLanguageModel):
             )
             oci_messages = []
             for message in prompt_messages:
-                oci_messages.append(Convertor()._parse_prompt_message_to_generic(message))
+                oci_messages.append(converter._parse_prompt_message_to_generic(message))
             chat_request.messages = oci_messages
 
             if tools:
-                chat_request.tools = Convertor().convert_tools_to_generic(tools)
+                chat_request.tools = converter.convert_tools_to_generic(tools)
         
         chat_detail.chat_request = chat_request
         body = client.base_client.sanitize_for_serialization(chat_detail) 
@@ -339,145 +356,130 @@ class OCILargeLanguageModel(LargeLanguageModel):
         :param prompt_messages: prompt messages
         :return: llm response
         """
-        model_id = response.get("modelId") or model
-        vendor = model_id.split(".")[0].lower()
         logging.debug("OCI Response:  %s", response)
         chat_response = response["chatResponse"]
-        api_format = chat_response.get("apiFormat")
-        assistant_prompt_message = AssistantPromptMessage(content = "")
-        convertor = Convertor()
-
-        # Cohere v2 response: {"message": {"content": [{"type": "TEXT", "text": ...}], "toolCalls": [...]}}
-        if api_format == "COHEREV2":
-            message = chat_response.get("message") or {}
-            response_tool_calls = message.get("toolCalls")
-            if response_tool_calls:
-                assistant_prompt_message.tool_calls = convertor.convert_response_tool_calls(response_tool_calls, vendor)
-            assistant_prompt_message.content = convertor._join_text_content(message.get("content"))
-        # Cohere v1 response: {"text": ..., "toolCalls": [...]}
-        elif vendor == "cohere":
-            response_tool_calls = chat_response.get("toolCalls")
-            if response_tool_calls:
-                assistant_prompt_message.tool_calls = convertor.convert_response_tool_calls(response_tool_calls, vendor)
-            else:
-                assistant_prompt_message.content = chat_response.get("text") or ""
-        # Generic response: {"choices": [{"message": {"content": [...], "toolCalls": [...]}, "finishReason": ...}]}
+        api_format = chat_response.get("apiFormat") or _api_format(response.get("modelId") or model)
+        result = chat_response["choices"][0] if api_format == "GENERIC" else chat_response
+        if api_format == "COHERE":
+            message = result
+            content = message.get("text") or ""
         else:
-            choice = chat_response["choices"][0]
-            message = choice.get("message") or {}
-            response_tool_calls = message.get("toolCalls")
-            if choice.get("finishReason") == "tool_calls" or response_tool_calls:
-                assistant_prompt_message.tool_calls = convertor.convert_response_tool_calls(response_tool_calls or [], vendor)
-            assistant_prompt_message.content = convertor._join_text_content(message.get("content"))
+            message = result.get("message") or {}
+            content = Convertor._join_text_content(message.get("content"))
 
-        usage_info = chat_response.get("usage") or response.get("usage") or {}
-        prompt_tokens = int(usage_info.get("promptTokens") or 0)
-        total_tokens = int(usage_info.get("totalTokens") or prompt_tokens)
-        # total - prompt also covers reasoning tokens, which OCI bills as output.
-        completion_tokens = max(total_tokens - prompt_tokens, 0)
-        usage = self._calc_response_usage(model, credentials, prompt_tokens, completion_tokens)
-        result = LLMResult(model=model, prompt_messages=prompt_messages, message=assistant_prompt_message, usage=usage)
-        logging.debug("OCI Response to Dify:  %s", result)
-        return result
+        tool_calls = Convertor.convert_response_tool_calls(message.get("toolCalls") or [])
+        self._validate_tool_calls(tool_calls, result.get("finishReason"), api_format)
+        usage = self._oci_usage(model, credentials, chat_response.get("usage") or response.get("usage") or {})
+        return LLMResult(
+            model=model, prompt_messages=prompt_messages,
+            message=AssistantPromptMessage(content=content, tool_calls=tool_calls), usage=usage,
+        )
 
     def _handle_generate_stream_response(
-        self, 
+        self,
         model: str,
         credentials: dict,
         response,
-        prompt_messages: list[PromptMessage]
+        prompt_messages: list[PromptMessage],
     ) -> Generator:
-            """
-            Handle llm stream response
-
-            Content deltas are yielded as they arrive. Tool calls are accumulated (some
-            models, e.g. gpt-oss, stream the name once and then argument fragments) and
-            emitted together with the finish reason and usage in a single terminal chunk.
-
-            :param model: model name
-            :param credentials: credentials
-            :param response: response
-            :param prompt_messages: prompt messages
-            :return: llm response chunk generator result
-            """
-            index = -1
-            vendor = model.split(".")[0].lower()
-            # Cohere v1 streams {"text": ..., "toolCalls": ...}; Cohere v2 and the generic
-            # format both stream {"message": {"content": [...], "toolCalls": [...]}}.
-            cohere_v1_stream = vendor == "cohere" and model not in COHERE_V2_MODELS
-            convertor = Convertor()
-            finish_reason = None
-            usage = None
-            pending_tool_calls: list[dict] = []
-            terminal_emitted = False
-
-            def terminal_chunk() -> LLMResultChunk:
-                message = AssistantPromptMessage(
-                    content="",
-                    tool_calls=convertor.build_tool_calls(pending_tool_calls),
-                )
-                return LLMResultChunk(
-                    model=model,
-                    prompt_messages=prompt_messages,
-                    delta=LLMResultChunkDelta(
-                        index=index,
-                        message=message,
-                        finish_reason=finish_reason,
-                        usage=usage,
-                    ),
-                )
-
+        """Yield text as it arrives and release complete calls with the final usage."""
+        index = 0
+        api_format = _api_format(model)
+        finish_reason = None
+        usage = None
+        pending = []
+        calls_by_id = {}
+        active_calls = {}
+        malformed_event = False
+        try:
             for event in response.data.events():
                 raw = event.data
-                # Some models (e.g. Llama 4) terminate the SSE stream with a literal [DONE].
                 if not raw or raw.strip() == "[DONE]":
                     continue
                 try:
                     chunk = json.loads(raw)
                 except json.JSONDecodeError:
                     logging.debug("Skipping non-JSON stream event: %r", raw[:200])
+                    malformed_event = True
                     continue
                 if not isinstance(chunk, dict):
+                    malformed_event = True
                     continue
 
-                if "finishReason" not in chunk:
-                    assistant_prompt_message = AssistantPromptMessage(content="")
-                    if cohere_v1_stream:
-                        if chunk.get("toolCalls"):
-                            assistant_prompt_message.tool_calls = convertor.convert_response_tool_calls(chunk["toolCalls"], vendor)
-                        elif chunk.get("text"):
-                            assistant_prompt_message.content = chunk["text"]
-                    else:
-                        message = chunk.get("message") or {}
-                        assistant_prompt_message.content = convertor._join_text_content(message.get("content"))
-                        for tool_call in message.get("toolCalls") or []:
-                            convertor.accumulate_tool_call_delta(pending_tool_calls, tool_call)
+                api_format = chunk.get("apiFormat") or api_format
+                if api_format == "COHERE":
+                    text = chunk.get("text") or ""
+                    pending.extend(chunk.get("toolCalls") or [])
+                else:
+                    message = chunk.get("message") or {}
+                    text = Convertor._join_text_content(message.get("content"))
+                    for position, part in enumerate(message.get("toolCalls") or []):
+                        name, arguments = Convertor.tool_call_fields(part)
+                        call_id = part.get("id")
+                        call = calls_by_id.get(call_id)
+                        if call is None:
+                            # OCI omits IDs on continuations and reuses positions for new calls.
+                            call = active_calls.get(position)
+                            if call is None or (call_id and call["id"]) or (name and call["name"]):
+                                call = {"id": None, "name": "", "arguments": ""}
+                                pending.append(call)
+                        if call_id:
+                            call["id"] = call_id
+                            calls_by_id[call_id] = call
+                        if name:
+                            call["name"] = name
+                        call["arguments"] += arguments
+                        active_calls[position] = call
 
-                    if assistant_prompt_message.content or assistant_prompt_message.tool_calls:
-                        index += 1
-                        yield LLMResultChunk(
-                            model=model,
-                            prompt_messages=prompt_messages,
-                            delta=LLMResultChunkDelta(index=index, message=assistant_prompt_message),
-                        )
-
+                if text:
+                    yield LLMResultChunk(
+                        model=model,
+                        prompt_messages=prompt_messages,
+                        delta=LLMResultChunkDelta(index=index, message=AssistantPromptMessage(content=text)),
+                    )
+                    index += 1
                 if chunk.get("finishReason"):
-                    finish_reason = str(chunk["finishReason"])
-                    logging.debug("Stream finishReason:  %s", chunk)
-                if chunk.get("usage"):
-                    logging.debug("Stream usage:  %s", chunk)
-                    prompt_tokens = int(chunk["usage"].get("promptTokens") or 0)
-                    total_tokens = int(chunk["usage"].get("totalTokens") or prompt_tokens)
-                    # total - prompt also covers reasoning tokens, which OCI bills as output.
-                    usage = self._calc_response_usage(model, credentials, prompt_tokens, max(total_tokens - prompt_tokens, 0))
+                    finish_reason = chunk["finishReason"]
+                if chunk.get("usage") is not None:
+                    usage = self._oci_usage(model, credentials, chunk["usage"])
+        except Exception as error:
+            raise self._transform_invoke_error(error) from error
 
-                if finish_reason and usage and not terminal_emitted:
-                    terminal_emitted = True
-                    yield terminal_chunk()
+        if pending and malformed_event:
+            raise InvokeError("A malformed stream event interrupted the tool calls.")
+        tool_calls = Convertor.convert_response_tool_calls(pending)
+        self._validate_tool_calls(tool_calls, finish_reason, api_format)
+        if finish_reason or usage is not None or tool_calls:
+            yield LLMResultChunk(
+                model=model,
+                prompt_messages=prompt_messages,
+                delta=LLMResultChunkDelta(
+                    index=index, message=AssistantPromptMessage(content="", tool_calls=tool_calls),
+                    finish_reason=finish_reason, usage=usage,
+                ),
+            )
 
-            if not terminal_emitted and (finish_reason or usage or pending_tool_calls):
-                yield terminal_chunk()
-            
+    def _oci_usage(self, model: str, credentials: dict, usage: dict):
+        prompt_tokens = int(usage.get("promptTokens") or 0)
+        total_tokens = int(usage.get("totalTokens") or prompt_tokens)
+        # The total includes reasoning tokens, which OCI bills as output.
+        return self._calc_response_usage(model, credentials, prompt_tokens, max(total_tokens - prompt_tokens, 0))
+
+    @staticmethod
+    def _validate_tool_calls(tool_calls, finish_reason, api_format: str) -> None:
+        successful_reasons = {"COHERE": ("COMPLETE",), "COHEREV2": ("COMPLETE", "TOOL_CALL")}
+        if tool_calls and finish_reason not in successful_reasons.get(api_format, ("stop", "tool_calls")):
+            raise InvokeError("The model stopped before completing its tool calls.")
+        for call in tool_calls:
+            if not call.function.name.strip():
+                raise InvokeError("The model returned a tool call without a function name.")
+            try:
+                parameters = json.loads(call.function.arguments)
+            except ValueError as error:
+                raise InvokeError("The model returned invalid tool arguments.") from error
+            if not isinstance(parameters, dict):
+                raise InvokeError("Tool arguments must be a JSON object.")
+
     def _convert_one_message_to_text(self, message: PromptMessage) -> str:
         """
         Convert a single message to a string.
@@ -521,7 +523,8 @@ class OCILargeLanguageModel(LargeLanguageModel):
         
 
 class Convertor:
-    def __init__(self):        
+    def __init__(self):
+        self.tool_calls: dict[str, oci.generative_ai_inference.models.CohereToolCall] = {}
         self.type_mapping = {
             "array": "list",
             "boolean": "bool",
@@ -534,6 +537,8 @@ class Convertor:
         }
 
     def _get_message_content_text(self, content) :
+        if content is None:
+            return ""
         if isinstance(content, str):
             text = content
         elif isinstance(content, list):
@@ -634,13 +639,13 @@ class Convertor:
             )
         
         elif isinstance(message, ToolPromptMessage):
+            call = self.tool_calls.get(message.tool_call_id)
+            if call is None:
+                raise ValueError(f"Unknown tool call ID: {message.tool_call_id}")
             oci_message = oci.generative_ai_inference.models.CohereToolMessage(
                 tool_results = [
                     oci.generative_ai_inference.models.CohereToolResult(
-                        call = oci.generative_ai_inference.models.CohereToolCall(
-                                name = message.tool_call_id,
-                                parameters = {}
-                            ),
+                        call = call,
                         outputs = [{"tool_results": text}]
                     )
                 ]
@@ -653,12 +658,12 @@ class Convertor:
             if message.tool_calls:
                 oci_tool_calls = []
                 for tool in message.tool_calls:
-                    oci_tool_calls.append(
-                        oci.generative_ai_inference.models.CohereToolCall(
-                            name = tool.function.name,
-                            parameters = json.loads(tool.function.arguments)
-                        )
+                    call = oci.generative_ai_inference.models.CohereToolCall(
+                        name = tool.function.name,
+                        parameters = json.loads(tool.function.arguments)
                     )
+                    self.tool_calls[tool.id] = call
+                    oci_tool_calls.append(call)
                 oci_message.tool_calls = oci_tool_calls          
         else:
             raise ValueError(f"Got unknown message type {message}")        
@@ -695,7 +700,7 @@ class Convertor:
         
         elif isinstance(message, ToolPromptMessage):
             oci_message = oci.generative_ai_inference.models.ToolMessage(
-                tool_call_id =  message.name,
+                tool_call_id = message.tool_call_id,
                 content = content
             )
         elif isinstance(message, AssistantPromptMessage):
@@ -708,7 +713,7 @@ class Convertor:
                     oci_tool_calls.append(
                         oci.generative_ai_inference.models.FunctionCall(
                             type = "FUNCTION",
-                            id = tool.function.name,
+                            id = tool.id,
                             name = tool.function.name,
                             arguments = tool.function.arguments
                         )
@@ -772,74 +777,31 @@ class Convertor:
         return generic_tools
 
     @staticmethod
-    def accumulate_tool_call_delta(pending: list[dict], tool_call: dict) -> None:
-        """
-        Merge one streamed tool-call delta into ``pending``.
-
-        Generic (gpt-oss) and Cohere v2 streams send the id/name in the first fragment and
-        then argument fragments without a name; Grok / Llama send complete calls.
-        """
-        function = tool_call.get("function") if isinstance(tool_call.get("function"), dict) else tool_call
-        name = function.get("name")
-        arguments = function.get("arguments")
-        if arguments is None and "parameters" in tool_call:
-            arguments = json.dumps(tool_call["parameters"])
-        if arguments is not None and not isinstance(arguments, str):
-            arguments = json.dumps(arguments)
-
-        if name or not pending:
-            pending.append({"id": tool_call.get("id") or name or "", "name": name or "", "arguments": arguments or ""})
+    def tool_call_fields(call: dict) -> tuple[str, str]:
+        function = call.get("function") or call
+        if "parameters" in call and "arguments" not in function:
+            # Cohere v1 supplies a parameter object instead of argument text.
+            arguments = json.dumps(call["parameters"])
         else:
-            pending[-1]["arguments"] += arguments or ""
-            if tool_call.get("id") and not pending[-1]["id"]:
-                pending[-1]["id"] = tool_call["id"]
+            arguments = function.get("arguments")
+            if arguments is None:
+                arguments = ""
+            elif not isinstance(arguments, str):
+                arguments = json.dumps(arguments)
+        return function.get("name") or "", arguments
 
     @staticmethod
-    def build_tool_calls(pending: list[dict]) -> list[AssistantPromptMessage.ToolCall]:
-        return [
-            AssistantPromptMessage.ToolCall(
-                id=call["id"] or call["name"],
+    def convert_response_tool_calls(tool_calls: list[dict]) -> list[AssistantPromptMessage.ToolCall]:
+        calls = []
+        for call in tool_calls:
+            name, arguments = Convertor.tool_call_fields(call)
+            calls.append(AssistantPromptMessage.ToolCall(
+                id=call.get("id") or str(uuid.uuid4()),
                 type="function",
-                function=AssistantPromptMessage.ToolCall.ToolCallFunction(
-                    name=call["name"],
-                    arguments=call["arguments"] or "{}",
-                ),
-            )
-            for call in pending
-            if call["name"]
-        ]
+                function=AssistantPromptMessage.ToolCall.ToolCallFunction(name=name, arguments=arguments),
+            ))
+        return calls
 
-    # Convert OCI response tool calls to Dify tool calls
-    def convert_response_tool_calls(self, tool_calls: list, vendor: str) -> list[AssistantPromptMessage.ToolCall]:
-        """
-        Convert a list of cohere tool calls into a list of Dify tool calls.        
-        Returns: list: List of Dify tool call dictionaries.
-        """
-        dify_tool_calls = []
-        for call in tool_calls:  
-            # Cohere v2 and OpenAI-style payloads nest name/arguments under "function".
-            function = call.get("function") if isinstance(call.get("function"), dict) else call
-            name = function["name"]
-            if "parameters" in call and "arguments" not in function:
-                # Cohere v1: {"name": ..., "parameters": {...}}
-                arguments = json.dumps(call["parameters"])
-            else:
-                arguments = function.get("arguments") or "{}"
-                if not isinstance(arguments, str):
-                    arguments = json.dumps(arguments)
-            
-            dify_call = AssistantPromptMessage.ToolCall(
-                id = call.get("id") or name,
-                type = "function",
-                function = AssistantPromptMessage.ToolCall.ToolCallFunction  (
-                    name = name,
-                    arguments = arguments
-                    )
-                )
-            dify_tool_calls.append(dify_call)
-        return dify_tool_calls
-
-    
     def _process_image_url(self, image_url: str) -> str:
         try:
             if image_url.startswith("http"):

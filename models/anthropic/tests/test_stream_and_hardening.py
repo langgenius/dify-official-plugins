@@ -21,6 +21,7 @@ import pytest
 from anthropic.types import (
     ContentBlockDeltaEvent,
     ContentBlockStartEvent,
+    ContentBlockStopEvent,
     InputJSONDelta,
     Message,
     MessageDeltaEvent,
@@ -73,7 +74,7 @@ def _run_stream(events: list) -> list:
         AnthropicLargeLanguageModel()._handle_chat_generate_stream_response(
             "claude-sonnet-4-5",
             {"anthropic_api_key": "test-key"},
-            events,
+            (event for event in events),
             [UserPromptMessage(content="hi")],
         )
     )
@@ -98,6 +99,7 @@ def test_thinking_then_tool_use_closes_think_tag_once() -> None:
             index=0,
             delta=ThinkingDelta(type="thinking_delta", thinking="hmm"),
         ),
+        ContentBlockStopEvent(type="content_block_stop", index=0),
         ContentBlockStartEvent(
             type="content_block_start",
             index=1,
@@ -110,6 +112,7 @@ def test_thinking_then_tool_use_closes_think_tag_once() -> None:
             index=1,
             delta=InputJSONDelta(type="input_json_delta", partial_json='{"city": "Lisbon"}'),
         ),
+        ContentBlockStopEvent(type="content_block_stop", index=1),
         _message_delta("tool_use"),
         MessageStopEvent(type="message_stop"),
     ]
@@ -306,6 +309,7 @@ def test_thinking_then_parallel_tool_calls_closes_think_tag_once() -> None:
             index=0,
             delta=ThinkingDelta(type="thinking_delta", thinking="hmm"),
         ),
+        ContentBlockStopEvent(type="content_block_stop", index=0),
         ContentBlockStartEvent(
             type="content_block_start",
             index=1,
@@ -318,6 +322,7 @@ def test_thinking_then_parallel_tool_calls_closes_think_tag_once() -> None:
             index=1,
             delta=InputJSONDelta(type="input_json_delta", partial_json='{"city": "Lisbon"}'),
         ),
+        ContentBlockStopEvent(type="content_block_stop", index=1),
         ContentBlockStartEvent(
             type="content_block_start",
             index=2,
@@ -330,6 +335,7 @@ def test_thinking_then_parallel_tool_calls_closes_think_tag_once() -> None:
             index=2,
             delta=InputJSONDelta(type="input_json_delta", partial_json='{"zone": "UTC"}'),
         ),
+        ContentBlockStopEvent(type="content_block_stop", index=2),
         _message_delta("tool_use"),
         MessageStopEvent(type="message_stop"),
     ]
@@ -362,11 +368,13 @@ def test_thinking_then_empty_tool_input_closes_think_tag_once() -> None:
             index=0,
             delta=ThinkingDelta(type="thinking_delta", thinking="hmm"),
         ),
+        ContentBlockStopEvent(type="content_block_stop", index=0),
         ContentBlockStartEvent(
             type="content_block_start",
             index=1,
             content_block=ToolUseBlock(id="toolu_1", input={}, name="noop", type="tool_use"),
         ),
+        ContentBlockStopEvent(type="content_block_stop", index=1),
         _message_delta("tool_use"),
         MessageStopEvent(type="message_stop"),
     ]
