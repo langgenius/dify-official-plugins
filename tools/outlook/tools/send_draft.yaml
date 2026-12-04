@@ -11,13 +11,13 @@ identity:
     zh_Hant: 發送草稿
 description:
   human:
-    en_US: Send a draft email message through Outlook using Microsoft Graph API, requires a draft ID from the draft_message tool
-    ko_KR: Microsoft Graph API를 사용하여 Outlook을 통해 초안 이메일을 보냅니다. draft_message 도구에서 얻은 초안 ID가 필요합니다
-    zh_Hans: 通过Outlook使用Microsoft Graph API发送草稿电子邮件，需要从draft_message工具中获取草稿ID
-    pt_BR: Envia uma mensagem de e-mail rascunho através do Outlook usando a API do Microsoft Graph, requer um ID de rascunho do tool draft_message
-    ja_JP: Outlookを使用してMicrosoft Graph API経由で下書きメールを送信する。draft_messageツールから下書きIDが必要です。
-    zh_Hant: 通過Outlook使用Microsoft Graph API發送草稿電子郵件，需要從draft_message工具中獲取草稿ID
-  llm: Send a draft email message through Outlook using Microsoft Graph API, requires a draft ID from the draft_message tool
+    en_US: Send an existing Outlook draft, including a reply or forward draft.
+    ko_KR: 답장 및 전달 초안을 포함한 기존 Outlook 초안을 보냅니다.
+    zh_Hans: 发送已有 Outlook 草稿，包括回复和转发草稿。
+    pt_BR: Envie um rascunho existente do Outlook, incluindo respostas e encaminhamentos.
+    ja_JP: 返信や転送を含む既存の Outlook の下書きを送信します。
+    zh_Hant: 傳送現有 Outlook 草稿，包括回覆和轉寄草稿。
+  llm: Send an existing Outlook draft when the user asks to send. Accepts draft_id from draft_email, reply_message, reply_all_message, forward_message, or list_draft_emails.
 
 parameters:
   - name: draft_id
@@ -37,7 +37,7 @@ parameters:
       pt_BR: O identificador único do rascunho para enviar
       ja_JP: 送信する下書きの一意の識別子
       zh_Hant: 要發送的草稿訊息的唯一識別符
-    llm_description: The unique identifier of the draft message to send, this ID can be obtained from the draft_message tool
+    llm_description: ID of the existing unsent Outlook draft to send, including reply and forward drafts.
     form: llm
   - name: mailbox
     type: string
