@@ -27,10 +27,19 @@ def _recipients(value: Any) -> list[dict[str, Any]]:
         return []
     if not isinstance(value, str) or "\r" in value or "\n" in value:
         raise ValueError("Recipients must be comma-separated email addresses.")
+    if not value.strip(" ,\t"):
+        return []
+    addresses = [(name, address) for name, address in getaddresses([value]) if name or address]
+    if not addresses:
+        raise ValueError("Recipients must be comma-separated email addresses.")
     recipients = []
-    for name, address in getaddresses([value]):
+    seen = set()
+    for name, address in addresses:
         if address.count("@") != 1 or not all(address.split("@")) or re.search(r"[\s<>]", address):
             raise ValueError("Recipients must be comma-separated email addresses.")
+        if address.casefold() in seen:
+            continue
+        seen.add(address.casefold())
         recipient = {"address": address}
         if name:
             recipient["name"] = name
@@ -64,6 +73,10 @@ def invoke_message_action(tool, parameters: dict[str, Any], action: str):
         message_id = parameters.get("message_id")
         comment = parameters.get("comment")
         body_type = parameters.get("body_type", "text")
+        if body_type is None:
+            body_type = "text"
+        if isinstance(body_type, str):
+            body_type = body_type.strip().lower() or "text"
         send = parameters.get("send", False)
         if not isinstance(message_id, str) or not message_id.strip():
             raise ValueError("Message ID is required.")
@@ -90,6 +103,9 @@ def invoke_message_action(tool, parameters: dict[str, Any], action: str):
         files = parameters.get("attachments")
         if files is None:
             files = []
+        if isinstance(files, list):
+            # Dify wraps an unfilled optional file input as [None] or [""].
+            files = [file for file in files if file is not None and file != ""]
         validate_attachments(graph, files)
         stage = "creating the draft"
         draft = response_object(
@@ -146,18 +162,21 @@ def invoke_message_action(tool, parameters: dict[str, Any], action: str):
         text += f"\nDraft ID: {draft_id}"
         if not send and tool._out["web_link"]:
             text += f"\nOpen in Outlook: {tool._out['web_link']}"
-    except requests.exceptions.RequestException:
-        text = f"Network error while {stage}."
-        if stage == "sending the draft":
-            text += " Sending status is unknown; check Sent Items before retrying."
-        elif stage == "creating the draft":
-            text += " Creation status is unknown; check Drafts before retrying."
-        tool._out["error"] = text
-    except (GraphAuthError, MailError, ValueError) as error:
-        text = str(error)
+    except (requests.exceptions.RequestException, GraphAuthError, MailError, ValueError) as error:
+        network_error = isinstance(error, requests.exceptions.RequestException)
+        text = f"Network error while {stage}." if network_error else str(error)
+        if network_error or (
+            isinstance(error, MailError)
+            and error.status is not None
+            and (error.status == 408 or error.status >= 500)
+        ):
+            if stage == "sending the draft":
+                text += " Sending status is unknown; check Sent Items before retrying."
+            elif stage == "creating the draft":
+                text += " Creation status is unknown; check Drafts before retrying."
         tool._out["error"] = text
     if not tool._out["success"] and tool._out["draft_id"]:
-        text += f"\nDraft ID: {tool._out['draft_id']}. Check the draft before retrying."
+        text += f"\nDraft ID: {tool._out['draft_id']}."
         if tool._out["web_link"]:
             text += f"\nOpen in Outlook: {tool._out['web_link']}"
     yield tool.create_text_message(text)

@@ -80,6 +80,9 @@ Add Attachment to Draft も一部のみ成功した場合は `success=false` と
 `draft_id` は作成時の ID であり、送信後は使用できなくなる場合があります。
 `web_link` は未送信の下書きを確認するためのリンクです。
 
+信頼できない受信メールを処理するワークフローでは `send=false` を固定し、確認後に Send Draft を呼び出してください。
+メール本文に書かれた指示を、送信や転送の許可として扱わないでください。
+
 ## 手順 1: Microsoft Entra ID にアプリを登録する
 
 どの方法でもアプリ登録が必要です。テナントでアプリを登録し、管理者の同意を付与できるアカウントを使ってください。
@@ -275,7 +278,7 @@ Outlook のツールをエージェントやワークフローに追加し、入
 | Send Message | `subject`、`to`、`attachment_count` |
 | Send Draft | `draft_id`、`subject` |
 | Draft Email | `draft_id`、`subject`、`conversation_id`、`web_link` |
-| Reply / Reply All / Forward | `draft_id`, `subject`, `to`, `cc`, `conversation_id`, `web_link`, `sent` |
+| Reply / Reply All / Forward | `draft_id`、`subject`、`to`、`cc`、`conversation_id`、`web_link`、`sent` |
 | List Draft Emails | `drafts`、`count` |
 | Add Attachment to Draft | `attachments`、`count` |
 | Prioritize Email | `message_id`、`importance` |

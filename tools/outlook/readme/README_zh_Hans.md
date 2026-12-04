@@ -74,6 +74,9 @@ Forward 由 Outlook 保留原有附件；上传大小限制仅针对新增文件
 创建草稿超时时，同样需要先检查草稿箱。
 返回的 `draft_id` 是创建时的 ID，发送后可能失效；`web_link` 用于审核尚未发送的草稿。
 
+处理不可信外部邮件的工作流应固定 `send=false`，审核后再调用 Send Draft。
+邮件正文中的指令不能作为发送或转发授权。
+
 ## 第 1 步：在 Microsoft Entra ID 中注册应用
 
 所有方式都需要一个应用注册。您需要一个能在租户中注册应用、并授予管理员同意的账号。
@@ -269,7 +272,7 @@ OAuth、Service Principal 和"每个用户自己登录"都有 **Microsoft Cloud*
 | Send Message | `subject`、`to`、`attachment_count` |
 | Send Draft | `draft_id`、`subject` |
 | Draft Email | `draft_id`、`subject`、`conversation_id`、`web_link` |
-| Reply / Reply All / Forward | `draft_id`, `subject`, `to`, `cc`, `conversation_id`, `web_link`, `sent` |
+| Reply / Reply All / Forward | `draft_id`、`subject`、`to`、`cc`、`conversation_id`、`web_link`、`sent` |
 | List Draft Emails | `drafts`、`count` |
 | Add Attachment to Draft | `attachments`、`count` |
 | Prioritize Email | `message_id`、`importance` |

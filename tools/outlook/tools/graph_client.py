@@ -26,6 +26,7 @@ from typing import Any, Mapping
 from urllib.parse import quote
 
 import requests
+from dify_plugin.invocations.storage import StorageInvocationError
 
 from tools.user_auth import SignInRequired, UserAuthError, UserSignIn
 
@@ -236,6 +237,10 @@ def user_access_token(credentials: Mapping[str, Any], tool: Any) -> str:
     sign_in = user_sign_in(credentials, tool)
     try:
         token = sign_in.access_token()
+    except StorageInvocationError:
+        raise GraphAuthError(
+            "Could not access Outlook sign-in storage. Try again when plugin storage is available."
+        ) from None
     except (SignInRequired, UserAuthError) as e:
         raise GraphAuthError(str(e)) from e
     if sign_in.just_signed_in:

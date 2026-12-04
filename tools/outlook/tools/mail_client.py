@@ -8,6 +8,7 @@ from typing import Any
 from urllib.parse import unquote, urlsplit
 
 import requests
+from dify_plugin.file.file import File
 
 from tools.graph_client import GraphContext, segment
 
@@ -18,6 +19,10 @@ UPLOAD_CHUNK_SIZE = 2 * 1024 * 1024
 
 class MailError(Exception):
     """A mail operation failed without exposing credentials or upload URLs."""
+
+    def __init__(self, message: str, status: int | None = None):
+        super().__init__(message)
+        self.status = status
 
 
 def graph_request(
@@ -39,12 +44,15 @@ def graph_request(
     if response.status_code not in expected:
         try:
             error = response.json().get("error") or {}
-            detail = f"{error.get('code', '')}: {error.get('message', '')}".strip(": ")
+            detail = f"{error.get('code') or ''}: {error.get('message') or ''}".strip(": ")
         except (ValueError, AttributeError):
             detail = ""
         detail = detail.replace(graph.access_token, "[redacted]") if graph.access_token else detail
         detail = re.sub(r"https?://\S+", "[URL omitted]", detail)[:500]
-        raise MailError(f"Microsoft Graph error {response.status_code}: {detail}".rstrip(": "))
+        raise MailError(
+            f"Microsoft Graph error {response.status_code}: {detail}".rstrip(": "),
+            status=response.status_code,
+        )
     return response
 
 
@@ -86,6 +94,9 @@ def validate_attachments(graph: GraphContext, files: Any) -> None:
 def upload_attachment(
     graph: GraphContext, draft_id: str, file: Any, name: str = ""
 ) -> dict[str, Any]:
+    if isinstance(file, File):
+        # Keep downloaded bytes out of the caller's list after this upload finishes.
+        file = file.model_copy()
     try:
         content = file.blob
     except Exception:
@@ -99,11 +110,14 @@ def upload_attachment(
         raise MailError("The attachment did not contain file bytes.")
     size = len(content)
     _validate_size(graph, size)
-    filename = file.filename or "attachment"
+    filename = file.filename or ""
     extension = getattr(file, "extension", None)
+    if not isinstance(filename, str) or (extension is not None and not isinstance(extension, str)):
+        raise MailError("Attachment filename and extension must be text.")
+    filename = os.path.basename(filename.strip()) or "attachment"
     if extension and not filename.endswith(extension):
         filename += extension
-    name = name or os.path.basename(filename)
+    name = os.path.basename(name.strip()) or filename
     content_type = (
         getattr(file, "mime_type", None)
         or mimetypes.guess_type(name)[0]

@@ -149,16 +149,13 @@ parameters:
       ja_JP: 追加の宛先
       zh_Hant: 追加收件者
     human_description:
-      en_US: Comma-separated addresses to append to Outlook’s recipients. Existing To and Cc recipients are preserved;
-        duplicates are skipped.
-      ko_KR: Outlook 수신자에 추가할 주소를 쉼표로 구분하세요. 기존 받는 사람과 참조는 유지하고 중복은 제외합니다.
-      zh_Hans: 以逗号分隔的追加收件人；保留 Outlook 已生成的收件人和抄送，跳过重复地址。
-      pt_BR: Endereços separados por vírgulas para adicionar aos destinatários do Outlook. Os destinatários e Cc
-        existentes são mantidos; duplicados são ignorados.
-      ja_JP: Outlook の宛先に追加するアドレスをカンマで区切ります。既存の宛先と CC は保持し、重複は除外します。
-      zh_Hant: 以逗號分隔的追加收件者；保留 Outlook 已產生的收件者和副本，略過重複地址。
-    llm_description: Comma-separated addresses to append to Outlook’s recipients. Existing To and Cc recipients
-      are preserved; duplicates are skipped.
+      en_US: Comma-separated addresses to add to the recipients specified in to_recipients. Duplicates are skipped.
+      ko_KR: to_recipients에 지정한 수신자에 추가할 주소를 쉼표로 구분하세요. 중복은 제외합니다.
+      zh_Hans: 以逗号分隔的地址，追加到 to_recipients 指定的收件人中，跳过重复地址。
+      pt_BR: Endereços separados por vírgulas para adicionar aos destinatários de to_recipients. Duplicados são ignorados.
+      ja_JP: to_recipients で指定した宛先に追加するアドレスをカンマで区切ります。重複は除外します。
+      zh_Hant: 以逗號分隔的地址，追加至 to_recipients 指定的收件者，略過重複地址。
+    llm_description: Comma-separated addresses to add to the recipients specified in to_recipients. Duplicates are skipped.
     form: llm
   - name: additional_cc
     type: string

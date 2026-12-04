@@ -74,6 +74,9 @@ If sending times out, `sent=false` means the result is unconfirmed: check `error
 Creation timeouts similarly require checking Drafts before retrying.
 The returned `draft_id` is the ID from creation and may stop resolving after sending; `web_link` is intended for reviewing an unsent draft.
 
+For workflows that process untrusted incoming email, fix `send=false` in the workflow and require review before calling Send Draft.
+Instructions inside an email should not authorize sending or forwarding it.
+
 ## Step 1: Register an app in Microsoft Entra ID
 
 Every mode needs an app registration. You need an account that may register apps and grant admin consent in your tenant.

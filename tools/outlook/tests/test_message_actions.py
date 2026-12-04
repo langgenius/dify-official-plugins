@@ -5,9 +5,12 @@ import re
 from pathlib import Path
 from types import SimpleNamespace
 
+import httpx
 import pytest
 import requests
 import yaml
+from dify_plugin.file.file import File
+from dify_plugin.invocations.storage import StorageInvocation
 
 from tools import graph_client
 from tools.add_attachment_to_draft import AddAttachmentToDraftTool
@@ -69,15 +72,17 @@ def file_of_size(size, **kwargs):
     )
 
 
-def invoke(cls, parameters, credentials=None):
+def invoke(cls, parameters, credentials=None, storage=None):
     tool = cls.__new__(cls)
     tool.runtime = SimpleNamespace(
         credentials=credentials or {"access_token": "graph-bearer-token"}, user_id="chat-user"
     )
+    if storage is not None:
+        tool.session = SimpleNamespace(storage=storage)
     tool.create_text_message = lambda text: ("text", text)
     tool.create_json_message = lambda data: ("json", data)
     tool.create_variable_message = lambda name, value: ("var", name, value)
-    messages = list(tool._invoke(parameters))
+    messages = list(tool.invoke(dict(parameters)))
     out = {m[1]: m[2] for m in messages if m[0] == "var"}
     if cls in (ReplyMessageTool, ReplyAllMessageTool, ForwardMessageTool):
         for name in ("draft_id", "subject", "conversation_id", "web_link", "error"):
@@ -189,6 +194,10 @@ def test_native_draft_and_send_with_each_authorization(
             "<p>&lt;hi&gt; &amp; &quot;you&quot;<br>next</p><p>last</p>",
         ),
         ("html", "<p>Hello <strong>team</strong></p>", "<p>Hello <strong>team</strong></p>"),
+        (None, "Hello\nteam", "<p>Hello<br>team</p>"),
+        ("", "Hello\nteam", "<p>Hello<br>team</p>"),
+        (" TEXT ", "Hello\nteam", "<p>Hello<br>team</p>"),
+        (" HTML ", "<p>Hello</p>", "<p>Hello</p>"),
     ],
 )
 def test_comment_preserves_formatting_without_replacing_original_body(
@@ -223,8 +232,8 @@ def test_append_recipients_preserves_native_lists_and_quoted_body(graph_calls):
         {
             "message_id": "source",
             "comment": "Hello",
-            "additional_to": "REPLY-TO@contoso.com, copied@contoso.com, New <new@contoso.com>",
-            "additional_cc": "NEW@contoso.com, extra@contoso.com, EXTRA@contoso.com",
+            "additional_to": "REPLY-TO@contoso.com, copied@contoso.com, New <new@contoso.com>, ",
+            "additional_cc": "NEW@contoso.com,, extra@contoso.com, EXTRA@contoso.com",
         },
     )
     assert out["success"] and out["to"] == ["reply-to@contoso.com", "new@contoso.com"]
@@ -247,6 +256,8 @@ def test_append_recipients_preserves_native_lists_and_quoted_body(graph_calls):
         {"send": 1},
         {"send": None},
         {"additional_to": "invalid"},
+        {"additional_to": "a@@contoso.com"},
+        {"additional_to": "a@contoso.com; b@contoso.com"},
         {"additional_cc": "a@contoso.com\nBcc: hidden@contoso.com"},
         {"attachments": "not a file list"},
         {"attachments": {}},
@@ -323,12 +334,16 @@ def test_failure_stops_pipeline_and_returns_existing_draft(cls, action, stage, s
 
 @pytest.mark.parametrize("cls,action", CASES)
 @pytest.mark.parametrize("stage", ["create", "send"])
+@pytest.mark.parametrize("status", [None, 408, 500, 502, 503, 504])
 def test_timeout_reports_unknown_result_without_retrying_or_exposing_credentials(
-    cls, action, stage, graph_calls
+    cls, action, stage, status, graph_calls
 ):
     def answer(method, url, **kw):
         if stage == "create" or url.endswith("/send"):
-            raise requests.Timeout(f"Secret URL {SIGNED_UPLOAD} and graph-bearer-token")
+            detail = f"Secret URL {SIGNED_UPLOAD} and graph-bearer-token"
+            if status is None:
+                raise requests.Timeout(detail)
+            return response({"error": {"code": "Timeout", "message": detail}}, status)
         return response(DRAFT, 201)
 
     calls = graph_calls(answer)
@@ -340,7 +355,82 @@ def test_timeout_reports_unknown_result_without_retrying_or_exposing_credentials
     assert "unknown" in out["error"]
     assert "Sent Items" in out["error"] if stage == "send" else "Drafts" in out["error"]
     assert "upload-secret" not in str(messages) and "graph-bearer-token" not in str(messages)
+    assert out["draft_id"] == ("" if stage == "create" else DRAFT["id"])
     assert len(calls) == (1 if stage == "create" else 2)
+
+
+@pytest.mark.parametrize("cls,action", CASES)
+@pytest.mark.parametrize("attachments", [[], None, [None], [""]])
+def test_empty_workflow_inputs_keep_draft_defaults(cls, action, attachments, graph_calls):
+    calls = graph_calls(lambda *a, **kw: response(DRAFT, 201))
+    out, _ = invoke(
+        cls,
+        {
+            "message_id": "source",
+            "comment": "Hi",
+            "body_type": "",
+            "additional_to": " \t",
+            "additional_cc": ", ,",
+            "attachments": attachments,
+            "to_recipients": "to@contoso.com",
+        },
+    )
+    assert out["success"] and not out["sent"] and len(calls) == 1
+    assert out["to"] == ["reply-to@contoso.com"] and out["cc"] == ["copied@contoso.com"]
+
+
+def test_forward_deduplicates_primary_recipients_and_ignores_empty_fragments(graph_calls):
+    expected = [recipient("a@contoso.com", "First"), recipient("b@contoso.com")]
+
+    def answer(method, url, **kw):
+        assert url.endswith("/createForward") and kw["json"]["toRecipients"] == expected
+        return response({**DRAFT, "toRecipients": expected}, 201)
+
+    calls = graph_calls(answer)
+    out, _ = invoke(
+        ForwardMessageTool,
+        {
+            "message_id": "source",
+            "comment": "Hi",
+            "to_recipients": "First <a@contoso.com>,, A@contoso.com, b@contoso.com, ",
+        },
+    )
+    assert out["success"] and out["to"] == ["a@contoso.com", "b@contoso.com"]
+    assert len(calls) == 1
+
+
+@pytest.mark.parametrize("cls", [cls for cls, _ in CASES] + [AddAttachmentToDraftTool])
+def test_sdk_storage_failure_still_returns_typed_error_outputs(cls, graph_calls):
+    class EmptyStorage(StorageInvocation):
+        def __init__(self):
+            pass
+
+        def _backwards_invoke(self, *args, **kwargs):
+            return iter(())
+
+    out, _ = invoke(
+        cls,
+        {
+            "message_id": "source",
+            "comment": "Hi",
+            "to_recipients": "to@contoso.com",
+            "send": True,
+            "draft_id": "draft",
+            "file_to_attach": [file_of_size(3)],
+        },
+        {
+            "auth_mode": "per_user",
+            "client_id": "app",
+            "client_secret": "secret",
+            "redirect_uri": "https://dify.example/callback",
+        },
+        storage=EmptyStorage(),
+    )
+    assert not out["success"] and "sign-in storage" in out["error"]
+    if cls is AddAttachmentToDraftTool:
+        assert out["attachments"] == [] and out["count"] == 0
+    else:
+        assert not out["sent"] and out["draft_id"] == ""
 
 
 def test_send_waits_for_every_attachment(graph_calls):
@@ -492,6 +582,71 @@ def test_partial_attachment_failure_keeps_progress_and_reports_failure(graph_cal
     assert out["attachments"] == [{"id": "first", "name": "report.pdf", "size": 2}]
     assert out["count"] == 1 and not out["success"] and "403" in out["error"]
     assert len(calls) == 2
+
+
+@pytest.mark.parametrize(
+    "filename,name,expected",
+    [
+        ("report.pdf", " ", "report.pdf"),
+        ("dir/", "", "attachment.pdf"),
+        ("report.pdf", " folder/renamed.pdf ", "renamed.pdf"),
+    ],
+)
+def test_attachment_names_are_nonempty_file_names(filename, name, expected, graph_calls):
+    file = file_of_size(3)
+    file.filename = filename
+
+    def answer(method, url, **kw):
+        assert kw["json"]["name"] == expected
+        return response({"id": "attachment", "name": expected, "size": 3}, 201)
+
+    graph_calls(answer)
+    out, _ = invoke(
+        AddAttachmentToDraftTool,
+        {"draft_id": "draft", "file_to_attach": [file], "attachment_name": name},
+    )
+    assert out["success"] and out["attachments"][0]["name"] == expected
+
+
+def test_add_large_sdk_files_in_china_does_not_retain_completed_downloads(graph_calls, monkeypatch):
+    files = [
+        File(
+            url=f"https://files.example/{index}",
+            type="document",
+            filename=f"report-{index}.pdf",
+            size=DIRECT_UPLOAD_LIMIT,
+        )
+        for index in range(3)
+    ]
+
+    def download(url, **kwargs):
+        assert all(file._blob is None for file in files)
+        return httpx.Response(
+            200, content=b"x" * DIRECT_UPLOAD_LIMIT, request=httpx.Request("GET", url)
+        )
+
+    def answer(method, url, **kw):
+        if method == "post":
+            assert url == (
+                "https://microsoftgraph.chinacloudapi.cn/v1.0/me/messages/draft/"
+                "attachments/createUploadSession"
+            )
+            assert kw["json"]["AttachmentItem"]["name"] == "renamed.pdf"
+            return response({"uploadUrl": SIGNED_UPLOAD}, 201)
+        assert method == "put" and "Authorization" not in kw["headers"]
+        if kw["headers"]["Content-Range"].startswith("bytes 0-"):
+            return response({"nextExpectedRanges": [str(UPLOAD_CHUNK_SIZE)]})
+        return response(status=201, headers={"Location": LOCATION})
+
+    monkeypatch.setattr(httpx, "get", download)
+    calls = graph_calls(answer)
+    out, _ = invoke(
+        AddAttachmentToDraftTool,
+        {"draft_id": "draft", "file_to_attach": files, "attachment_name": "renamed.pdf"},
+        {"access_token": "user-token", "graph_base_url": "https://microsoftgraph.chinacloudapi.cn"},
+    )
+    assert out["success"] and out["count"] == 3 and len(calls) == 9
+    assert all(file._blob is None for file in files)
 
 
 def test_actual_file_size_is_checked_even_when_metadata_is_wrong(graph_calls):
