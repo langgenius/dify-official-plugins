@@ -2,7 +2,7 @@
 
 Microsoft Graph 経由で Microsoft Outlook と連携する Dify プラグインです。**メールとカレンダー**に対応し、メールの読み取り・送信・整理と、カレンダーの予定の管理ができます。
 
-**バージョン:** 1.0.0
+**バージョン:** 1.1.0
 
 ## 認証方法を選ぶ
 
@@ -21,8 +21,10 @@ Microsoft Graph 経由で Microsoft Outlook と連携する Dify プラグイン
 - **Get Message**: ID を指定してメールの詳細（添付ファイルの ID を含む）を取得します。
 - **Download Attachment**: メールの添付ファイルをダウンロードします（`message_id` と `attachment_id` が必要）。Dify が公開 HTTPS URL でファイルを提供します。
 - **Send Message**: Outlook からメールを送信します。添付ファイルも付けられます。
-- **Send Draft**: 下書きを送信します（Draft Email が返す下書き ID が必要）。
+- **Send Draft**: 返信や転送を含む既存の下書きを送信します。
 - **Draft Email**: 下書きを作成します。
+- **Reply** / **Reply All**: 元のメールを引用し、同じスレッド内で返信します。
+- **Forward**: 元のメールと添付ファイルを指定した宛先に転送します。
 - **List Draft Emails**: 下書きを一覧表示します。
 - **Add Attachment to Draft**: 下書きに添付ファイルを追加します。
 - **Prioritize Email**: メールの重要度を設定します。
@@ -41,6 +43,42 @@ Microsoft Graph 経由で Microsoft Outlook と連携する Dify プラグイン
 
 ### アカウント
 - **Sign Out of Outlook**（`outlook_sign_out`、1.0.0）: 「ユーザーごとにサインイン」でのみ使えます。現在のユーザーの Outlook のサインインを削除し、アカウントを切り替えられるようにします。ほかのプラグイン（Teams など）のサインインはそのままです。
+
+## 返信と転送（1.1.0）
+
+Reply（`reply_message`）と Reply All（`reply_all_message`）は、元のスレッド内で Outlook の返信下書きを作成します。
+件名、宛先（Reply-To を含む）、引用ヘッダー、元の HTML は Outlook が生成します。
+Reply All は Outlook の通常の動作に従い、現在のメールボックスを宛先から除外します。
+Forward（`forward_message`）は元の本文と添付ファイルを保持し、`to_recipients` の指定が必要です。
+3 つとも既存の `Mail.ReadWrite` と `Mail.Send` 権限で、OAuth、サービス プリンシパル、ユーザーごとのサインインに対応します。
+
+1. List Messages または Get Message で元のメールの `message_id` を取得します。
+2. `comment` に追加する本文のみを入力します。
+   既定の `body_type=text` は HTML をエスケープし、改行と段落を保持します。
+   書式付きの内容には `html` を指定します。
+3. `send=false` のまま下書きを作成し、`web_link` で確認してから `draft_id` を Send Draft に渡します。
+   ユーザーが即時送信を依頼した場合のみ `send=true` を指定します。
+4. `additional_to` / `additional_cc` にカンマ区切りのアドレスを追加し、`attachments` でファイルを添付できます。
+   既存の宛先と CC のグループは保持し、大文字・小文字を区別せず重複を除外します。
+   Mailbox 設定はサービス プリンシパル専用です。
+
+追加する添付ファイルは 1 件最大 25 MB（26,214,400 バイト）です。
+Add Attachment to Draft も同じ制限を使います。
+3 MB（3,145,728 バイト）未満は直接アップロードし、それ以上は Microsoft のアップロード セッション API を使います。
+大きな添付ファイルはグローバルと中国のクラウドに対応し、US Government と DoD では小さいファイルのみ対応します。
+共有・委任メールボックスには [Microsoft の既知の制限](https://learn.microsoft.com/en-us/graph/api/attachment-createuploadsession?view=graph-rest-1.0) があり、メール全体のサイズにはテナントの設定も適用されます。
+Forward の既存の添付ファイルは Outlook が保持し、この上限は新しく追加するファイルに適用されます。
+
+宛先の更新や添付に失敗した場合は送信を停止し、`success=false` と取得済みの下書き ID、リンクを返します。
+作成済みの下書きと追加済みの添付ファイルは確認用に保持します。
+Add Attachment to Draft も一部のみ成功した場合は `success=false` と追加済みの一覧を返します。
+重複を避けるため、再試行前に下書きを確認してください。
+`sent=true` は Microsoft Graph が送信要求を受理したことを示し、配信完了を保証しません。
+送信がタイムアウトした場合、`sent=false` は結果未確認を意味します。
+`error` と送信済みアイテムを確認してから再試行してください。
+下書き作成のタイムアウト時も、先に下書きフォルダーを確認してください。
+`draft_id` は作成時の ID であり、送信後は使用できなくなる場合があります。
+`web_link` は未送信の下書きを確認するためのリンクです。
 
 ## 手順 1: Microsoft Entra ID にアプリを登録する
 
@@ -237,6 +275,7 @@ Outlook のツールをエージェントやワークフローに追加し、入
 | Send Message | `subject`、`to`、`attachment_count` |
 | Send Draft | `draft_id`、`subject` |
 | Draft Email | `draft_id`、`subject`、`conversation_id`、`web_link` |
+| Reply / Reply All / Forward | `draft_id`, `subject`, `to`, `cc`, `conversation_id`, `web_link`, `sent` |
 | List Draft Emails | `drafts`、`count` |
 | Add Attachment to Draft | `attachments`、`count` |
 | Prioritize Email | `message_id`、`importance` |

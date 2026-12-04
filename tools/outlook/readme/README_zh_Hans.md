@@ -2,7 +2,7 @@
 
 Dify 的 Microsoft Outlook 集成（通过 Microsoft Graph），支持**邮件和日历**：读取、发送和整理邮件，管理日历事件。
 
-**版本：** 1.0.3
+**版本：** 1.1.0
 
 ## 选择授权方式
 
@@ -21,8 +21,10 @@ Dify 的 Microsoft Outlook 集成（通过 Microsoft Graph），支持**邮件�
 - **Get Message**：按 ID 获取邮件详情，包括附件 ID。
 - **Download Attachment**：下载邮件附件（需要 `message_id` 和 `attachment_id`），Dify 通过公开的 HTTPS 链接提供文件。
 - **Send Message**：通过 Outlook 发送邮件，可带附件。
-- **Send Draft**：发送草稿（需要 Draft Email 返回的草稿 ID）。
+- **Send Draft**：发送已有草稿，包括回复或转发草稿。
 - **Draft Email**：创建草稿。
+- **Reply** / **Reply All**：在原会话中回复，并引用原邮件。
+- **Forward**：将原邮件及其附件转发给指定收件人。
 - **List Draft Emails**：列出草稿。
 - **Add Attachment to Draft**：给草稿添加附件。
 - **Prioritize Email**：设置邮件的重要性。
@@ -41,6 +43,36 @@ Dify 的 Microsoft Outlook 集成（通过 Microsoft Graph），支持**邮件�
 
 ### 账号
 - **Sign Out of Outlook**（`outlook_sign_out`，1.0.0）：仅限"每个用户自己登录"。清除当前用户的 Outlook 登录，用于切换账号。其他插件（例如 Teams）的登录不受影响。
+
+## 回复与转发（1.1.0）
+
+Reply（`reply_message`）和 Reply All（`reply_all_message`）会在原会话中创建 Outlook 原生回复。
+主题、收件人（包括 Reply-To）、原邮件的引用头和 HTML 均由 Outlook 生成；Reply All 按 Outlook 的规则排除当前邮箱。
+Forward（`forward_message`）保留原文和原有附件，并要求填写 `to_recipients`。
+三个工具都支持 OAuth、Service Principal 和每个用户自己登录，使用现有的 `Mail.ReadWrite` 和 `Mail.Send` 权限。
+
+1. 从 List Messages 或 Get Message 获取原邮件的 `message_id`。
+2. 在 `comment` 中仅填写新增正文。
+   默认 `body_type=text` 会转义 HTML，并保留单个换行和段落；需要格式化内容时使用 `html`。
+3. 保持 `send=false` 创建草稿，打开 `web_link` 审核，确认后将 `draft_id` 传给 Send Draft。
+   仅在用户要求立即发送时使用 `send=true`。
+4. 可通过逗号分隔的 `additional_to` / `additional_cc` 追加收件人，并使用 `attachments` 添加文件。
+   保留已有收件人和抄送的分组，追加时忽略大小写去重。
+   Mailbox 设置仅适用于 Service Principal。
+
+新增附件每个最大 25 MB（26,214,400 字节），Add Attachment to Draft 也使用此限制。
+小于 3 MB（3,145,728 字节）的文件直接上传，达到或超过此大小的文件使用微软的上传会话 API。
+大附件适用于全球云和中国云；US Government 和 DoD 仅支持上述小文件上传。
+共享或委托邮箱存在[微软已知限制](https://learn.microsoft.com/en-us/graph/api/attachment-createuploadsession?view=graph-rest-1.0)，邮件总大小仍受租户配置约束。
+Forward 由 Outlook 保留原有附件；上传大小限制仅针对新增文件。
+
+收件人更新或任一附件失败时停止发送，返回 `success=false` 和已知的草稿 ID、链接。
+已创建的草稿和已添加的附件保留供检查；Add Attachment to Draft 部分成功时也会返回 `success=false` 和已完成的附件列表。
+重试前请检查草稿，避免重复添加附件。
+`sent=true` 表示 Microsoft Graph 已接受发送请求，不代表已确认送达。
+发送超时时，`sent=false` 表示结果尚未确认：请查看 `error` 并检查“已发送邮件”后再重试。
+创建草稿超时时，同样需要先检查草稿箱。
+返回的 `draft_id` 是创建时的 ID，发送后可能失效；`web_link` 用于审核尚未发送的草稿。
 
 ## 第 1 步：在 Microsoft Entra ID 中注册应用
 
@@ -237,6 +269,7 @@ OAuth、Service Principal 和"每个用户自己登录"都有 **Microsoft Cloud*
 | Send Message | `subject`、`to`、`attachment_count` |
 | Send Draft | `draft_id`、`subject` |
 | Draft Email | `draft_id`、`subject`、`conversation_id`、`web_link` |
+| Reply / Reply All / Forward | `draft_id`, `subject`, `to`, `cc`, `conversation_id`, `web_link`, `sent` |
 | List Draft Emails | `drafts`、`count` |
 | Add Attachment to Draft | `attachments`、`count` |
 | Prioritize Email | `message_id`、`importance` |

@@ -2,7 +2,7 @@
 
 Dify's integration with Microsoft Outlook (via Microsoft Graph) for **email and calendar**: read, send and organize mail, and manage calendar events.
 
-**Version:** 1.0.3
+**Version:** 1.1.0
 
 ## Choose how to authorize
 
@@ -21,8 +21,10 @@ All three use the same Microsoft Entra app registration (step 1 below) and can e
 - **Get Message**: details of an email by its ID, including attachment IDs.
 - **Download Attachment**: download an email attachment as a file (from a `message_id` and an `attachment_id`); Dify serves it over a public HTTPS URL.
 - **Send Message**: send an email through Outlook, with optional file attachments.
-- **Send Draft**: send a draft (needs a draft ID from Draft Email).
+- **Send Draft**: send an existing draft, including a reply or forward draft.
 - **Draft Email**: create a draft.
+- **Reply** / **Reply All**: reply in the original conversation, quoting the original email.
+- **Forward**: forward the original email and its attachments to selected recipients.
 - **List Draft Emails**: list your drafts.
 - **Add Attachment to Draft**: add a file attachment to a draft.
 - **Prioritize Email**: set the importance of an email.
@@ -41,6 +43,36 @@ All three use the same Microsoft Entra app registration (step 1 below) and can e
 
 ### Account
 - **Sign Out of Outlook** (`outlook_sign_out`, 1.0.0): *Each user signs in* only. Forgets the current user's Outlook sign-in, for switching accounts. Other plugins (for example Teams) keep their own sign-in.
+
+## Reply and forward (1.1.0)
+
+Reply (`reply_message`) and Reply All (`reply_all_message`) create native Outlook replies in the original conversation.
+Outlook supplies the subject, recipients (including Reply-To), and quoted headers and HTML; Reply All excludes the current mailbox using Outlook's normal behavior.
+Forward (`forward_message`) keeps the original content and attachments and requires `to_recipients`.
+All three support OAuth, Service Principal, and Each user signs in with the existing `Mail.ReadWrite` and `Mail.Send` permissions.
+
+1. Get the original `message_id` from List Messages or Get Message.
+2. Set `comment` to only the new text.
+   The default `body_type=text` escapes HTML and preserves single line breaks and paragraphs; use `html` for formatted content.
+3. Leave `send=false` to create a draft, open `web_link` to review it, and pass `draft_id` to Send Draft when ready.
+   Use `send=true` only when the user asks to send immediately.
+4. Optionally append comma-separated `additional_to` / `additional_cc` addresses and upload `attachments`.
+   Existing To/Cc recipients keep their groups; duplicate addresses are skipped, ignoring case.
+   The Mailbox setting is available only for Service Principal credentials.
+
+New attachments are limited to 25 MB each (26,214,400 bytes), including in Add Attachment to Draft.
+Files under 3 MB (3,145,728 bytes) use direct upload; files at or above that size use Microsoft's upload session API.
+Large uploads are available in the global and China clouds; US Government and DoD support only the smaller uploads.
+Shared or delegated mailboxes have [Microsoft limitations](https://learn.microsoft.com/en-us/graph/api/attachment-createuploadsession?view=graph-rest-1.0), and the tenant's total message size limit still applies.
+Forward preserves existing attachments through Outlook; this upload limit applies to newly added files.
+
+A recipient update or attachment failure stops sending and returns `success=false` with the known draft ID and link.
+The draft and attachments already added are retained for review; Add Attachment to Draft also reports partial progress with `success=false`.
+Check the draft before retrying so that you do not duplicate attachments.
+`sent=true` means Microsoft Graph accepted the send request, not that delivery is confirmed.
+If sending times out, `sent=false` means the result is unconfirmed: check `error` and Sent Items before retrying.
+Creation timeouts similarly require checking Drafts before retrying.
+The returned `draft_id` is the ID from creation and may stop resolving after sending; `web_link` is intended for reviewing an unsent draft.
 
 ## Step 1: Register an app in Microsoft Entra ID
 
@@ -237,6 +269,7 @@ Besides `text` and `json` (unchanged), every tool returns typed variables that l
 | Send Message | `subject`, `to`, `attachment_count` |
 | Send Draft | `draft_id`, `subject` |
 | Draft Email | `draft_id`, `subject`, `conversation_id`, `web_link` |
+| Reply / Reply All / Forward | `draft_id`, `subject`, `to`, `cc`, `conversation_id`, `web_link`, `sent` |
 | List Draft Emails | `drafts`, `count` |
 | Add Attachment to Draft | `attachments`, `count` |
 | Prioritize Email | `message_id`, `importance` |

@@ -31,7 +31,7 @@ ITEM = {
 }
 PARAMS = {
     "draft_id": "d1", "event_id": "e1", "message_id": "m1", "attachment_id": "a1", "email_id": "m1", "to": "kim@contoso.com",
-    "to_recipients": "kim@contoso.com", "subject": "Hello", "message": "hi", "body": "hi", "priority_level": "high",
+    "to_recipients": "kim@contoso.com", "subject": "Hello", "message": "hi", "body": "hi", "comment": "hi", "priority_level": "high",
     "flag_status": "flagged", "start_datetime": "2026-12-01T10:00:00", "end_datetime": "2026-12-01T11:00:00",
     "emails": "kim@contoso.com", "start_date": "2026-12-01", "end_date": "2026-12-01", "file_to_attach": [SimpleNamespace(blob=b"abc", filename="a.pdf", extension=".pdf", mime_type="application/pdf")],
 }
@@ -78,7 +78,7 @@ def schema(name):
 
 
 def test_every_tool_declares_outputs():
-    assert len(TOOL_FILES) == 19
+    assert len(TOOL_FILES) == 22
     for name in TOOL_FILES:
         assert {"success", "error"} <= set(schema(name)), name
 
