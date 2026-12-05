@@ -17,14 +17,10 @@
 - deepseek/deepseek-v4.1-flash
 - deepseek/deepseek-v4.1-flash-1017
 - qwen/qwen3.7-plus
-- qwen/qwen3.8-flash
-- qwen/qwen3.8-max
 - qwen/qwen4-max
-- moonshotai/kimi-k2.5
-- moonshotai/kimi-k2.6
-- moonshotai/kimi-k2.7-code
 - moonshotai/kimi-k3
 - moonshotai/kimi-k3.1-pro
-- minimax/minimax-m3
+- minimax/minimax-m3.1-flash
+- minimax/minimax-m4
 - z-ai/glm-5.3
 - z-ai/glm-5.3-flash
