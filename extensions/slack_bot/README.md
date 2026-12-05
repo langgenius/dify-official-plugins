@@ -1,10 +1,13 @@
 ## Slack Bot
 
 **Author:** Langgenius  
-**Version:** 0.0.4
+**Version:** 1.0.0
 **Type:** extension
 
 ### Description
+
+When upgrading from 0.x to 1.0.0, edit each existing Dify endpoint and save its Slack app's Signing Secret.
+The endpoint rejects requests until the secret is configured.
 
 Follow these steps to integrate the Slack plugin:
 
@@ -21,6 +24,7 @@ Follow these steps to integrate the Slack plugin:
    - Install the app to your workspace
    - Choose a channel for message delivery
    - Locate your "Bot User OAuth Token" in settings
+   - Copy the Signing Secret from **Basic Information** → **App Credentials**
      <img src="./_assets/step3.png" width="600" />
      <img src="./_assets/step4.png" width="600" />
      <img src="./_assets/step5.png" width="600" />
@@ -28,7 +32,7 @@ Follow these steps to integrate the Slack plugin:
 3. **Set Up Dify Endpoint**
 
    - Create a new endpoint with a custom name
-   - Input your Bot User OAuth Token
+   - Enter your Bot User OAuth Token and Signing Secret
    - Set "Allow Retry" to false (recommended to prevent duplicate messages)
    - Link to your Dify chatflow/chatbot/agent
    - Save and copy the generated endpoint URL
