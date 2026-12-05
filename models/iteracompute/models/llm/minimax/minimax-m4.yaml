@@ -1,0 +1,43 @@
+model: minimax/minimax-m4
+label:
+  en_US: minimax/minimax-m4
+  zh_Hans: minimax/minimax-m4
+model_type: llm
+features:
+  - multi-tool-call
+  - stream-tool-call
+  - agent-thought
+  - vision
+model_properties:
+  mode: chat
+  context_size: 1000000
+parameter_rules:
+  - name: temperature
+    use_template: temperature
+  - name: top_p
+    use_template: top_p
+  - name: max_tokens
+    use_template: max_tokens
+    default: 8192
+    min: 1
+    max: 262144
+  - name: reasoning_effort
+    label:
+      zh_Hans: 推理努力程度
+      en_US: Reasoning Effort
+    type: string
+    help:
+      zh_Hans: 约束推理模型的推理努力程度
+      en_US: Constrains effort on reasoning for reasoning models
+    required: false
+    options:
+      - low
+      - medium
+      - high
+      - xhigh
+      - max
+pricing:
+  input: '0.8'
+  output: '3.1'
+  unit: '0.000001'
+  currency: USD
