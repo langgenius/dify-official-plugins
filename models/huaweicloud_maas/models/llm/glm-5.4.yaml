@@ -1,0 +1,43 @@
+model: glm-5.4
+label:
+  en_US: GLM-5.4
+model_type: llm
+features:
+  - agent-thought
+  - tool-call
+  - multi-tool-call
+  - stream-tool-call
+model_properties:
+  mode: chat
+  context_size: 1000000
+parameter_rules:
+  - name: temperature
+    use_template: temperature
+    default: 0.6
+  - name: top_p
+    use_template: top_p
+    default: 0.95
+  - name: max_tokens
+    use_template: max_tokens
+    min: 1
+    max: 128000
+    default: 16384
+  - name: reasoning_effort
+    required: false
+    type: string
+    default: high
+    options:
+      - low
+      - high
+      - max
+    label:
+      zh_Hans: 思考档位
+      en_US: Reasoning effort
+    help:
+      zh_Hans: 该模型始终开启思考，无法关闭。low 为轻量推理，high 为增强推理，max 为深度推理（输出 token 最多、成本最高，适合复杂编码等任务）。不勾选时使用服务端默认档位。
+      en_US: Thinking is always on for this model and cannot be disabled. low = light reasoning, high = enhanced reasoning, max = deep reasoning (most output tokens and cost; best for complex coding). When unset, the server default is used.
+pricing:
+  input: '8'
+  output: '28'
+  unit: '0.000001'
+  currency: RMB
