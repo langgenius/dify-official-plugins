@@ -1,4 +1,4 @@
-"""在 DashScope 调用边界验证历史思考协议，不清洗供应商响应。"""
+"""Verify history reasoning at the DashScope call boundary without stripping provider responses."""
 
 import os
 from copy import deepcopy
@@ -64,7 +64,10 @@ def _response(content="", *, reasoning_content="", finish_reason=None):
 
 @pytest.fixture(params=[False, True], ids=["generation", "multimodal"])
 def invoke(request, monkeypatch):
-    """仅替换远端 SDK 调用及计价，执行真实参数、历史和响应转换。"""
+    """Stub SDK calls, model metadata, and usage calculation.
+
+    Exercise real parameter normalization, history conversion, and response handling.
+    """
     vision = request.param
     calls = []
 
@@ -147,7 +150,7 @@ def test_history_policy_uses_normalized_parameters(invoke, parameters, thinking,
         ("<think>\n<!--dify-deepseek-reasoning-->旧思考\n</think>正文", "正文"),
         ("<think>\n\n</think>正文", "正文"),
         ("<think>\n只有思考\n</think>", " "),
-        # 没有来源标记，完全相同的正文示例也按历史协议块处理。
+        # Without a provenance marker, an identically formatted example is also stripped.
         ("格式示例：```\n<think>\n示例\n</think>\n```", "格式示例：```\n\n```"),
     ],
 )
@@ -213,9 +216,8 @@ def test_tool_calls_and_associated_results_are_preserved(invoke, content, expect
         "content": _content(call, expected),
         "tool_calls": TOOL_CALLS,
     }
-    # 关联结果保留现有 Tongyi 的 name 映射，不在本次修改工具协议。
     assert call["messages"][2:] == [
-        {"role": "tool", "content": message.content, "name": message.tool_call_id}
+        {"role": "tool", "content": message.content, "tool_call_id": message.tool_call_id}
         for message in messages[2:]
     ]
     assert call["tools"][0]["function"]["name"] == "get_weather"
@@ -237,7 +239,7 @@ def test_other_roles_are_not_processed(invoke):
         {"role": "system", "content": _content(call, HISTORY)},
         {"role": "user", "content": _content(call, HISTORY)},
         {"role": "assistant", "content": _content(call, "正式回答")},
-        {"role": "tool", "content": HISTORY, "name": "call_1"},
+        {"role": "tool", "content": HISTORY, "tool_call_id": "call_1"},
     ]
     assert messages == original
 
@@ -267,7 +269,7 @@ def test_outbound_copy_keeps_internal_history_and_current_reasoning_output(invok
         "<think>\n本轮思考\n</think>本轮正式回答"
     )
     assert messages == original
-    # 在同一份历史上调用其他模型，仍应看到未修改的原文。
+    # Other models should still see the original, unmodified history.
     other_call, _ = invoke(messages, model_name="qwen-plus")
     assert other_call["messages"][0]["content"] == _content(other_call, HISTORY)
 
@@ -281,12 +283,12 @@ def test_conversion_without_explicit_policy_is_unchanged():
 
 @pytest.mark.skipif(
     os.getenv("RUN_TONGYI_THINKING_HISTORY_LIVE") != "1" or not os.getenv("DASHSCOPE_API_KEY"),
-    reason="需显式启用 RUN_TONGYI_THINKING_HISTORY_LIVE=1 并配置 DASHSCOPE_API_KEY",
+    reason="Requires RUN_TONGYI_THINKING_HISTORY_LIVE=1 and DASHSCOPE_API_KEY",
 )
 @pytest.mark.parametrize("thinking", [False, True])
 @pytest.mark.parametrize("with_history", [False, True], ids=["fresh", "history"])
 def test_live_qwen38_tool_round_trip(monkeypatch, thinking, with_history):
-    """可选真实接口对照；仅使用合成上下文与本地无副作用的工具结果。"""
+    """Optional live API check with synthetic context and side-effect-free local tool results."""
     import json
 
     import yaml

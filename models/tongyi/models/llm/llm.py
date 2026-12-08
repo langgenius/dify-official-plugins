@@ -78,8 +78,8 @@ from .qwen_long import MAX_DOCUMENT_INPUT_BASE64_BYTES, QwenLongFiles
 
 logger = logging.getLogger(__name__)
 
-# 仅匹配 Dify 历史协议的完整块，不跨越其他 think 标签去补全损坏的历史。
-# 无来源标记时，同格式的正文示例也会被视为思考块；不推断其真实来源。
+# Match only complete Dify history blocks without crossing another literal <think> or </think> tag.
+# Without a provenance marker, identically formatted examples are also treated as reasoning blocks.
 _HISTORY_THINK_PATTERN = re.compile(r"<think>\n(?:(?!</?think>).)*\n</think>", re.DOTALL)
 
 
@@ -383,13 +383,11 @@ class TongyiLargeLanguageModel(LargeLanguageModel):
             **credentials_kwargs,
             **extra_model_kwargs,
         }
-        # 使用归一化后的有效参数；本轮关闭思考时，旧历史仍可能包含思考块。
+        # Use effective parameters: earlier reasoning can remain even if thinking is disabled now.
         strip_history_thinking = (
             model in preserved_thinking_models and params.get("preserve_thinking") is False
         )
         model_schema = self.get_model_schema(model, credentials)
-
-        incremental_output = False if tools else stream
 
         thinking_business_qwen3 = model in (
             "qwen-plus-latest",
@@ -445,9 +443,8 @@ class TongyiLargeLanguageModel(LargeLanguageModel):
         )
         if common_force_condition or model.startswith(("qwq-", "qvq-")):
             stream = True
-        # Qwen3 business edition (Thinking Mode), Qwen3 open-source edition (excluding coder, max, and VL Plus/Flash variants), QwQ, QVQ, Kimi, and GLM thinking models only supports incremental_output set to True.
-        if common_force_condition or model.startswith(("qwq-", "qvq-")):
-            incremental_output = True
+        # Request raw deltas. DashScope's cumulative adapter drops tool calls without an index.
+        incremental_output = stream
 
         base_address = get_http_base_address(credentials)
 
@@ -580,13 +577,17 @@ class TongyiLargeLanguageModel(LargeLanguageModel):
                     response.status_code, response.message, model, request_id
                 )
 
-            resp_content = response.output.choices[0].message.content
+            choice = response.output.choices[0]
+            resp_content = choice.message.content
             # special for qwen-vl
             if isinstance(resp_content, list):
-                resp_content = resp_content[0]["text"]
+                resp_content = resp_content[0].get("text", "") if resp_content else ""
+            calls = choice.message.get("tool_calls") or []
+            if calls and choice.finish_reason not in ("stop", "tool_calls"):
+                raise InvokeError(f"Tool call response ended with {choice.finish_reason}")
             assistant_prompt_message = AssistantPromptMessage(
                 content=resp_content,
-                tool_calls=response.output.choices[0].message.get("tool_calls", []),
+                tool_calls=self._complete_tool_calls(calls),
             )
             usage = self._calc_response_usage(
                 model,
@@ -604,27 +605,54 @@ class TongyiLargeLanguageModel(LargeLanguageModel):
         finally:
             self._cleanup_temp_files()
 
-    def _handle_tool_call_stream(self, response, tool_calls, incremental_output):
-        tool_calls_stream = response.output.choices[0].message["tool_calls"]
-        for tool_call_stream in tool_calls_stream:
-            idx = tool_call_stream.get("index")
-            if idx >= len(tool_calls):
-                tool_calls.append(tool_call_stream)
-            else:
-                if tool_call_stream.get("function"):
-                    func_name = tool_call_stream.get("function").get("name")
-                    tool_call_obj = tool_calls[idx]
-                    if func_name:
-                        if incremental_output:
-                            tool_call_obj["function"]["name"] += func_name
-                        else:
-                            tool_call_obj["function"]["name"] = func_name
-                    args = tool_call_stream.get("function").get("arguments")
-                    if args:
-                        if incremental_output:
-                            tool_call_obj["function"]["arguments"] += args
-                        else:
-                            tool_call_obj["function"]["arguments"] = args
+    @staticmethod
+    def _complete_tool_calls(calls: list[dict]) -> list[AssistantPromptMessage.ToolCall]:
+        result = []
+        for call in calls:
+            function = call.get("function") or {}
+            name = function.get("name")
+            if not isinstance(name, str) or not name.strip():
+                raise InvokeError("Tool call is missing a function name")
+            arguments = function.get("arguments")
+            try:
+                parsed = json.loads(arguments)
+            except (TypeError, ValueError) as exc:
+                raise InvokeError("Tool call arguments are not valid JSON") from exc
+            if not isinstance(parsed, dict):
+                raise InvokeError("Tool call arguments must be a JSON object")
+            result.append(
+                AssistantPromptMessage.ToolCall(
+                    id=call.get("id") or uuid.uuid4().hex,
+                    type="function",
+                    function=AssistantPromptMessage.ToolCall.ToolCallFunction(
+                        name=name, arguments=arguments
+                    ),
+                )
+            )
+        return result
+
+    @staticmethod
+    def _handle_tool_call_stream(
+        deltas: list[dict], tool_calls: dict[int, dict], incremental_output: bool
+    ) -> None:
+        # An unindexed batch is a complete snapshot, even in an incremental stream.
+        if all(delta.get("index") is None for delta in deltas):
+            tool_calls.clear()
+        for position, delta in enumerate(deltas):
+            index = delta.get("index")
+            call = tool_calls.setdefault(index if index is not None else position, {"function": {}})
+            if delta.get("id"):
+                call["id"] = delta["id"]
+            function = delta.get("function") or {}
+            for field in ("name", "arguments"):
+                value = function.get(field)
+                if not value:
+                    continue
+                if not isinstance(value, str):
+                    raise InvokeError(f"Tool call {field} must be a string")
+                if incremental_output:
+                    value = call["function"].get(field, "") + value
+                call["function"][field] = value
 
     def _handle_generate_stream_response(
         self,
@@ -647,7 +675,8 @@ class TongyiLargeLanguageModel(LargeLanguageModel):
         is_reasoning = False
         last_content = ""
         last_reasoning_content = ""
-        tool_calls = []
+        tool_calls = {}
+        terminal_delta = None
         try:
             for index, response in enumerate(responses):
                 if response.status_code not in {200, HTTPStatus.OK}:
@@ -690,26 +719,15 @@ class TongyiLargeLanguageModel(LargeLanguageModel):
                 text += content
 
                 if message.get("tool_calls"):
-                    self._handle_tool_call_stream(response, tool_calls, incremental_output)
+                    self._handle_tool_call_stream(message["tool_calls"], tool_calls, incremental_output)
                 if not text and not finished:
                     continue
 
                 assistant_prompt_message = AssistantPromptMessage(content=text)
                 delta = LLMResultChunkDelta(index=index, message=assistant_prompt_message)
                 if finished:
-                    if tool_calls:
-                        message_tool_calls = []
-                        for tool_call_obj in tool_calls:
-                            message_tool_call = AssistantPromptMessage.ToolCall(
-                                id=tool_call_obj["function"]["name"],
-                                type="function",
-                                function=AssistantPromptMessage.ToolCall.ToolCallFunction(
-                                    name=tool_call_obj["function"]["name"],
-                                    arguments=tool_call_obj["function"]["arguments"],
-                                ),
-                            )
-                            message_tool_calls.append(message_tool_call)
-                        assistant_prompt_message.tool_calls = message_tool_calls
+                    if tool_calls and choice.finish_reason not in ("stop", "tool_calls"):
+                        raise InvokeError(f"Tool call stream ended with {choice.finish_reason}")
                     delta.finish_reason = choice.finish_reason
                     delta.usage = self._calc_response_usage(
                         model,
@@ -717,9 +735,27 @@ class TongyiLargeLanguageModel(LargeLanguageModel):
                         response.usage.input_tokens,
                         response.usage.output_tokens,
                     )
+                    if tool_calls:
+                        if terminal_delta is not None:
+                            delta.message.content = f"{terminal_delta.message.content}{text}"
+                        terminal_delta = delta
+                        continue
                 yield LLMResultChunk(
                     model=model, prompt_messages=prompt_messages, delta=delta
                 )
+            if tool_calls:
+                if terminal_delta is None:
+                    raise InvokeError("Tool call stream ended without a successful finish reason")
+                terminal_delta.message.tool_calls = self._complete_tool_calls(
+                    [tool_calls[i] for i in sorted(tool_calls)]
+                )
+                yield LLMResultChunk(model=model, prompt_messages=prompt_messages, delta=terminal_delta)
+        except requests.RequestException as exc:
+            # Transport error strings may contain sensitive URLs, headers or payloads.
+            detail = type(exc).__name__
+            if isinstance(exc, requests.exceptions.JSONDecodeError):
+                detail = f"{detail}: {exc}"
+            raise InvokeError(f"Failed to read streamed response: {detail}") from exc
         finally:
             self._cleanup_temp_files()
 
@@ -902,7 +938,8 @@ class TongyiLargeLanguageModel(LargeLanguageModel):
         Convert prompt messages to tongyi messages
 
         :param prompt_messages: prompt messages
-        :param strip_history_thinking: 仅从出站 assistant 文本移除完整历史思考协议块
+        :param strip_history_thinking: Remove only complete historical reasoning blocks
+            from outbound assistant text.
         :return: tongyi messages
         """
         tongyi_messages = []
@@ -995,7 +1032,7 @@ class TongyiLargeLanguageModel(LargeLanguageModel):
                     {
                         "role": "tool",
                         "content": prompt_message.content,
-                        "name": prompt_message.tool_call_id,
+                        "tool_call_id": prompt_message.tool_call_id,
                     }
                 )
             else:
