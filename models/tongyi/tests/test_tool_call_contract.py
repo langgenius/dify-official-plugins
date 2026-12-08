@@ -146,6 +146,45 @@ def test_blocking_tool_calls_require_complete_objects_and_success(finish_reason,
 
 
 @pytest.mark.parametrize(
+    "error,detail",
+    [
+        (
+            requests.exceptions.JSONDecodeError("Expecting value", "private-response-body", 0),
+            "JSONDecodeError: Expecting value: line 1 column 1 (char 0)",
+        ),
+        (
+            requests.exceptions.ChunkedEncodingError(
+                "Broken stream: Authorization: Bearer test-key, body: private-request-body"
+            ),
+            "ChunkedEncodingError",
+        ),
+    ],
+)
+def test_stream_read_error_reports_safe_detail_and_withholds_tool_calls(error, detail, tmp_path):
+    call = {"id": "call-0", "type": "function", "function": {"name": "weather", "arguments": "{}"}}
+
+    def broken_stream():
+        yield response([call], "tool_calls")
+        raise error
+
+    llm = TongyiLargeLanguageModel([])
+    llm._calc_response_usage = lambda *args: LLMUsage.empty_usage()
+    temp_file = tmp_path / "media.png"
+    temp_file.touch()
+    llm._temp_files.append(str(temp_file))
+    chunks = llm._handle_generate_stream_response(
+        "qwen", {"dashscope_api_key": "test-key"}, broken_stream(), [], True
+    )
+    with pytest.raises(InvokeError) as caught:
+        next(chunks)
+    assert type(caught.value) is InvokeError
+    assert str(caught.value) == f"Failed to read streamed response: {detail}"
+    assert caught.value.__cause__ is error
+    assert not temp_file.exists()
+    assert llm._temp_files == []
+
+
+@pytest.mark.parametrize(
     "arguments,name,finish_reason,tail,succeeds",
     [
         (' { "city" : "Paris" } ', "weather", "tool_calls", "", True),

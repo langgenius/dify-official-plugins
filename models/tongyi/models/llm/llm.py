@@ -78,8 +78,8 @@ from .qwen_long import MAX_DOCUMENT_INPUT_BASE64_BYTES, QwenLongFiles
 
 logger = logging.getLogger(__name__)
 
-# 仅匹配 Dify 历史协议的完整块，不跨越其他 think 标签去补全损坏的历史。
-# 无来源标记时，同格式的正文示例也会被视为思考块；不推断其真实来源。
+# Match only complete Dify history blocks without crossing another literal <think> or </think> tag.
+# Without a provenance marker, identically formatted examples are also treated as reasoning blocks.
 _HISTORY_THINK_PATTERN = re.compile(r"<think>\n(?:(?!</?think>).)*\n</think>", re.DOTALL)
 
 
@@ -383,7 +383,7 @@ class TongyiLargeLanguageModel(LargeLanguageModel):
             **credentials_kwargs,
             **extra_model_kwargs,
         }
-        # 使用归一化后的有效参数；本轮关闭思考时，旧历史仍可能包含思考块。
+        # Use effective parameters: earlier reasoning can remain even if thinking is disabled now.
         strip_history_thinking = (
             model in preserved_thinking_models and params.get("preserve_thinking") is False
         )
@@ -751,7 +751,11 @@ class TongyiLargeLanguageModel(LargeLanguageModel):
                 )
                 yield LLMResultChunk(model=model, prompt_messages=prompt_messages, delta=terminal_delta)
         except requests.RequestException as exc:
-            raise InvokeError("Failed to read streamed response") from exc
+            # Transport error strings may contain sensitive URLs, headers or payloads.
+            detail = type(exc).__name__
+            if isinstance(exc, requests.exceptions.JSONDecodeError):
+                detail = f"{detail}: {exc}"
+            raise InvokeError(f"Failed to read streamed response: {detail}") from exc
         finally:
             self._cleanup_temp_files()
 
@@ -934,7 +938,8 @@ class TongyiLargeLanguageModel(LargeLanguageModel):
         Convert prompt messages to tongyi messages
 
         :param prompt_messages: prompt messages
-        :param strip_history_thinking: 仅从出站 assistant 文本移除完整历史思考协议块
+        :param strip_history_thinking: Remove only complete historical reasoning blocks
+            from outbound assistant text.
         :return: tongyi messages
         """
         tongyi_messages = []
