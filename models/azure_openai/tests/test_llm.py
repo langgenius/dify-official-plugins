@@ -26,6 +26,7 @@ from dify_plugin.entities.model.message import (
     TextPromptMessageContent,
     UserPromptMessage,
 )
+from dify_plugin.errors.model import InvokeBadRequestError
 
 from models.constants import LLM_BASE_MODELS, uses_responses_api
 from models.llm.llm import AzureOpenAILargeLanguageModel
@@ -49,6 +50,8 @@ class TestUsesResponsesApi(unittest.TestCase):
             ("gpt-5.6-luna", True),
             ("gpt-6-astra", True),
             ("gpt-6.1-sol", True),
+            ("gpt-6.2-astra", True),
+            ("gpt-6.2-sol", True),
             ("gpt-5-chat", False),
             ("gpt-4o", False),
             ("gpt-5-codex", True),
@@ -98,7 +101,7 @@ class TestGpt6Compatibility(unittest.TestCase):
 
     def test_invoke_sampling_parameters(self):
         """Only send GPT-6 sampling parameters when reasoning is disabled."""
-        for model_name in ("gpt-6-astra", "gpt-6.1-sol"):
+        for model_name in ("gpt-6-astra", "gpt-6.1-sol", "gpt-6.2-astra", "gpt-6.2-sol"):
             entity = next(model.entity for model in LLM_BASE_MODELS if model.base_model_name == model_name)
             rules = {rule.name: rule for rule in entity.parameter_rules}
             self.assertNotIn("none", rules["reasoning_effort"].options)
@@ -117,6 +120,8 @@ class TestGpt6Compatibility(unittest.TestCase):
             ("gpt-5.5", "none", False, 0.7),
             ("gpt-6-astra", None, False, 0.7),
             ("gpt-6.1-sol", "medium", False, 0.7),
+            ("gpt-6.2-astra", "medium", False, 0.7),
+            ("gpt-6.2-sol", "medium", False, 0.7),
             ("gpt-6-sol", "medium", False, 0.7),
             ("gpt-6-sol", "none", True, 0.7),
             ("gpt-6-luna", "none", True, 0.7),
@@ -174,6 +179,44 @@ class TestGpt6Compatibility(unittest.TestCase):
             ),
             255,
         )
+
+    def test_gpt62_rejects_reasoning_effort_none(self):
+        """GPT-6.2 rejects reasoning_effort=none (explicit allowlist, not a gpt-6+ check)."""
+        for model_name in ("gpt-6-astra", "gpt-6.1-sol", "gpt-6.2-astra", "gpt-6.2-sol"):
+            with self.subTest(model=model_name):
+                client = MagicMock()
+                self.llm._create_client = MagicMock(return_value=client)
+                with self.assertRaises(InvokeBadRequestError):
+                    self.llm._invoke(
+                        model="deployment-name",
+                        credentials={
+                            "base_model_name": model_name,
+                            "openai_api_base": "https://example.openai.azure.com/openai/v1",
+                        },
+                        prompt_messages=[UserPromptMessage(content="hello")],
+                        model_parameters={"reasoning_effort": "none"},
+                        stream=False,
+                    )
+                client.responses.create.assert_not_called()
+                client.chat.completions.create.assert_not_called()
+
+    def test_gpt62_allows_reasoning_effort_medium(self):
+        """GPT-6.2 accepts a supported reasoning effort and forwards it to Responses."""
+        client = MagicMock()
+        self.llm._create_client = MagicMock(return_value=client)
+        self.llm._handle_responses_response = MagicMock(return_value="ok")
+        self.llm._invoke(
+            model="deployment-name",
+            credentials={
+                "base_model_name": "gpt-6.2-sol",
+                "openai_api_base": "https://example.openai.azure.com/openai/v1",
+            },
+            prompt_messages=[UserPromptMessage(content="hello")],
+            model_parameters={"reasoning_effort": "medium"},
+            stream=False,
+        )
+        kwargs = client.responses.create.call_args.kwargs
+        self.assertEqual(kwargs["reasoning"]["effort"], "medium")
 
 
 class TestWebSearchParameterRules(unittest.TestCase):

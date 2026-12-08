@@ -52,6 +52,14 @@ def _is_gpt_6plus(base_model_name: str) -> bool:
     return bool(match) and int(match.group(1)) >= 6
 
 
+# GPT-6 families that reject ``reasoning_effort`` "none" (Azure reasoning
+# matrix). gpt-6-sol/gpt-6-luna (and gpt-6.1-terra) accept "none", so the
+# rejection must be an explicit allowlist, never a generic "gpt-6+" check.
+REASONING_EFFORT_NONE_UNSUPPORTED_MODELS = frozenset(
+    {"gpt-6-astra", "gpt-6.1-sol", "gpt-6.2-astra", "gpt-6.2-sol"}
+)
+
+
 def _is_o_pro_series(base_model_name: str) -> bool:
     """True for the Responses-only ``oN-pro`` families (o1-pro, o3-pro, ...).
 
@@ -4297,6 +4305,166 @@ LLM_BASE_MODELS = [
                 unit=0.000001,
                 currency="USD",
             ),
+        ),
+    ),
+    AzureBaseModel(
+        base_model_name="gpt-6.2-astra",
+        entity=AIModelEntity(
+            model="fake-deployment-name",
+            label=I18nObject(en_us="fake-deployment-name-label"),
+            model_type=ModelType.LLM,
+            features=[
+                ModelFeature.AGENT_THOUGHT,
+                ModelFeature.MULTI_TOOL_CALL,
+                ModelFeature.STREAM_TOOL_CALL,
+                ModelFeature.VISION,
+                ModelFeature.STRUCTURED_OUTPUT,
+            ],
+            fetch_from=FetchFrom.CUSTOMIZABLE_MODEL,
+            model_properties={
+                ModelPropertyKey.MODE: LLMMode.CHAT.value,
+                ModelPropertyKey.CONTEXT_SIZE: 1050000,
+            },
+            parameter_rules=[
+                ParameterRule(
+                    name="response_format",
+                    label=I18nObject(zh_hans="回复格式", en_us="response_format"),
+                    type="string",
+                    help=I18nObject(
+                        zh_hans="指定模型必须输出的格式",
+                        en_us="Specifies the format that the model must output.",
+                    ),
+                    required=False,
+                    options=["text", "json_object", "json_schema"],
+                ),
+                ParameterRule(
+                    name="json_schema",
+                    label=I18nObject(en_us="JSON Schema"),
+                    type="text",
+                    help=I18nObject(
+                        zh_hans="设置返回的json schema，llm将按照它返回",
+                        en_us="Set a response JSON schema for the model to adhere to.",
+                    ),
+                    required=False,
+                ),
+                ParameterRule(
+                    name="reasoning_effort",
+                    label=I18nObject(zh_hans="推理工作", en_us="reasoning_effort"),
+                    type="string",
+                    help=I18nObject(
+                        zh_hans="限制推理模型的推理工作。支持的值取决于模型。",
+                        en_us="Constrains reasoning effort. Supported values depend on the model.",
+                    ),
+                    required=False,
+                    options=["low", "medium", "high", "xhigh", "max"],
+                    default="medium",
+                ),
+                ParameterRule(
+                    name="reasoning_summary",
+                    label=I18nObject(zh_hans="推理摘要", en_us="reasoning_summary"),
+                    type="string",
+                    help=I18nObject(
+                        zh_hans="模型执行推理的摘要。",
+                        en_us="A summary of the reasoning performed by the model.",
+                    ),
+                    required=False,
+                    options=["auto", "detailed"],
+                    default="auto",
+                ),
+                ParameterRule(
+                    name="verbosity",
+                    label=I18nObject(zh_hans="详细程度", en_us="verbosity"),
+                    type="string",
+                    help=I18nObject(
+                        zh_hans="约束模型响应的详细程度。支持 low、medium 和 high。",
+                        en_us="Constrains response verbosity: low, medium, or high.",
+                    ),
+                    required=False,
+                    options=["low", "medium", "high"],
+                    default="medium",
+                ),
+                _get_o1_max_tokens(default=4096, min_val=1, max_val=128000),
+            ],
+        ),
+    ),
+    AzureBaseModel(
+        base_model_name="gpt-6.2-sol",
+        entity=AIModelEntity(
+            model="fake-deployment-name",
+            label=I18nObject(en_us="fake-deployment-name-label"),
+            model_type=ModelType.LLM,
+            features=[
+                ModelFeature.AGENT_THOUGHT,
+                ModelFeature.MULTI_TOOL_CALL,
+                ModelFeature.STREAM_TOOL_CALL,
+                ModelFeature.VISION,
+                ModelFeature.STRUCTURED_OUTPUT,
+            ],
+            fetch_from=FetchFrom.CUSTOMIZABLE_MODEL,
+            model_properties={
+                ModelPropertyKey.MODE: LLMMode.CHAT.value,
+                ModelPropertyKey.CONTEXT_SIZE: 1050000,
+            },
+            parameter_rules=[
+                ParameterRule(
+                    name="response_format",
+                    label=I18nObject(zh_hans="回复格式", en_us="response_format"),
+                    type="string",
+                    help=I18nObject(
+                        zh_hans="指定模型必须输出的格式",
+                        en_us="Specifies the format that the model must output.",
+                    ),
+                    required=False,
+                    options=["text", "json_object", "json_schema"],
+                ),
+                ParameterRule(
+                    name="json_schema",
+                    label=I18nObject(en_us="JSON Schema"),
+                    type="text",
+                    help=I18nObject(
+                        zh_hans="设置返回的json schema，llm将按照它返回",
+                        en_us="Set a response JSON schema for the model to adhere to.",
+                    ),
+                    required=False,
+                ),
+                ParameterRule(
+                    name="reasoning_effort",
+                    label=I18nObject(zh_hans="推理工作", en_us="reasoning_effort"),
+                    type="string",
+                    help=I18nObject(
+                        zh_hans="限制推理模型的推理工作。支持的值取决于模型。",
+                        en_us="Constrains reasoning effort. Supported values depend on the model.",
+                    ),
+                    required=False,
+                    options=["low", "medium", "high", "xhigh", "max"],
+                    default="medium",
+                ),
+                ParameterRule(
+                    name="reasoning_summary",
+                    label=I18nObject(zh_hans="推理摘要", en_us="reasoning_summary"),
+                    type="string",
+                    help=I18nObject(
+                        zh_hans="模型执行推理的摘要。",
+                        en_us="A summary of the reasoning performed by the model.",
+                    ),
+                    required=False,
+                    options=["auto", "detailed"],
+                    default="auto",
+                ),
+                ParameterRule(
+                    name="verbosity",
+                    label=I18nObject(zh_hans="详细程度", en_us="verbosity"),
+                    type="string",
+                    help=I18nObject(
+                        zh_hans="约束模型响应的详细程度。支持 low、medium 和 high。",
+                        en_us="Constrains response verbosity: low, medium, or high.",
+                    ),
+                    required=False,
+                    options=["low", "medium", "high"],
+                    default="medium",
+                ),
+                _get_o1_max_tokens(default=4096, min_val=1, max_val=128000),
+            ],
         ),
     ),
     AzureBaseModel(
