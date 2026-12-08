@@ -587,10 +587,10 @@ class AzureOpenAILargeLanguageModel(_CommonAzureOpenAI, LargeLanguageModel):
         )
         # GPT-6.2 (and the other Azure reasoning families in this set) reject
         # ``reasoning_effort`` "none". The listed models are exactly the ones
-        # that reject it; gpt-6-sol/gpt-6-luna accept it, so this must stay an
-        # explicit allowlist and never a generic "gpt-6+" check. Fail fast here
-        # (the schema already hides "none", but Custom/older configs can still
-        # forward it) instead of waiting for a provider-side 400.
+        # that reject it; gpt-6-sol/gpt-6-luna/gpt-6.1-terra accept it, so this
+        # must stay an explicit allowlist and never a generic "gpt-6+" check.
+        # Fail fast here (the schema already hides "none", but Custom/older
+        # configs can still forward it) instead of waiting for a provider 400.
         if (
             model_parameters.get("reasoning_effort") == "none"
             and base_model_name in REASONING_EFFORT_NONE_UNSUPPORTED_MODELS

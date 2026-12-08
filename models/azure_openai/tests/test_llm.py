@@ -50,6 +50,7 @@ class TestUsesResponsesApi(unittest.TestCase):
             ("gpt-5.6-luna", True),
             ("gpt-6-astra", True),
             ("gpt-6.1-sol", True),
+            ("gpt-6.1-terra", True),
             ("gpt-6.2-astra", True),
             ("gpt-6.2-sol", True),
             ("gpt-5-chat", False),
@@ -108,7 +109,7 @@ class TestGpt6Compatibility(unittest.TestCase):
             self.assertNotIn("temperature", rules)
             self.assertNotIn("top_p", rules)
 
-        for model_name in ("gpt-6-sol", "gpt-6-luna"):
+        for model_name in ("gpt-6-sol", "gpt-6-luna", "gpt-6.1-terra"):
             entity = next(model.entity for model in LLM_BASE_MODELS if model.base_model_name == model_name)
             rules = {rule.name: rule for rule in entity.parameter_rules}
             self.assertIn("none", rules["reasoning_effort"].options)
@@ -125,6 +126,7 @@ class TestGpt6Compatibility(unittest.TestCase):
             ("gpt-6-sol", "medium", False, 0.7),
             ("gpt-6-sol", "none", True, 0.7),
             ("gpt-6-luna", "none", True, 0.7),
+            ("gpt-6.1-terra", "none", True, 0.7),
             ("gpt-6-sol", "none", True, None),
             ("gpt-6-luna", "none", True, 0.0),
         )
