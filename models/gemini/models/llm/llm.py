@@ -23,7 +23,6 @@ from dify_plugin.entities.model.message import (
     PromptMessageContent,
     PromptMessageContentType,
     PromptMessageContentUnionTypes,
-    PromptMessageRole,
     PromptMessageTool,
     SystemPromptMessage,
     TextPromptMessageContent,
@@ -802,23 +801,6 @@ class GoogleLargeLanguageModel(LargeLanguageModel):
         :return: Gemini Content representation of message
         """
 
-        def _build_text_parts(
-            _content: str | TextPromptMessageContent, *, is_assistant_tree: bool = False
-        ) -> List[types.Part]:
-            text_parts = []
-            if isinstance(_content, TextPromptMessageContent):
-                _content = _content.data
-            if message.role == PromptMessageRole.ASSISTANT:
-                _content = re.sub(
-                    r"^<think>.*?</think>\s*", "", _content, count=1, flags=re.DOTALL
-                )
-            if _content:
-                _unverified_part = types.Part.from_text(text=_content)
-                if is_assistant_tree:
-                    _unverified_part.thought_signature = DEFAULT_THOUGHT_SIGNATURE
-                text_parts.append(_unverified_part)
-            return text_parts
-
         file_factory = file_part_factory or GeminiFilePartFactory(
             genai_client=genai_client,
             file_server_url_prefix=file_server_url_prefix,
@@ -832,21 +814,38 @@ class GoogleLargeLanguageModel(LargeLanguageModel):
             is_assistant_tree: bool = False,
         ) -> List[types.Part]:
             if isinstance(content, str):
-                return _build_text_parts(content, is_assistant_tree=is_assistant_tree)
+                content = [TextPromptMessageContent(data=content)]
+
+            skip = 0
+            if isinstance(message, AssistantPromptMessage):
+                # Match across text blocks without coalescing visible parts or stripping media.
+                # A placeholder keeps non-text parts from joining marker fragments or whitespace.
+                text = "".join(
+                    obj.data if obj.type == PromptMessageContentType.TEXT else "\0"
+                    for obj in content
+                )
+                if match := re.match(r"^<think>.*?</think>\s*", text, flags=re.DOTALL):
+                    skip = match.end()
+                elif message.tool_calls and text.startswith("<think>"):
+                    # A blocking thought-to-tool turn may not have a closing delimiter.
+                    skip = len(text)
 
             parts_ = []
             for obj in content:
                 if obj.type == PromptMessageContentType.TEXT:
-                    parts_.extend(
-                        _build_text_parts(obj, is_assistant_tree=is_assistant_tree)
-                    )
+                    text = obj.data[skip:]
+                    skip = max(0, skip - len(obj.data))
+                    if not text:
+                        continue
+                    _unverified_part = types.Part.from_text(text=text)
                 else:
+                    skip = max(0, skip - 1)
                     _unverified_part = file_factory.build_part(obj)
                     if not _unverified_part:
                         continue
-                    if is_assistant_tree:
-                        _unverified_part.thought_signature = DEFAULT_THOUGHT_SIGNATURE
-                    parts_.append(_unverified_part)
+                if is_assistant_tree:
+                    _unverified_part.thought_signature = DEFAULT_THOUGHT_SIGNATURE
+                parts_.append(_unverified_part)
             return parts_
 
         # Process different message types
@@ -1202,7 +1201,7 @@ class GoogleLargeLanguageModel(LargeLanguageModel):
                     self.is_thinking = True
 
                 # Check if we need to end thinking mode
-                elif part.thought is None and self.is_thinking:
+                elif not part.thought and self.is_thinking:
                     contents.append(TextPromptMessageContent(data="\n\n</think>"))
                     self.is_thinking = False
 
