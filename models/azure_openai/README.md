@@ -21,6 +21,8 @@ When **Custom** is selected, you must provide:
 
 The Custom option enables version-agnostic routing for new model generations: gpt-5+ models automatically use the Responses API or Chat Completions route as appropriate, and reasoning families (o-series, gpt-5+) have parameters mapped correctly without manual intervention.
 
+Automatic routing does not make every reasoning setting valid. For `gpt-6-astra`, `gpt-6.1-sol`, `gpt-6.2-astra`, and `gpt-6.2-sol`, the plugin rejects `reasoning_effort=none` before sending the request to Azure, including when you use **Custom** or an older configuration. Use a supported effort such as `medium` instead. `gpt-6.1-terra` supports `none`.
+
 #### Credential Validation
 
 When you validate credentials, the plugin performs a test request to your Azure OpenAI resource. If validation fails, the error message will include a list of models actually available in your resource (e.g., "Available models in this resource: gpt-4o, gpt-6.1-sol, ..."). This advisory information helps you verify that your Base Model selection and Deployment Name match what your Azure resource serves.
