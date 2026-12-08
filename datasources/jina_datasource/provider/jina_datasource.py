@@ -23,5 +23,18 @@ class JinaProvider(DatasourceProvider):
                 "Could not validate the Jina API key"
             ) from error
 
-        if response.status_code != 200:
+        if response.status_code == 200:
+            return
+        if response.status_code in {401, 403}:
             raise ToolProviderCredentialValidationError("API key is invalid")
+        if response.status_code == 402:
+            raise ToolProviderCredentialValidationError(
+                "Jina API key has insufficient balance"
+            )
+        if response.status_code == 429:
+            raise ToolProviderCredentialValidationError(
+                "Jina API rate limit exceeded while validating the API key"
+            )
+        raise ToolProviderCredentialValidationError(
+            f"Could not validate the Jina API key (HTTP {response.status_code})"
+        )

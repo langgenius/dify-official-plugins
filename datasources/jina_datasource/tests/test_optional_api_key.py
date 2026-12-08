@@ -38,13 +38,23 @@ def test_blank_api_key_passes_validation_without_a_network_request(credentials):
     request.assert_not_called()
 
 
-@pytest.mark.parametrize("status_code", [200, 401])
-def test_supplied_api_key_is_validated(status_code):
+@pytest.mark.parametrize(
+    ("status_code", "expected_error"),
+    [
+        (200, None),
+        (401, "API key is invalid"),
+        (403, "API key is invalid"),
+        (402, "insufficient balance"),
+        (429, "rate limit exceeded"),
+        (503, r"Could not validate the Jina API key \(HTTP 503\)"),
+    ],
+)
+def test_supplied_api_key_is_validated(status_code, expected_error):
     with patch("requests.Session.request", return_value=Mock(status_code=status_code)) as request:
-        if status_code == 200:
+        if expected_error is None:
             JinaProvider().validate_credentials({"api_key": "  test-key  "})
         else:
-            with pytest.raises(ToolProviderCredentialValidationError, match="API key is invalid"):
+            with pytest.raises(ToolProviderCredentialValidationError, match=expected_error):
                 JinaProvider().validate_credentials({"api_key": "  test-key  "})
 
     request.assert_called_once()
@@ -68,6 +78,7 @@ def test_supplied_api_key_network_error_is_reported():
     "parameters",
     [
         {"url": PAGE_URL},
+        {"url": f"  {PAGE_URL}  "},
         {"url": PAGE_URL, "crawl_sub_pages": False},
         {"url": PAGE_URL, "crawl_sub_pages": True, "limit": 10, "use_sitemap": True},
     ],
@@ -104,7 +115,7 @@ def test_single_page_uses_reader(credentials, expected_headers, parameters):
     assert request.call_args.kwargs["method"] == "get"
     assert request.call_args.kwargs["url"] == READER_URL + PAGE_URL
     assert request.call_args.kwargs["headers"] == expected_headers
-    assert request.call_args.kwargs["timeout"] == 30
+    assert request.call_args.kwargs["timeout"] == (10, 60)
     response.raise_for_status.assert_called_once_with()
     assert message.result.status == "completed"
     assert message.result.total == message.result.completed == 1
@@ -115,19 +126,73 @@ def test_single_page_uses_reader(credentials, expected_headers, parameters):
     assert page.content == "Example content"
 
 
-def test_reader_result_falls_back_to_requested_url_and_empty_metadata():
+@pytest.mark.parametrize(
+    ("parameters", "expected_error"),
+    [
+        ({}, "URL is required"),
+        ({"url": None}, "URL is required"),
+        ({"url": ""}, "URL is required"),
+        ({"url": "   "}, "URL is required"),
+        ({"url": "/relative/path"}, "valid http or https URL"),
+        ({"url": "ftp://example.com/file"}, "valid http or https URL"),
+        ({"url": "https://"}, "valid http or https URL"),
+    ],
+)
+def test_invalid_url_is_rejected_without_network_request(parameters, expected_error):
+    runtime = DatasourceRuntime(credentials={}, user_id=None, session_id=None)
+    datasource = JinaReaderDatasource(runtime, Mock())
+
+    with (
+        patch("requests.Session.request") as request,
+        pytest.raises(ValueError, match=expected_error),
+    ):
+        list(datasource.website_crawl(parameters))
+
+    request.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("data", "expected_content"),
+    [
+        ({"content": "Example content"}, "Example content"),
+        ({"content": None}, ""),
+        ({}, ""),
+    ],
+)
+def test_reader_result_falls_back_to_requested_url_and_empty_metadata(data, expected_content):
     runtime = DatasourceRuntime(credentials={}, user_id=None, session_id=None)
     datasource = JinaReaderDatasource(runtime, Mock())
     response = Mock()
-    response.json.return_value = {"data": {"content": "Example content"}}
+    response.json.return_value = {"data": data}
 
     with patch("requests.Session.request", return_value=response):
-        (message,) = datasource.website_crawl({"url": PAGE_URL})
+        (message,) = datasource.website_crawl({"url": f"  {PAGE_URL}  "})
 
     (page,) = message.result.web_info_list
     assert page.source_url == PAGE_URL
     assert page.title == page.description == ""
-    assert page.content == "Example content"
+    assert page.content == expected_content
+
+
+@pytest.mark.parametrize(
+    ("payload", "expected_error"),
+    [
+        ({}, "Unexpected response format from Jina Reader"),
+        ({"data": None}, "Unexpected response format from Jina Reader"),
+        ({"data": {"content": ["not", "a", "string"]}}, "Unexpected content format from Jina Reader"),
+    ],
+)
+def test_malformed_reader_payload_is_reported(payload, expected_error):
+    runtime = DatasourceRuntime(credentials={}, user_id=None, session_id=None)
+    datasource = JinaReaderDatasource(runtime, Mock())
+    response = Mock()
+    response.json.return_value = payload
+
+    with (
+        patch("requests.Session.request", return_value=response),
+        pytest.raises(ValueError, match=expected_error),
+    ):
+        list(datasource.website_crawl({"url": PAGE_URL}))
 
 
 def test_reader_http_error_is_reported():
