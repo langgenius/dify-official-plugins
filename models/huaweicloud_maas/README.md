@@ -18,5 +18,9 @@ Huawei Cloud MaaS provides access to various models (LLMs), configurable via mod
 ## Usage
 Select **Huawei Cloud MaaS** as the model provider in Dify, choose an available model, and use it in applications, agents, or workflows.
 
+GLM-5.3 and GLM-5.4 always have thinking enabled, even if an existing workflow has it turned off. In the model parameters, set **Reasoning effort** to `low`, `high`, or `max` to control how deeply the model reasons. Leave the setting unset to use the Huawei Cloud MaaS server default.
+
+GLM-5.4 supports image input; GLM-5.3 accepts text only.
+
 ## Privacy
 This plugin sends the inputs required by the selected operation to the upstream service. Review the upstream service's privacy policy before use.
