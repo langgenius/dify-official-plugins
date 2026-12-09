@@ -1,3 +1,4 @@
+import re
 import smtplib
 import ssl
 from email.mime.multipart import MIMEMultipart
@@ -10,12 +11,16 @@ from pydantic import BaseModel
 from dify_plugin.file.file import File
 
 
+EMAIL_REGEX = re.compile(r"^[a-zA-Z0-9._-]+@[a-zA-Z0-9_-]+(\.[a-zA-Z0-9_-]+)+$")
+VALID_ENCRYPT_METHODS = {"NONE", "SSL", "TLS"}
+
+
 class SendEmailToolParameters(BaseModel):
     smtp_server: str
     smtp_port: int
 
-    email_account: str
-    email_password: str
+    email_account: str = ""
+    email_password: str = ""
     sender_address: str
 
     sender_to: List[str]
@@ -86,13 +91,26 @@ def send_mail(params: SendEmailToolParameters) -> Dict[str, Tuple[int, bytes]]:
 
     ctx = ssl.create_default_context()
     
-    if params.encrypt_method.upper() == "SSL":
+    has_account = bool(params.email_account and params.email_account.strip())
+    has_password = bool(params.email_password)
+    if has_account != has_password:
+        raise ValueError("Both email_account and email_password must be provided for SMTP authentication")
+
+    encrypt_method = (params.encrypt_method or "").strip().upper()
+    if encrypt_method not in VALID_ENCRYPT_METHODS:
+        raise ValueError(f"Unsupported encrypt_method: {params.encrypt_method!r}")
+
+    use_auth = has_account and has_password
+
+    if encrypt_method == "SSL":
         with smtplib.SMTP_SSL(params.smtp_server, params.smtp_port, context=ctx, timeout=timeout) as server:
-            server.login(params.email_account, params.email_password)
+            if use_auth:
+                server.login(params.email_account, params.email_password)
             return server.sendmail(params.sender_address, all_recipients, msg.as_string())
     else:  # NONE or TLS
         with smtplib.SMTP(params.smtp_server, params.smtp_port, timeout=timeout) as server:
-            if params.encrypt_method.upper() == "TLS":
+            if encrypt_method == "TLS":
                 server.starttls(context=ctx)
-            server.login(params.email_account, params.email_password)
+            if use_auth:
+                server.login(params.email_account, params.email_password)
             return server.sendmail(params.sender_address, all_recipients, msg.as_string())
