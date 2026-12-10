@@ -1,0 +1,13 @@
+[project]
+name = "dify-fonadalabs"
+version = "0.1.0"
+description = "FonadaLabs Kapture V3 speech-to-text provider for Dify"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "dify_plugin>=0.10.2",
+    "requests>=2.32.0",
+]
+
+[dependency-groups]
+dev = ["pytest>=8.0"]
