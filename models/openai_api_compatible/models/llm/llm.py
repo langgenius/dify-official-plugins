@@ -1258,6 +1258,10 @@ class OpenAILargeLanguageModel(OAICompatLargeLanguageModel):
             return None
 
         web_search_tool: dict[str, Any] = {"type": "web_search"}
+        source_setting = credentials.get("web_search_sources") or ""
+        sources = [source.strip() for source in source_setting.split(",") if source.strip()]
+        if sources:
+            web_search_tool["sources"] = sources
 
         filters: dict[str, Any] = {}
         norm_allowed = self._normalize_domains(allowed_domains)
