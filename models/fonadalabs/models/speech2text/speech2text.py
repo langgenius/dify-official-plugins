@@ -4,7 +4,14 @@ from typing import IO
 
 import requests
 from dify_plugin import Speech2TextModel
-from dify_plugin.errors.model import CredentialsValidateFailedError
+from dify_plugin.errors.model import (
+    CredentialsValidateFailedError,
+    InvokeAuthorizationError,
+    InvokeConnectionError,
+    InvokeError,
+    InvokeRateLimitError,
+    InvokeServerUnavailableError,
+)
 
 
 _RETRYABLE_STATUS_CODES = {429, 500, 502, 503, 504}
@@ -56,3 +63,12 @@ class FonadaLabsSpeech2TextModel(Speech2TextModel):
         if not isinstance(text, str) or not text.strip():
             raise RuntimeError("FonadaLabs returned no transcript text")
         return text
+
+    @property
+    def _invoke_error_mapping(self) -> dict[type[InvokeError], list[type[Exception]]]:
+        return {
+            InvokeConnectionError: [requests.exceptions.ConnectionError, requests.exceptions.Timeout],
+            InvokeAuthorizationError: [CredentialsValidateFailedError],
+            InvokeRateLimitError: [],
+            InvokeServerUnavailableError: [],
+        }
