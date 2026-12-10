@@ -1,14 +1,10 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Generator, Iterable
+from collections.abc import Generator
 from typing import TYPE_CHECKING, Any, cast
 
-from dify_plugin.entities.model.llm import (
-    LLMResult,
-    LLMResultChunk,
-    LLMResultChunkDelta,
-)
+from dify_plugin.entities.model.llm import LLMResult, LLMResultChunk
 from dify_plugin.entities.model.message import (
     AssistantPromptMessage,
     AudioPromptMessageContent,
@@ -23,19 +19,19 @@ from dify_plugin.entities.model.message import (
     ToolPromptMessage,
     UserPromptMessage,
 )
-from dify_plugin.errors.model import InvokeBadRequestError, InvokeConnectionError
+from dify_plugin.errors.model import InvokeBadRequestError
 from openai import OpenAI
-from openai.types.chat import ChatCompletion
 
 from ..common_openai import (
     _is_gpt6_model,
     _normalize_gpt6_parameters,
     _user_digest,
-    apply_gpt62_pricing,
     inline_document,
 )
-from . import tokens
+from ._chat_output import result as _chat_result
+from ._chat_output import stream as _chat_stream
 from ._metadata import apply_dify_metadata_if_enabled
+from ._strict_usage import create_response
 
 if TYPE_CHECKING:
     from .llm import OpenAILargeLanguageModel
@@ -81,7 +77,9 @@ def generate_chat(
     if stream:
         params["stream_options"] = {"include_usage": True}
 
-    response = client.chat.completions.create(
+    response = create_response(
+        client.chat.completions,
+        credentials,
         model=model,
         messages=cast(Any, [message(item) for item in prompt_messages]),
         stream=stream,
@@ -90,7 +88,7 @@ def generate_chat(
     if stream:
         return _chat_stream(
             llm,
-            cast(Iterable[Any], response),
+            response,
             model,
             credentials,
             prompt_messages,
@@ -99,7 +97,7 @@ def generate_chat(
         )
     return _chat_result(
         llm,
-        cast(ChatCompletion, response),
+        response,
         model,
         credentials,
         prompt_messages,
@@ -283,185 +281,3 @@ def _tool(tool: PromptMessageTool) -> dict:
             "parameters": tool.parameters,
         },
     }
-
-
-def _chat_result(
-    llm: OpenAILargeLanguageModel,
-    response: ChatCompletion,
-    model: str,
-    credentials: dict,
-    prompt_messages: list[PromptMessage],
-    tools: list[PromptMessageTool] | None,
-    requested_tier: str | None = None,
-) -> LLMResult:
-    choice = response.choices[0]
-    reply = choice.message
-    content = (reply.content or "") + (reply.refusal or "")
-    raw_calls = _calls(reply.tool_calls or [])
-    if not raw_calls and reply.function_call:
-        function = reply.function_call
-        raw_calls = [
-            _call(function.name or "", function.name or "", function.arguments or "")
-        ]
-    calls = raw_calls if choice.finish_reason in ("tool_calls", "function_call") else []
-    message = AssistantPromptMessage(content=content, tool_calls=calls)
-    if response.usage:
-        prompt_tokens = response.usage.prompt_tokens
-        completion_tokens = response.usage.completion_tokens
-    else:
-        prompt_tokens = tokens.count_messages(model, prompt_messages, tools)
-        completion_tokens = tokens.count_messages(
-            model,
-            [AssistantPromptMessage(content=content, tool_calls=raw_calls)],
-        )
-    return LLMResult(
-        model=response.model,
-        message=message,
-        usage=apply_gpt62_pricing(
-            llm._calc_response_usage(
-                model, credentials, prompt_tokens, completion_tokens
-            ),
-            model,
-            getattr(response.usage, "prompt_tokens_details", None),
-            getattr(response, "service_tier", None) or requested_tier,
-            getattr(response, "created", None),
-        ),
-        system_fingerprint=response.system_fingerprint,
-    )
-
-
-def _chat_stream(
-    llm: OpenAILargeLanguageModel,
-    response: Iterable[Any],
-    model: str,
-    credentials: dict,
-    prompt_messages: list[PromptMessage],
-    tools: list[PromptMessageTool] | None,
-    requested_tier: str | None = None,
-) -> Generator[LLMResultChunk, None, None]:
-    text = ""
-    usage = None
-    finish_reason = None
-    response_model = model
-    service_tier = requested_tier
-    created = None
-    fingerprint = None
-    fragments: dict[int, dict[str, str]] = {}
-    try:
-        for chunk in response:
-            service_tier = getattr(chunk, "service_tier", None) or service_tier
-            created = getattr(chunk, "created", None) or created
-            response_model = chunk.model or response_model
-            fingerprint = chunk.system_fingerprint or fingerprint
-            if chunk.usage:
-                usage = chunk.usage
-            if not chunk.choices:
-                continue
-            choice = chunk.choices[0]
-            delta = choice.delta
-            piece = (delta.content or "") + (delta.refusal or "")
-            if piece:
-                text += piece
-                yield _chunk(response_model, piece, choice.index, fingerprint)
-            for part in delta.tool_calls or []:
-                fragment = fragments.setdefault(
-                    part.index,
-                    {"id": "", "name": "", "arguments": ""},
-                )
-                fragment["id"] = part.id or fragment["id"]
-                if part.function:
-                    fragment["name"] = part.function.name or fragment["name"]
-                    fragment["arguments"] += part.function.arguments or ""
-            if delta.function_call:
-                fragment = fragments.setdefault(
-                    -1, {"id": "", "name": "", "arguments": ""}
-                )
-                fragment["name"] = delta.function_call.name or fragment["name"]
-                fragment["id"] = fragment["name"]
-                fragment["arguments"] += delta.function_call.arguments or ""
-            if choice.finish_reason:
-                finish_reason = choice.finish_reason
-    finally:
-        _close(response)
-
-    if finish_reason is None:
-        raise InvokeConnectionError(
-            "OpenAI Chat Completions stream ended without a finish reason"
-        )
-
-    calls = (
-        [
-            _call(item["id"], item["name"], item["arguments"])
-            for _, item in sorted(fragments.items())
-        ]
-        if finish_reason in ("tool_calls", "function_call")
-        else []
-    )
-    if usage:
-        prompt_tokens = usage.prompt_tokens
-        completion_tokens = usage.completion_tokens
-    else:
-        prompt_tokens = tokens.count_messages(model, prompt_messages, tools)
-        completion_tokens = tokens.count_text(
-            model,
-            text + "".join(item["arguments"] for _, item in sorted(fragments.items())),
-        )
-    result_usage = llm._calc_response_usage(
-        model,
-        credentials,
-        prompt_tokens,
-        completion_tokens,
-    )
-    yield LLMResultChunk(
-        model=response_model,
-        system_fingerprint=fingerprint,
-        delta=LLMResultChunkDelta(
-            index=0,
-            message=AssistantPromptMessage(content="", tool_calls=calls),
-            finish_reason="tool_calls" if calls else finish_reason,
-            usage=apply_gpt62_pricing(
-                result_usage,
-                model,
-                getattr(usage, "prompt_tokens_details", None),
-                service_tier,
-                created,
-            ),
-        ),
-    )
-
-
-def _calls(items: Iterable[Any]) -> list[AssistantPromptMessage.ToolCall]:
-    return [
-        _call(item.id or "", item.function.name or "", item.function.arguments or "")
-        for item in items
-    ]
-
-
-def _call(call_id: str, name: str, arguments: str) -> AssistantPromptMessage.ToolCall:
-    return AssistantPromptMessage.ToolCall(
-        id=call_id,
-        type="function",
-        function=AssistantPromptMessage.ToolCall.ToolCallFunction(
-            name=name,
-            arguments=arguments,
-        ),
-    )
-
-
-def _chunk(
-    model: str, content: str, index: int, fingerprint: str | None
-) -> LLMResultChunk:
-    return LLMResultChunk(
-        model=model,
-        system_fingerprint=fingerprint,
-        delta=LLMResultChunkDelta(
-            index=index,
-            message=AssistantPromptMessage(content=content),
-        ),
-    )
-
-
-def _close(stream: Any) -> None:
-    close = getattr(stream, "close", None)
-    if callable(close):
-        close()
