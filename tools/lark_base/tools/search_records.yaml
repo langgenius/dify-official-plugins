@@ -2,8 +2,9 @@ description:
   human:
     en_US: Query records in a multidimensional table, up to 500 rows per query.
     zh_Hans: 查询多维表格数据表中的记录，单次最多查询 500 行记录。
-  llm: A tool for querying records in a multidimensional table, up to 500 rows per
-    query. (查询多维表格数据表中的记录，单次最多查询 500 行记录)
+    ja_JP: Base のレコードを検索します。1 回のクエリで最大 500 行まで取得できます。
+    ko_KR: Base의 레코드를 조회합니다. 한 번에 최대 500행까지 조회할 수 있습니다.
+  llm: A tool for querying records in a multidimensional table, up to 500 rows per query. (查询多维表格数据表中的记录，单次最多查询 500 行记录)
 extra:
   python:
     source: tools/search_records.py
@@ -12,68 +13,85 @@ identity:
   label:
     en_US: Search Records
     zh_Hans: 查询记录
+    ja_JP: レコードを検索
+    ko_KR: 레코드 검색
   name: search_records
 parameters:
 - form: llm
   human_description:
-    en_US: Unique identifier for the multidimensional table, supports inputting document
-      URL.
+    en_US: Unique identifier for the multidimensional table, supports inputting document URL.
     zh_Hans: 多维表格的唯一标识符，支持输入文档 URL。
+    ja_JP: Base の一意の識別子。ドキュメントの URL も入力できます。
+    ko_KR: Base의 고유 식별자입니다. 문서 URL을 입력할 수도 있습니다.
   label:
     en_US: app_token
     zh_Hans: app_token
+    ja_JP: app_token
+    ko_KR: app_token
   llm_description: 多维表格的唯一标识符，支持输入文档 URL。
   name: app_token
   required: true
   type: string
 - form: llm
   human_description:
-    en_US: Unique identifier for the multidimensional table data, either table_id
-      or table_name must be provided, cannot be empty simultaneously.
+    en_US: Unique identifier for the multidimensional table data, either table_id or table_name must be provided, cannot be empty simultaneously.
     zh_Hans: 多维表格数据表的唯一标识符，table_id 和 table_name 至少需要提供一个，不能同时为空。
+    ja_JP: Base のテーブルの一意の識別子。table_id と table_name のいずれかを必ず指定してください（両方を空にすることはできません）。
+    ko_KR: Base 데이터 테이블의 고유 식별자입니다. table_id 또는 table_name 중 하나는 반드시 입력해야 하며, 둘 다 비워 둘 수 없습니다.
   label:
     en_US: table_id
     zh_Hans: table_id
+    ja_JP: table_id
+    ko_KR: table_id
   llm_description: 多维表格数据表的唯一标识符，table_id 和 table_name 至少需要提供一个，不能同时为空。
   name: table_id
   required: false
   type: string
 - form: llm
   human_description:
-    en_US: Name of the multidimensional table data, either table_name or table_id
-      must be provided, cannot be empty simultaneously.
+    en_US: Name of the multidimensional table data, either table_name or table_id must be provided, cannot be empty simultaneously.
     zh_Hans: 多维表格数据表的名称，table_name 和 table_id 至少需要提供一个，不能同时为空。
+    ja_JP: Base のテーブル名。table_name と table_id のいずれかを必ず指定してください（両方を空にすることはできません）。
+    ko_KR: Base 데이터 테이블의 이름입니다. table_name 또는 table_id 중 하나는 반드시 입력해야 하며, 둘 다 비워 둘 수 없습니다.
   label:
     en_US: table_name
     zh_Hans: table_name
+    ja_JP: table_name
+    ko_KR: table_name
   llm_description: 多维表格数据表的名称，table_name 和 table_id 至少需要提供一个，不能同时为空。
   name: table_name
   required: false
   type: string
 - form: llm
   human_description:
-    en_US: 'Unique identifier for a view in a multidimensional table. It can be found
-      in the URL''s query parameter with the key ''view''. For example: https://lark-japan.jp.larksuite.com/base/XXX0bfYEraW5OWsbhcFjEqj6pxh?table=tbl5I6jqwz8wBRMv&view=vewW5zXVEU.
+    en_US: 'Unique identifier for a view in a multidimensional table. It can be found in the URL''s query parameter with the key ''view''. For example: https://lark-japan.jp.larksuite.com/base/XXX0bfYEraW5OWsbhcFjEqj6pxh?table=tbl5I6jqwz8wBRMv&view=vewW5zXVEU.
 
       '
     zh_Hans: 多维表格中视图的唯一标识，可在多维表格的 URL 地址栏中找到，query 参数中 key 为 view 的部分。例如：https://lark-japan.jp.larksuite.com/base/XXX0bfYEraW5OWsbhcFjEqj6pxh?table=tbl5I6jqwz8wBRMv&view=vewW5zXVEU。
+    ja_JP: Base 内のビューの一意の識別子。URL のクエリパラメータのうちキーが 'view' の部分で確認できます。例：https://lark-japan.jp.larksuite.com/base/XXX0bfYEraW5OWsbhcFjEqj6pxh?table=tbl5I6jqwz8wBRMv&view=vewW5zXVEU。
+    ko_KR: 'Base 뷰의 고유 식별자입니다. URL의 쿼리 파라미터 중 키가 ''view''인 값에서 확인할 수 있습니다. 예: https://lark-japan.jp.larksuite.com/base/XXX0bfYEraW5OWsbhcFjEqj6pxh?table=tbl5I6jqwz8wBRMv&view=vewW5zXVEU.'
   label:
     en_US: view_id
     zh_Hans: 视图唯一标识
+    ja_JP: ビュー ID
+    ko_KR: 뷰 ID
   llm_description: 多维表格中视图的唯一标识，可在多维表格的 URL 地址栏中找到，query 参数中 key 为 view 的部分。例如：https://lark-japan.jp.larksuite.com/base/XXX0bfYEraW5OWsbhcFjEqj6pxh?table=tbl5I6jqwz8wBRMv&view=vewW5zXVEU。
   name: view_id
   required: false
   type: string
 - form: llm
   human_description:
-    en_US: 'Field names to specify which fields to include in the returned records.
-      Example value: ["Field1", "Field2"].
+    en_US: 'Field names to specify which fields to include in the returned records. Example value: ["Field1", "Field2"].
 
       '
     zh_Hans: 字段名称，用于指定本次查询返回记录中包含的字段。示例值：["字段1","字段2"]。
+    ja_JP: 返されるレコードに含めるフィールドを指定するフィールド名。例：["Field1", "Field2"]。
+    ko_KR: '반환되는 레코드에 포함할 필드를 지정하는 필드 이름입니다. 예시 값: ["Field1", "Field2"].'
   label:
     en_US: field_names
     zh_Hans: 字段名称
+    ja_JP: フィールド名
+    ko_KR: 필드 이름
   llm_description: 字段名称，用于指定本次查询返回记录中包含的字段。示例值：["字段1","字段2"]。
   name: field_names
   required: false
@@ -84,33 +102,43 @@ parameters:
 
       '
     zh_Hans: 排序条件，例如：[{"field_name":"多行文本","desc":true}]。
+    ja_JP: 並べ替え条件。例：[{"field_name":"Multiline Text","desc":true}]。
+    ko_KR: '정렬 조건입니다. 예: [{"field_name":"Multiline Text","desc":true}].'
   label:
     en_US: sort
     zh_Hans: 排序条件
+    ja_JP: 並べ替え
+    ko_KR: 정렬 조건
   llm_description: 排序条件，例如：[{"field_name":"多行文本","desc":true}]。
   name: sort
   required: false
   type: string
 - form: llm
   human_description:
-    en_US: Object containing filter information. For details on how to fill in the
-      filter, refer to the record filter parameter guide (https://open.larkoffice.com/document/uAjLw4CM/ukTMukTMukTM/reference/bitable-v1/app-table-record/record-filter-guide).
+    en_US: Object containing filter information. For details on how to fill in the filter, refer to the record filter parameter guide (https://open.larkoffice.com/document/uAjLw4CM/ukTMukTMukTM/reference/bitable-v1/app-table-record/record-filter-guide).
     zh_Hans: 包含条件筛选信息的对象。了解如何填写 filter，参考记录筛选参数填写指南(https://open.larkoffice.com/document/uAjLw4CM/ukTMukTMukTM/reference/bitable-v1/app-table-record/record-filter-guide)。
+    ja_JP: フィルター情報を含むオブジェクト。filter の指定方法は、レコードフィルターパラメータガイド（https://open.larkoffice.com/document/uAjLw4CM/ukTMukTMukTM/reference/bitable-v1/app-table-record/record-filter-guide）を参照してください。
+    ko_KR: 필터 정보를 포함하는 객체입니다. 필터 작성 방법은 레코드 필터 파라미터 가이드(https://open.larkoffice.com/document/uAjLw4CM/ukTMukTMukTM/reference/bitable-v1/app-table-record/record-filter-guide)를 참고하세요.
   label:
     en_US: filter
     zh_Hans: 筛选条件
+    ja_JP: フィルター
+    ko_KR: 필터
   llm_description: 包含条件筛选信息的对象。了解如何填写 filter，参考记录筛选参数填写指南(https://open.larkoffice.com/document/uAjLw4CM/ukTMukTMukTM/reference/bitable-v1/app-table-record/record-filter-guide)。
   name: filter
   required: false
   type: string
 - form: form
   human_description:
-    en_US: Whether to return automatically calculated fields. Default is false, meaning
-      they are not returned.
+    en_US: Whether to return automatically calculated fields. Default is false, meaning they are not returned.
     zh_Hans: 是否返回自动计算的字段。默认为 false，表示不返回。
+    ja_JP: 自動計算フィールドを返すかどうか。デフォルトは false（返さない）です。
+    ko_KR: 자동 계산 필드를 반환할지 여부입니다. 기본값은 false이며, 반환하지 않습니다.
   label:
     en_US: automatic_fields
     zh_Hans: automatic_fields
+    ja_JP: automatic_fields
+    ko_KR: automatic_fields
   llm_description: 是否返回自动计算的字段。默认为 false，表示不返回。
   name: automatic_fields
   required: false
@@ -118,26 +146,35 @@ parameters:
 - default: open_id
   form: form
   human_description:
-    en_US: User ID type, optional values are open_id, union_id, user_id, with a default
-      value of open_id.
+    en_US: User ID type, optional values are open_id, union_id, user_id, with a default value of open_id.
     zh_Hans: 用户 ID 类型，可选值有 open_id、union_id、user_id，默认值为 open_id。
+    ja_JP: ユーザー ID タイプ。指定可能な値は open_id、union_id、user_id で、デフォルト値は open_id です。
+    ko_KR: 사용자 ID 유형입니다. 선택 가능한 값은 open_id, union_id, user_id이며 기본값은 open_id입니다.
   label:
     en_US: user_id_type
     zh_Hans: 用户 ID 类型
+    ja_JP: ユーザー ID タイプ
+    ko_KR: 사용자 ID 유형
   llm_description: 用户 ID 类型，可选值有 open_id、union_id、user_id，默认值为 open_id。
   name: user_id_type
   options:
   - label:
       en_US: open_id
       zh_Hans: open_id
+      ja_JP: open_id
+      ko_KR: open_id
     value: open_id
   - label:
       en_US: union_id
       zh_Hans: union_id
+      ja_JP: union_id
+      ko_KR: union_id
     value: union_id
   - label:
       en_US: user_id
       zh_Hans: user_id
+      ja_JP: user_id
+      ko_KR: user_id
     value: user_id
   required: false
   type: select
@@ -148,27 +185,31 @@ parameters:
 
       '
     zh_Hans: 分页大小，默认值：20，最大值：500。
+    ja_JP: ページサイズ。デフォルト値：20、最大値：500。
+    ko_KR: '페이지 크기입니다. 기본값: 20, 최댓값: 500.'
   label:
     en_US: page_size
     zh_Hans: 分页大小
+    ja_JP: ページサイズ
+    ko_KR: 페이지 크기
   llm_description: 分页大小，默认值：20，最大值：500。
   name: page_size
   required: false
   type: number
 - form: llm
   human_description:
-    en_US: 'Page token, leave empty for the first request to start from the beginning;
-      a new page_token will be returned if there are more items in the paginated query
-      results, which can be used for the next traversal. Example value: "tblsRc9GRRXKqhvW".
+    en_US: 'Page token, leave empty for the first request to start from the beginning; a new page_token will be returned if there are more items in the paginated query results, which can be used for the next traversal. Example value: "tblsRc9GRRXKqhvW".
 
       '
-    zh_Hans: 分页标记，第一次请求不填，表示从头开始遍历；分页查询结果还有更多项时会同时返回新的 page_token，下次遍历可采用该 page_token
-      获取查询结果。示例值："tblsRc9GRRXKqhvW"。
+    zh_Hans: 分页标记，第一次请求不填，表示从头开始遍历；分页查询结果还有更多项时会同时返回新的 page_token，下次遍历可采用该 page_token 获取查询结果。示例值："tblsRc9GRRXKqhvW"。
+    ja_JP: ページトークン。最初のリクエストでは空欄にすると先頭から取得します。ページング結果にさらに項目がある場合は新しい page_token が返され、次の取得に使用できます。例："tblsRc9GRRXKqhvW"。
+    ko_KR: '페이지 토큰입니다. 첫 요청에서는 비워 두면 처음부터 조회합니다. 페이지 조회 결과에 항목이 더 있으면 새 page_token이 반환되며, 다음 조회에 사용할 수 있습니다. 예시 값: "tblsRc9GRRXKqhvW".'
   label:
     en_US: page_token
     zh_Hans: 分页标记
-  llm_description: 分页标记，第一次请求不填，表示从头开始遍历；分页查询结果还有更多项时会同时返回新的 page_token，下次遍历可采用该 page_token
-    获取查询结果。示例值："tblsRc9GRRXKqhvW"。
+    ja_JP: ページトークン
+    ko_KR: 페이지 토큰
+  llm_description: 分页标记，第一次请求不填，表示从头开始遍历；分页查询结果还有更多项时会同时返回新的 page_token，下次遍历可采用该 page_token 获取查询结果。示例值："tblsRc9GRRXKqhvW"。
   name: page_token
   required: false
   type: string

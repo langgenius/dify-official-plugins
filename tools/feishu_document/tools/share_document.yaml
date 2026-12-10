@@ -1,0 +1,100 @@
+identity:
+  name: share_document
+  author: langgenius
+  label:
+    en_US: Share Document
+    zh_Hans: 分享文档
+    ja_JP: ドキュメントを共有
+    ko_KR: 문서 공유
+description:
+  human:
+    en_US: Give a person or a group chat access to a document.
+    zh_Hans: 给某人或某个群授予文档权限。
+    ja_JP: ユーザーまたはグループチャットにドキュメントへのアクセス権を付与します。
+    ko_KR: 사용자 또는 그룹 채팅에 문서 접근 권한을 부여합니다.
+  llm: 'Share a document: give a person (email or open_id ou_...) or a group chat (oc_...) view, edit or full access.'
+parameters:
+- name: document_id
+  type: string
+  required: true
+  form: llm
+  label:
+    en_US: Document
+    zh_Hans: 文档
+    ja_JP: ドキュメント
+    ko_KR: 문서
+  human_description:
+    en_US: Document ID or link (a /docx/ link or a /wiki/ link to a document).
+    zh_Hans: 文档 ID 或链接（/docx/ 链接，或指向文档的 /wiki/ 链接）。
+    ja_JP: ドキュメント ID またはリンク（/docx/ リンク、またはドキュメントを指す /wiki/ リンク）。
+    ko_KR: 문서 ID 또는 링크(/docx/ 링크 또는 문서를 가리키는 /wiki/ 링크).
+  llm_description: The document ID, or the document's URL (/docx/... or a /wiki/... link to a document).
+- name: member
+  type: string
+  required: true
+  form: llm
+  label:
+    en_US: Share with
+    zh_Hans: 分享给
+    ja_JP: 共有先
+    ko_KR: 공유 대상
+  human_description:
+    en_US: Email, open_id (ou_...) or group chat ID (oc_...).
+    zh_Hans: 邮箱、open_id（ou_...）或群 ID（oc_...）。
+    ja_JP: メールアドレス、open_id（ou_...）、またはグループチャット ID（oc_...）。
+    ko_KR: 이메일, open_id(ou_...) 또는 그룹 채팅 ID(oc_...).
+  llm_description: Email address, open_id (ou_...) or group chat ID (oc_...).
+- name: perm
+  type: select
+  required: false
+  form: llm
+  label:
+    en_US: Permission
+    zh_Hans: 权限
+    ja_JP: 権限
+    ko_KR: 권한
+  human_description:
+    en_US: Access to give.
+    zh_Hans: 授予的权限。
+    ja_JP: 付与する権限。
+    ko_KR: 부여할 권한.
+  llm_description: view, edit or full_access.
+  default: view
+  options:
+  - value: view
+    label:
+      en_US: Can view
+      zh_Hans: 可阅读
+      ja_JP: 閲覧可
+      ko_KR: 보기 가능
+  - value: edit
+    label:
+      en_US: Can edit
+      zh_Hans: 可编辑
+      ja_JP: 編集可
+      ko_KR: 편집 가능
+  - value: full_access
+    label:
+      en_US: Full access
+      zh_Hans: 可管理
+      ja_JP: フルアクセス
+      ko_KR: 전체 권한
+- name: need_notification
+  type: boolean
+  required: false
+  form: llm
+  label:
+    en_US: Notify
+    zh_Hans: 发送通知
+    ja_JP: 通知する
+    ko_KR: 알림 보내기
+  human_description:
+    en_US: Notify the person about the share.
+    zh_Hans: 是否通知对方。
+    ja_JP: 共有したことを相手に通知します。
+    ko_KR: 공유 사실을 상대에게 알립니다.
+  llm_description: Whether to notify the member.
+  default: true
+extra:
+  python:
+    source: tools/share_document.py

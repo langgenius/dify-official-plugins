@@ -24,7 +24,7 @@ import json
 import secrets
 import time
 import urllib.parse
-from typing import Any, Mapping
+from typing import Any, Callable, Mapping
 
 import requests
 from cryptography.fernet import Fernet, InvalidToken
@@ -58,13 +58,23 @@ class SignInRequired(Exception):
 
 
 class UserAuthError(Exception):
-    """Per-user sign-in is misconfigured or Microsoft rejected it."""
+    """Per-user sign-in failed or is unavailable."""
 
     def __init__(self, message: str, status: int | None = None, error: str | None = None):
         super().__init__(message)
         self.status = status
         # The OAuth error code (``invalid_grant``...), when the token endpoint gave one.
         self.error = error
+
+
+def _storage_call(operation: Callable[..., Any], *args: Any) -> Any:
+    try:
+        return operation(*args)
+    except Exception:
+        # SDK transport failures can be plain Exception and contain private details.
+        raise UserAuthError(
+            "Could not access Outlook sign-in storage. Try again when plugin storage is available."
+        ) from None
 
 
 def is_valid_state(state: str) -> bool:
@@ -110,23 +120,23 @@ class UserTokenStore:
 
     def load(self, name: str) -> dict[str, Any] | None:
         key = _user_key(self._credentials, self._user_id, name)
-        if not self._storage.exist(key):
+        if not _storage_call(self._storage.exist, key):
             return None
         try:
-            return json.loads(self._fernet.decrypt(self._storage.get(key)))
+            return json.loads(self._fernet.decrypt(_storage_call(self._storage.get, key)))
         except (InvalidToken, ValueError):
             # Written with another client secret: treat as signed out.
-            self._storage.delete(key)
+            _storage_call(self._storage.delete, key)
             return None
 
     def save(self, name: str, value: Mapping[str, Any]) -> None:
         key = _user_key(self._credentials, self._user_id, name)
-        self._storage.set(key, self._fernet.encrypt(json.dumps(value).encode()))
+        _storage_call(self._storage.set, key, self._fernet.encrypt(json.dumps(value).encode()))
 
     def delete(self, name: str) -> None:
         key = _user_key(self._credentials, self._user_id, name)
-        if self._storage.exist(key):
-            self._storage.delete(key)
+        if _storage_call(self._storage.exist, key):
+            _storage_call(self._storage.delete, key)
 
 
 def _scope(graph_host: str, global_graph_host: str) -> str:
@@ -272,8 +282,10 @@ class UserSignIn:
             "pending", {"state": state, "verifier": verifier, "start": start, "link": link, "expires_at": expires_at}
         )
         # Lets the callback endpoint tell a link it issued from a forged or expired one.
-        self.storage.set(signin_key(state), json.dumps({"expires_at": expires_at, "url": url}).encode())
-        self.storage.set(start_key(start), json.dumps({"state": state}).encode())
+        _storage_call(
+            self.storage.set, signin_key(state), json.dumps({"expires_at": expires_at, "url": url}).encode()
+        )
+        _storage_call(self.storage.set, start_key(start), json.dumps({"state": state}).encode())
         return (intro or (
             "The user has not signed in to Microsoft yet. Give them this exact link to sign in with their own "
             "Microsoft account (valid for 15 minutes), and call this tool again after they say they are done:\n"
@@ -281,10 +293,10 @@ class UserSignIn:
 
     def _take_code(self, state: str) -> dict[str, Any] | None:
         key = code_key(state)
-        if not self.storage.exist(key):
+        if not _storage_call(self.storage.exist, key):
             return None
         try:
-            return json.loads(self.storage.get(key))
+            return json.loads(_storage_call(self.storage.get, key))
         except ValueError:
             return {"error": "the sign-in response could not be read"}
 
@@ -293,8 +305,8 @@ class UserSignIn:
         if pending.get("start"):
             keys.append(start_key(pending["start"]))
         for key in keys:
-            if self.storage.exist(key):
-                self.storage.delete(key)
+            if _storage_call(self.storage.exist, key):
+                _storage_call(self.storage.delete, key)
 
     # ── tokens ────────────────────────────────────────────────────────
 

@@ -3,8 +3,10 @@ from typing import Any
 
 from dify_plugin import Tool
 from dify_plugin.entities.tool import ToolInvokeMessage
+
 from tools.graph_client import GraphAuthError, is_per_user, user_sign_in
 from tools.outputs import with_outputs
+from tools.user_auth import UserAuthError
 
 
 class SignOutTool(Tool):
@@ -21,7 +23,7 @@ class SignOutTool(Tool):
             sign_in = user_sign_in(self.runtime.credentials, self)
             account = sign_in.account()
             signed_in = sign_in.sign_out()
-        except GraphAuthError as e:
+        except (GraphAuthError, UserAuthError) as e:
             yield self.create_text_message(str(e))
             return
         self._out.update(signed_out=signed_in, success=True)

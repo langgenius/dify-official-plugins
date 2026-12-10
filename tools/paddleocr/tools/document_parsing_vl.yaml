@@ -13,8 +13,12 @@ parameters:
   - name: model
     type: select
     required: false
-    default: PaddleOCR-VL-1.6
+    default: PaddleOCR-VL-1.8
     options:
+      - label:
+          en_US: PaddleOCR-VL-1.8
+          zh_Hans: PaddleOCR-VL-1.8
+        value: PaddleOCR-VL-1.8
       - label:
           en_US: PaddleOCR-VL-1.6
           zh_Hans: PaddleOCR-VL-1.6
@@ -27,6 +31,10 @@ parameters:
           en_US: PaddleOCR-VL
           zh_Hans: PaddleOCR-VL
         value: PaddleOCR-VL
+      - label:
+          en_US: PaddleOCR-VL-1.8 (Self-hosted)
+          zh_Hans: PaddleOCR-VL-1.8（自部署）
+        value: PaddleOCR-VL-1.8-self-hosted
     label:
       en_US: Model
       zh_Hans: 模型
@@ -78,9 +86,9 @@ parameters:
       en_US: PDF Page Ranges
       zh_Hans: PDF 页码范围
     human_description:
-      en_US: Optional PDF pages to process, using expressions such as "2,4-6". Leave empty to process every page.
-      zh_Hans: 可选的 PDF 处理页码范围，例如“2,4-6”。留空则处理全部页面。
-    llm_description: Optional PDF pages to process, using expressions such as "2,4-6". Leave empty to process every page.
+      en_US: Optional PDF pages to process for AI Studio models, using expressions such as "2,4-6". Leave empty to process every page.
+      zh_Hans: 星河社区托管模型的可选 PDF 处理页码范围，例如“2,4-6”。留空则处理全部页面。
+    llm_description: Optional PDF pages to process for AI Studio models, using expressions such as "2,4-6". Leave empty to process every page.
     form: llm
   - name: useDocOrientationClassify
     type: boolean
@@ -493,8 +501,8 @@ parameters:
       en_US: Advanced API Options (JSON)
       zh_Hans: 高级 API 参数（JSON）
     human_description:
-      en_US: Optional JSON object merged into the official API optional payload. Values here override named options and can provide per-class layout controls or vlmExtraArgs. Transport-level fields are not allowed.
-      zh_Hans: 可选 JSON 对象，将合并到官方 API 的 optional payload 中。同名值会覆盖具名参数，并可提供按类别的版面控制或 vlmExtraArgs。不允许包含传输层字段。
+      en_US: Optional JSON object with API options. Values override named options and can provide per-class layout controls or vlmExtraArgs. Transport-level fields are not allowed.
+      zh_Hans: 可选 JSON 对象，用于提供 API 参数。同名值会覆盖具名参数，并可提供按类别的版面控制或 vlmExtraArgs。不允许包含传输层字段。
     llm_description: Optional JSON object of advanced PaddleOCR API options, including vlmExtraArgs. Values override named options. Do not include transport-level fields.
     form: llm
 output_schema:

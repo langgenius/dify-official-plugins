@@ -12,6 +12,19 @@ settings:
       zh_Hans: 请输入你的 Bot Token
       pt_BR: Por favor, insira seu Token do Bot
       ja_JP: ボットトークンを入力してください
+  - name: signing_secret
+    type: secret-input
+    required: true
+    label:
+      en_US: Signing Secret
+      zh_Hans: 签名密钥
+      pt_BR: Segredo de assinatura
+      ja_JP: 署名シークレット
+    placeholder:
+      en_US: Enter the Signing Secret from Basic Information > App Credentials
+      zh_Hans: 请输入 Slack 应用 Basic Information > App Credentials 中的 Signing Secret
+      pt_BR: Insira o Signing Secret em Basic Information > App Credentials
+      ja_JP: Basic Information > App Credentials の Signing Secret を入力してください
   - name: allow_retry
     type: boolean
     required: false

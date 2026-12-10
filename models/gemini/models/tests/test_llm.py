@@ -13,6 +13,7 @@ from dify_plugin.entities.model.message import (
     ImagePromptMessageContent,
     MultiModalPromptMessageContent,
     PromptMessageContent,
+    PromptMessageTool,
     SystemPromptMessage,
     TextPromptMessageContent,
     ToolPromptMessage,
@@ -26,7 +27,7 @@ from models.llm.file_parts import (
     GeminiFileMode,
     GeminiFilePartFactory,
 )
-from models.llm.llm import GoogleLargeLanguageModel
+from models.llm.llm import DEFAULT_THOUGHT_SIGNATURE, GoogleLargeLanguageModel
 
 
 @dataclasses.dataclass(frozen=True)
@@ -497,6 +498,126 @@ class TestBuildGeminiContents:
         assert contents[0].role == "model"
         assert len(contents[0].parts) == 1
         assert contents[0].parts[0].text == "This is the actual response"
+
+    @pytest.mark.parametrize(
+        ("blocks", "visible"),
+        [
+            (
+                ["<thi", "nk>Summary", "</th", "ink> ", "", "First", " second"],
+                ["First", " second"],
+            ),
+            (
+                ["<think>Summary</think> Answer", "<think>literal</think>"],
+                ["Answer", "<think>literal</think>"],
+            ),
+            (
+                ["Before ", "<think>literal</think>"],
+                ["Before ", "<think>literal</think>"],
+            ),
+            (["<think>Unclosed literal"], ["<think>Unclosed literal"]),
+            (["", "Ordinary", " text"], ["Ordinary", " text"]),
+            (["<think>Summary", "</think>"], []),
+        ],
+    )
+    def test_assistant_thinking_prefix_across_blocks(self, blocks, visible):
+        message = AssistantPromptMessage(
+            content=[TextPromptMessageContent(data=block) for block in blocks]
+        )
+        contents = self.llm._build_gemini_contents(
+            [message], self.mock_client, self.mock_config
+        )
+        expected = [
+            types.Part(text=text, thought_signature=DEFAULT_THOUGHT_SIGNATURE)
+            for text in visible
+        ]
+        assert contents == (
+            [types.Content(role="model", parts=expected)] if expected else []
+        )
+        assert [block.data for block in message.content] == blocks
+
+    @pytest.mark.parametrize("message_type", [UserPromptMessage, SystemPromptMessage])
+    def test_non_assistant_thinking_tags_are_literal(self, message_type):
+        message = message_type(
+            content=[TextPromptMessageContent(data="<think>literal</think>")]
+        )
+        contents = self.llm._build_gemini_contents(
+            [message], self.mock_client, self.mock_config
+        )
+        assert contents == [
+            types.Content(
+                role="user", parts=[types.Part(text="<think>literal</think>")]
+            )
+        ]
+
+    def test_thinking_replay_preserves_interleaved_media(self):
+        first_image = types.Part.from_bytes(
+            data=b"first test image", mime_type="image/png"
+        )
+        second_image = types.Part.from_bytes(
+            data=b"second test image", mime_type="image/png"
+        )
+        visible = [
+            first_image,
+            types.Part(text="First"),
+            second_image,
+            types.Part(text=" second"),
+            types.Part(text="<think>literal</think>"),
+        ]
+        message = self.llm._parse_parts(
+            [types.Part(thought=True, text="Summary"), *visible]
+        )
+        contents = self.llm._build_gemini_contents(
+            [message],
+            self.mock_client,
+            self.mock_config,
+            model_parameters={"use_inline_file": True},
+        )
+        expected = [
+            part.model_copy(update={"thought_signature": DEFAULT_THOUGHT_SIGNATURE})
+            for part in visible
+        ]
+        assert contents == [types.Content(role="model", parts=expected)]
+
+    @pytest.mark.parametrize(
+        ("prefix", "literal", "visible_prefix"),
+        [
+            ("<think>Summary</think>", "  Visible", ""),
+            ("", "<think>literal</think>", ""),
+            ("<thi", "nk>literal</think>", "<thi"),
+        ],
+    )
+    def test_media_separates_text_prefix_and_literal_markers(
+        self, prefix, literal, visible_prefix
+    ):
+        image = ImagePromptMessageContent(
+            format="png",
+            base64_data=base64.b64encode(b"test image").decode(),
+            mime_type="image/png",
+        )
+        message = AssistantPromptMessage(
+            content=[
+                TextPromptMessageContent(data=prefix),
+                image,
+                TextPromptMessageContent(data=literal),
+            ]
+        )
+        parts = self.llm._build_gemini_contents(
+            [message],
+            self.mock_client,
+            self.mock_config,
+            model_parameters={"use_inline_file": True},
+        )[0].parts
+        expected = [types.Part(text=visible_prefix)] if visible_prefix else []
+        expected.extend(
+            [
+                types.Part.from_bytes(data=b"test image", mime_type="image/png"),
+                types.Part(text=literal),
+            ]
+        )
+        assert parts == [
+            part.model_copy(update={"thought_signature": DEFAULT_THOUGHT_SIGNATURE})
+            for part in expected
+        ]
 
     def test_system_message_as_instruction(self):
         """Test that system messages with string content are set as system instruction"""
@@ -1739,3 +1860,102 @@ class TestHandleGenerateResponse:
         # Should also have tool calls
         assert len(result.message.tool_calls) == 1
         assert result.message.tool_calls[0].function.name == "search"
+
+    @pytest.mark.parametrize("stream", [False, True])
+    @pytest.mark.parametrize(
+        ("visible_text", "thought_flag"),
+        [
+            ("I will check the weather.", None),
+            ("I will check the weather.", False),
+            (None, None),
+        ],
+    )
+    def test_thinking_tool_history_round_trip(self, stream, visible_text, thought_flag):
+        model = "gemini-2.5-pro"
+        prompt = UserPromptMessage(content="What is the weather in Paris?")
+        call = types.FunctionCall(id="call_1", name="weather", args={"city": "Paris"})
+        parts = [
+            types.Part(thought=True, text="Planning the "),
+            types.Part(thought=True, text="weather lookup."),
+        ]
+        if visible_text:
+            parts.append(types.Part(text=visible_text, thought=thought_flag))
+        parts.append(types.Part(function_call=call))
+
+        def response(parts, *, finished=False):
+            return types.GenerateContentResponse(
+                candidates=[
+                    types.Candidate(
+                        content=types.Content(role="model", parts=parts),
+                        finish_reason=types.FinishReason.STOP if finished else None,
+                    )
+                ],
+                usage_metadata=types.GenerateContentResponseUsageMetadata(
+                    prompt_token_count=10, candidates_token_count=20
+                )
+                if finished
+                else None,
+            )
+
+        client = Mock()
+        client.models.generate_content.return_value = response(parts, finished=True)
+        client.models.generate_content_stream.return_value = iter(
+            [response([part]) for part in parts] + [response([], finished=True)]
+        )
+        with (
+            patch("models.llm.llm.genai.Client", return_value=client),
+            self.llm.timing_context(),
+        ):
+            result = self.llm._generate(
+                model=model,
+                credentials=self.credentials,
+                prompt_messages=[prompt],
+                model_parameters={"include_thoughts": True},
+                tools=[
+                    PromptMessageTool(
+                        name=call.name, description="Check the weather", parameters={}
+                    )
+                ],
+                stream=stream,
+            )
+            if stream:
+                assistant = AssistantPromptMessage(content=[])
+                for chunk in result:
+                    assistant.content.extend(chunk.delta.message.content)
+                    assistant.tool_calls.extend(chunk.delta.message.tool_calls)
+            else:
+                assistant = result.message
+
+        assert assistant.content[0].data == "<think>\n\n"
+        assert len(assistant.tool_calls) == 1
+        expected_parts = []
+        if visible_text:
+            expected_parts.append(
+                types.Part(
+                    text=visible_text, thought_signature=DEFAULT_THOUGHT_SIGNATURE
+                )
+            )
+        expected_parts.append(
+            types.Part(function_call=call, thought_signature=DEFAULT_THOUGHT_SIGNATURE)
+        )
+        tool_result = ToolPromptMessage(
+            name=call.name, tool_call_id=call.id, content="Sunny"
+        )
+        joined = assistant.model_copy(
+            update={"content": "".join(block.data for block in assistant.content)}
+        )
+        for replay in (assistant, joined):
+            contents = self.llm._build_gemini_contents(
+                [prompt, replay, tool_result], client, types.GenerateContentConfig()
+            )
+            assert contents[1] == types.Content(role="model", parts=expected_parts)
+            assert contents[2] == types.Content(
+                role="user",
+                parts=[
+                    types.Part(
+                        function_response=types.FunctionResponse(
+                            id=call.id, name=call.name, response={"response": "Sunny"}
+                        )
+                    )
+                ],
+            )

@@ -2,6 +2,8 @@ description:
   human:
     en_US: Add Members
     zh_Hans: 添加任务成员
+    ja_JP: メンバーを追加
+    ko_KR: 멤버 추가
   llm: A tool for adding members to a Feishu task.(添加任务成员)
 extra:
   python:
@@ -11,22 +13,24 @@ identity:
   label:
     en_US: Add Members
     zh_Hans: 添加任务成员
+    ja_JP: メンバーを追加
+    ko_KR: 멤버 추가
   name: add_members
 parameters:
 - form: llm
   human_description:
-    en_US: 'The GUID of the task to be added, supports passing either the Task ID
-      or the Task link URL. Example of Task ID: 8b5425ec-9f2a-43bd-a3ab-01912f50282b;
-      Example of Task link URL: https://applink.feishu-pre.net/client/todo/detail?guid=8c6bf822-e4da-449a-b82a-dc44020f9be9&suite_entity_num=t21587362
+    en_US: 'The GUID of the task to be added, supports passing either the Task ID or the Task link URL. Example of Task ID: 8b5425ec-9f2a-43bd-a3ab-01912f50282b; Example of Task link URL: https://applink.feishu-pre.net/client/todo/detail?guid=8c6bf822-e4da-449a-b82a-dc44020f9be9&suite_entity_num=t21587362
 
       '
-    zh_Hans: 要添加的任务的 GUID，支持传任务 ID 和任务链接 URL。任务 ID 示例：8b5425ec-9f2a-43bd-a3ab-01912f50282b；任务链接
-      URL 示例：https://applink.feishu-pre.net/client/todo/detail?guid=8c6bf822-e4da-449a-b82a-dc44020f9be9&suite_entity_num=t21587362
+    zh_Hans: 要添加的任务的 GUID，支持传任务 ID 和任务链接 URL。任务 ID 示例：8b5425ec-9f2a-43bd-a3ab-01912f50282b；任务链接 URL 示例：https://applink.feishu-pre.net/client/todo/detail?guid=8c6bf822-e4da-449a-b82a-dc44020f9be9&suite_entity_num=t21587362
+    ja_JP: 追加先タスクの GUID。タスク ID またはタスクのリンク URL を指定できます。タスク ID の例：8b5425ec-9f2a-43bd-a3ab-01912f50282b；タスクのリンク URL の例：https://applink.feishu-pre.net/client/todo/detail?guid=8c6bf822-e4da-449a-b82a-dc44020f9be9&suite_entity_num=t21587362
+    ko_KR: '추가할 작업의 GUID입니다. 작업 ID 또는 작업 링크 URL을 입력할 수 있습니다. 작업 ID 예시: 8b5425ec-9f2a-43bd-a3ab-01912f50282b; 작업 링크 URL 예시: https://applink.feishu-pre.net/client/todo/detail?guid=8c6bf822-e4da-449a-b82a-dc44020f9be9&suite_entity_num=t21587362'
   label:
     en_US: Task GUID
     zh_Hans: 任务 GUID
-  llm_description: 要添加的任务的 GUID，支持传任务 ID 和任务链接 URL。任务 ID 示例：8b5425ec-9f2a-43bd-a3ab-01912f50282b；任务链接
-    URL 示例：https://applink.feishu-pre.net/client/todo/detail?guid=8c6bf822-e4da-449a-b82a-dc44020f9be9&suite_entity_num=t21587362
+    ja_JP: タスク GUID
+    ko_KR: 작업 GUID
+  llm_description: 要添加的任务的 GUID，支持传任务 ID 和任务链接 URL。任务 ID 示例：8b5425ec-9f2a-43bd-a3ab-01912f50282b；任务链接 URL 示例：https://applink.feishu-pre.net/client/todo/detail?guid=8c6bf822-e4da-449a-b82a-dc44020f9be9&suite_entity_num=t21587362
   name: task_guid
   required: true
   type: string
@@ -34,9 +38,13 @@ parameters:
   human_description:
     en_US: A list of member emails or phone numbers, separated by commas.
     zh_Hans: 任务成员邮箱或者手机号列表，使用逗号分隔。
+    ja_JP: メンバーのメールアドレスまたは電話番号のリスト（カンマ区切り）。
+    ko_KR: 멤버 이메일 또는 전화번호 목록으로, 쉼표로 구분합니다.
   label:
     en_US: Task Member Phone Or Email
     zh_Hans: 任务成员的电话或邮箱
+    ja_JP: タスクメンバーの電話番号またはメールアドレス
+    ko_KR: 작업 멤버 전화번호 또는 이메일
   llm_description: 任务成员邮箱或者手机号列表，使用逗号分隔。
   name: member_phone_or_email
   required: true
@@ -44,22 +52,29 @@ parameters:
 - default: follower
   form: form
   human_description:
-    en_US: Member role, optional values are "assignee" (responsible person) and "follower"
-      (observer), with a default value of "assignee".
+    en_US: Member role, optional values are "assignee" (responsible person) and "follower" (observer), with a default value of "assignee".
     zh_Hans: 成员的角色，可选值有 "assignee"（负责人）和 "follower"（关注人），默认值为 "assignee"。
+    ja_JP: メンバーのロール。指定可能な値は "assignee"（担当者）と "follower"（フォロワー）で、デフォルト値は "assignee" です。
+    ko_KR: 멤버 역할입니다. 선택 가능한 값은 "assignee"(담당자)와 "follower"(팔로워)이며 기본값은 "assignee"입니다.
   label:
     en_US: member_role
     zh_Hans: 成员的角色
+    ja_JP: メンバーのロール
+    ko_KR: 멤버 역할
   llm_description: 成员的角色，可选值有 "assignee"（负责人）和 "follower"（关注人），默认值为 "assignee"。
   name: member_role
   options:
   - label:
       en_US: assignee
       zh_Hans: 负责人
+      ja_JP: 担当者
+      ko_KR: 담당자
     value: assignee
   - label:
       en_US: follower
       zh_Hans: 关注人
+      ja_JP: フォロワー
+      ko_KR: 팔로워
     value: follower
   required: true
   type: select

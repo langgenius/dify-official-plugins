@@ -1,0 +1,65 @@
+identity:
+  name: feishu_list_chats
+  author: langgenius
+  label:
+    en_US: List Chats
+    zh_Hans: 列出群聊
+    ja_JP: チャット一覧
+    ko_KR: 채팅 목록
+description:
+  human:
+    en_US: List the group chats the account is in
+    zh_Hans: 列出当前账号所在的群聊
+    ja_JP: アカウントが参加しているグループチャットを一覧表示
+    ko_KR: 계정이 참여 중인 그룹 채팅 목록 조회
+  llm: List Feishu group chats the account belongs to, with chat_id.
+parameters:
+- name: page_size
+  type: number
+  required: false
+  form: llm
+  label:
+    en_US: Page size
+    zh_Hans: 每页数量
+    ja_JP: ページサイズ
+    ko_KR: 페이지 크기
+  human_description:
+    en_US: How many items to return.
+    zh_Hans: How many items to return.
+    ja_JP: 返す件数。
+    ko_KR: 반환할 항목 수입니다.
+  llm_description: How many items to return.
+  default: 20
+- name: page_token
+  type: string
+  required: false
+  form: llm
+  label:
+    en_US: Page token
+    zh_Hans: 分页标记
+    ja_JP: ページトークン
+    ko_KR: 페이지 토큰
+  human_description:
+    en_US: page_token from the previous result, to get the next page.
+    zh_Hans: page_token from the previous result, to get the next page.
+    ja_JP: 前回の結果の page_token。次のページを取得する場合に指定します。
+    ko_KR: 이전 결과의 page_token으로, 다음 페이지를 가져올 때 사용합니다.
+  llm_description: page_token from the previous result, to get the next page.
+output_schema:
+  type: object
+  properties:
+    items:
+      type: array
+      items:
+        type: object
+    page_token:
+      type: string
+    success:
+      type: boolean
+      description: True when the tool finished; false when it stopped with an error
+    error:
+      type: string
+      description: Why the tool stopped, empty on success
+extra:
+  python:
+    source: tools/list_chats.py

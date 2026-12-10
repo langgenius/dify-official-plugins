@@ -2,6 +2,8 @@ description:
   human:
     en_US: Adding new content to Lark documents
     zh_Hans: 在飞书文档中新增内容
+    ja_JP: Feishu ドキュメントにコンテンツを追加
+    ko_KR: Feishu 문서에 새 콘텐츠 추가
   llm: A tool for adding new content to Lark documents.
 extra:
   python:
@@ -11,28 +13,36 @@ identity:
   label:
     en_US: Write Document
     zh_Hans: 在飞书文档中新增内容
+    ja_JP: ドキュメントに書き込む
+    ko_KR: 문서 작성
   name: write_document
 parameters:
 - form: llm
   human_description:
-    en_US: Unique identifier for a Feishu document. You can also input the document's
-      URL.
+    en_US: Unique identifier for a Feishu document. You can also input the document's URL.
     zh_Hans: 飞书文档的唯一标识，支持输入文档的 URL。
+    ja_JP: Feishu ドキュメントの一意の識別子。ドキュメントの URL も入力できます。
+    ko_KR: Feishu 문서의 고유 식별자입니다. 문서 URL을 입력할 수도 있습니다.
   label:
     en_US: document_id
     zh_Hans: 飞书文档的唯一标识
+    ja_JP: ドキュメント ID
+    ko_KR: 문서 ID
   llm_description: 飞书文档的唯一标识，支持输入文档的 URL。
   name: document_id
   required: true
   type: string
 - form: llm
   human_description:
-    en_US: Plain text or Markdown content. Note that embedded tables in the document
-      should not have merged cells.
+    en_US: Plain text or Markdown content. Note that embedded tables in the document should not have merged cells.
     zh_Hans: 纯文本或 Markdown 内容。注意文档的内嵌套表格不允许有单元格合并。
+    ja_JP: プレーンテキストまたは Markdown の内容。ドキュメント内に埋め込む表ではセルを結合しないでください。
+    ko_KR: 일반 텍스트 또는 Markdown 내용입니다. 문서에 포함된 표에는 병합된 셀이 없어야 합니다.
   label:
     en_US: Plain text or Markdown content
     zh_Hans: 纯文本或 Markdown 内容
+    ja_JP: プレーンテキストまたは Markdown の内容
+    ko_KR: 일반 텍스트 또는 Markdown 내용
   llm_description: 纯文本或 Markdown 内容，注意文档的内嵌套表格不允许有单元格合并。
   name: content
   required: true
@@ -40,23 +50,29 @@ parameters:
 - default: end
   form: form
   human_description:
-    en_US: Content insertion position, optional values are start, end. 'start' means
-      adding content at the beginning of the document; 'end' means adding content
-      at the end of the document. The default value is end.
+    en_US: Content insertion position, optional values are start, end. 'start' means adding content at the beginning of the document; 'end' means adding content at the end of the document. The default value is end.
     zh_Hans: 内容添加位置，可选值有 start、end。start 表示在文档开头添加内容；end 表示在文档结尾添加内容，默认值为 end。
+    ja_JP: コンテンツの挿入位置。指定可能な値は start、end です。'start' はドキュメントの先頭に、'end' はドキュメントの末尾にコンテンツを追加します。デフォルト値は end です。
+    ko_KR: 콘텐츠 삽입 위치입니다. 선택 가능한 값은 start, end입니다. 'start'는 문서 시작 부분에 콘텐츠를 추가하고, 'end'는 문서 끝부분에 콘텐츠를 추가합니다. 기본값은 end입니다.
   label:
     en_US: position
     zh_Hans: 内容添加位置
+    ja_JP: 挿入位置
+    ko_KR: 삽입 위치
   llm_description: 内容添加位置，可选值有 start、end。start 表示在文档开头添加内容；end 表示在文档结尾添加内容，默认值为 end。
   name: position
   options:
   - label:
       en_US: document start
       zh_Hans: 文档开始
+      ja_JP: ドキュメントの先頭
+      ko_KR: 문서 시작
     value: start
   - label:
       en_US: document end
       zh_Hans: 文档结束
+      ja_JP: ドキュメントの末尾
+      ko_KR: 문서 끝
     value: end
   required: false
   type: select

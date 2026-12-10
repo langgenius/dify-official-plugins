@@ -2,6 +2,8 @@ description:
   human:
     en_US: List lark document blocks
     zh_Hans: 获取 Lark 文档所有块的富文本内容并分页返回
+    ja_JP: Lark ドキュメントのブロック一覧
+    ko_KR: Lark 문서 블록 목록
   llm: A tool to get all blocks of Lark documents
 extra:
   python:
@@ -11,16 +13,21 @@ identity:
   label:
     en_US: List Lark Document Blocks
     zh_Hans: 获取 Lark 文档所有块
+    ja_JP: Lark ドキュメントのブロック一覧
+    ko_KR: Lark 문서 블록 목록
   name: list_document_blocks
 parameters:
 - form: llm
   human_description:
-    en_US: Unique identifier for a Lark document. You can also input the document's
-      URL.
+    en_US: Unique identifier for a Lark document. You can also input the document's URL.
     zh_Hans: Lark 文档的唯一标识，支持输入文档的 URL。
+    ja_JP: Lark ドキュメントの一意の識別子。ドキュメントの URL も入力できます。
+    ko_KR: Lark 문서의 고유 식별자입니다. 문서 URL을 입력할 수도 있습니다.
   label:
     en_US: document_id
     zh_Hans: Lark 文档的唯一标识
+    ja_JP: ドキュメント ID
+    ko_KR: 문서 ID
   llm_description: Lark 文档的唯一标识，支持输入文档的 URL。
   name: document_id
   required: true
@@ -28,26 +35,35 @@ parameters:
 - default: open_id
   form: form
   human_description:
-    en_US: User ID type, optional values are open_id, union_id, user_id, with a default
-      value of open_id.
+    en_US: User ID type, optional values are open_id, union_id, user_id, with a default value of open_id.
     zh_Hans: 用户 ID 类型，可选值有 open_id、union_id、user_id，默认值为 open_id。
+    ja_JP: ユーザー ID タイプ。指定可能な値は open_id、union_id、user_id で、デフォルト値は open_id です。
+    ko_KR: 사용자 ID 유형입니다. 선택 가능한 값은 open_id, union_id, user_id이며 기본값은 open_id입니다.
   label:
     en_US: user_id_type
     zh_Hans: 用户 ID 类型
+    ja_JP: ユーザー ID タイプ
+    ko_KR: 사용자 ID 유형
   llm_description: 用户 ID 类型，可选值有 open_id、union_id、user_id，默认值为 open_id。
   name: user_id_type
   options:
   - label:
       en_US: open_id
       zh_Hans: open_id
+      ja_JP: open_id
+      ko_KR: open_id
     value: open_id
   - label:
       en_US: union_id
       zh_Hans: union_id
+      ja_JP: union_id
+      ko_KR: union_id
     value: union_id
   - label:
       en_US: user_id
       zh_Hans: user_id
+      ja_JP: user_id
+      ko_KR: user_id
     value: user_id
   required: false
   type: select
@@ -56,23 +72,29 @@ parameters:
   human_description:
     en_US: Paging size, the default and maximum value is 500.
     zh_Hans: 分页大小, 默认值和最大值为 500。
+    ja_JP: ページサイズ。デフォルト値および最大値は 500 です。
+    ko_KR: 페이지 크기입니다. 기본값과 최댓값은 500입니다.
   label:
     en_US: page_size
     zh_Hans: 分页大小
+    ja_JP: ページサイズ
+    ko_KR: 페이지 크기
   llm_description: 分页大小, 表示一次请求最多返回多少条数据，默认值和最大值为 500。
   name: page_size
   required: false
   type: number
 - form: llm
   human_description:
-    en_US: Pagination token used to navigate through query results, allowing retrieval
-      of additional items in subsequent requests.
+    en_US: Pagination token used to navigate through query results, allowing retrieval of additional items in subsequent requests.
     zh_Hans: 分页标记，用于分页查询结果，以便下次遍历时获取更多项。
+    ja_JP: クエリ結果をページ単位で取得するためのページトークン。後続のリクエストで追加の項目を取得できます。
+    ko_KR: 조회 결과를 탐색하는 데 사용하는 페이지 토큰으로, 이후 요청에서 추가 항목을 가져올 수 있습니다.
   label:
     en_US: page_token
     zh_Hans: 分页标记
-  llm_description: 分页标记，第一次请求不填，表示从头开始遍历；分页查询结果还有更多项时会同时返回新的 page_token，下次遍历可采用该 page_token
-    获取查询结果。
+    ja_JP: ページトークン
+    ko_KR: 페이지 토큰
+  llm_description: 分页标记，第一次请求不填，表示从头开始遍历；分页查询结果还有更多项时会同时返回新的 page_token，下次遍历可采用该 page_token 获取查询结果。
   name: page_token
   required: false
   type: string

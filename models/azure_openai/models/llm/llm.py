@@ -64,6 +64,7 @@ from openai.types.responses import ResponseStreamEvent, Response
 from ..common import _CommonAzureOpenAI
 from ..constants import (
     LLM_BASE_MODELS,
+    REASONING_EFFORT_NONE_UNSUPPORTED_MODELS,
     _get_max_tokens,
     _is_gpt_5plus,
     _is_gpt_6plus,
@@ -587,6 +588,19 @@ class AzureOpenAILargeLanguageModel(_CommonAzureOpenAI, LargeLanguageModel):
             and "chat" not in base_model_name.lower()
             and "codex" not in base_model_name.lower()
         )
+        # GPT-6.2 (and the other Azure reasoning families in this set) reject
+        # ``reasoning_effort`` "none". The listed models are exactly the ones
+        # that reject it; gpt-6-sol/gpt-6-luna/gpt-6.1-terra accept it, so this
+        # must stay an explicit allowlist and never a generic "gpt-6+" check.
+        # Fail fast here (the schema already hides "none", but Custom/older
+        # configs can still forward it) instead of waiting for a provider 400.
+        if (
+            model_parameters.get("reasoning_effort") == "none"
+            and base_model_name in REASONING_EFFORT_NONE_UNSUPPORTED_MODELS
+        ):
+            raise InvokeBadRequestError(
+                f"{base_model_name} does not support reasoning effort none"
+            )
         supports_sampling = not is_reasoning_model or (
             _is_gpt_6plus(base_model_name)
             and model_parameters.get("reasoning_effort") == "none"
