@@ -1,0 +1,151 @@
+identity:
+  name: "klingai_video"
+  author: "klingai"
+  label:
+    en_US: "Kling Video Generation"
+    zh_Hans: "可灵视频生成"
+description:
+  human:
+    en_US: "Generate videos from text prompts or start/end keyframe images with Kling AI."
+    zh_Hans: "使用可灵 AI 进行文生视频或图生视频（支持首尾帧控制）。"
+  llm: "Generate a video with Kling AI using Text-to-Video or Image-to-Video."
+parameters:
+  - name: model
+    type: select
+    required: true
+    default: "kling-v2-6"
+    label:
+      en_US: Model
+      zh_Hans: 模型
+    human_description:
+      en_US: "Kling video generation model"
+      zh_Hans: "选择可灵视频生成模型"
+    form: form
+    options:
+      - value: "kling-v2-6"
+        label:
+          en_US: "Kling V2.6"
+          zh_Hans: "Kling V2.6"
+      - value: "kling-v2-5-turbo"
+        label:
+          en_US: "Kling V2.5 Turbo"
+          zh_Hans: "Kling V2.5 Turbo"
+      - value: "kling-v2-1"
+        label:
+          en_US: "Kling V2.1"
+          zh_Hans: "Kling V2.1"
+      - value: "kling-v2-1-master"
+        label:
+          en_US: "Kling V2.1 Master"
+          zh_Hans: "Kling V2.1 Master"
+      - value: "kling-v1-6"
+        label:
+          en_US: "Kling V1.6"
+          zh_Hans: "Kling V1.6"
+  - name: prompt
+    type: string
+    required: true
+    label:
+      en_US: Prompt
+      zh_Hans: 提示词
+    human_description:
+      en_US: "Prompt describing the scene, subject, camera motion, and visual style"
+      zh_Hans: "描述视频画面、主体动作、运镜与视觉风格的提示词"
+    form: llm
+  - name: negative_prompt
+    type: string
+    required: false
+    label:
+      en_US: Negative Prompt
+      zh_Hans: 负向提示词
+    human_description:
+      en_US: "Elements to avoid in the generated video"
+      zh_Hans: "希望在生成视频中避免的内容"
+    form: form
+  - name: image
+    type: file
+    required: false
+    label:
+      en_US: Start Frame Image
+      zh_Hans: 首帧图片（可选）
+    human_description:
+      en_US: "Optional start frame image for Image-to-Video; omit for Text-to-Video"
+      zh_Hans: "可选，传入首帧图片切换为图生视频；留空则为文生视频"
+    form: form
+  - name: last_frame
+    type: file
+    required: false
+    label:
+      en_US: End Frame Image
+      zh_Hans: 尾帧图片（可选）
+    human_description:
+      en_US: "Optional end keyframe image (requires Start Frame Image)"
+      zh_Hans: "可选，指定结束帧图片（需同时提供首帧图片）"
+    form: form
+  - name: mode
+    type: select
+    required: false
+    default: "std"
+    label:
+      en_US: Mode
+      zh_Hans: 生成模式
+    human_description:
+      en_US: "Standard (std) or High Quality (pro)"
+      zh_Hans: "标准模式 (std) 或高品质模式 (pro)"
+    form: form
+    options:
+      - value: "std"
+        label:
+          en_US: "Standard (std)"
+          zh_Hans: "标准 (std)"
+      - value: "pro"
+        label:
+          en_US: "Pro (pro)"
+          zh_Hans: "高品质 (pro)"
+  - name: duration
+    type: select
+    required: false
+    default: "5"
+    label:
+      en_US: Duration (seconds)
+      zh_Hans: 时长（秒）
+    human_description:
+      en_US: "Video clip duration"
+      zh_Hans: "视频时长"
+    form: form
+    options:
+      - value: "5"
+        label:
+          en_US: "5s"
+          zh_Hans: "5 秒"
+      - value: "10"
+        label:
+          en_US: "10s"
+          zh_Hans: "10 秒"
+  - name: aspect_ratio
+    type: select
+    required: false
+    default: "16:9"
+    label:
+      en_US: Aspect Ratio
+      zh_Hans: 画面比例
+    human_description:
+      en_US: "Aspect ratio (for Text-to-Video)"
+      zh_Hans: "画面宽高比（用于文生视频）"
+    form: form
+    options:
+      - value: "16:9"
+        label:
+          en_US: "16:9"
+          zh_Hans: "16:9"
+      - value: "9:16"
+        label:
+          en_US: "9:16"
+          zh_Hans: "9:16"
+      - value: "1:1"
+        label:
+          en_US: "1:1"
+          zh_Hans: "1:1"
+extra:
+  python:
+    source: tools/klingai_video.py
