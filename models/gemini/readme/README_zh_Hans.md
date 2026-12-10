@@ -28,5 +28,7 @@ Carbon、Neon 和 Argon 需要启用付费的 API 密钥。
 
 如果您在 Gemini 和其他视觉模型中同时对 `MULTIMODAL_SEND_FORMAT` 使用 `url` 模式,可以设置 `Files URL` 以获得更好的性能。
 
+`Validate Model` 为可选项,用于指定保存凭据时进行验证的模型(默认 `gemini-flash-lite-latest`)。如果您的 API Key 或 `Base URL` 代理无法访问默认模型,请设置此项。
+
 `Enable request metadata` 为可选项,默认禁用。启用后,会将 `dify_app_id` 和 `dify_source` 作为 `labels` 附加到 `GenerateContentConfig` 的每次 Gemini 请求中,以便在 Cloud Billing 中将用量归因到特定的 Dify 应用。此选项仅适用于 `generate_content` 路由;Interactions API 不会在其账单明细中显示 labels,因此有意不受影响。Dify 会话查找采用尽力而为的方式:如果会话上下文未初始化,则不会附加任何 labels,请求将保持不变发送。
 
