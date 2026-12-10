@@ -3,7 +3,7 @@ from unittest.mock import Mock, patch
 
 import pytest
 
-from models.fonadalabs.models.fonadalabs.models.speech2text.speech2text import FonadaLabsSpeech2TextModel
+from models.fonadalabs.models.speech2text.speech2text import FonadaLabsSpeech2TextModel
 
 
 CREDENTIALS = {
