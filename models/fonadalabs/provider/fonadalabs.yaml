@@ -1,0 +1,54 @@
+provider: fonadalabs
+label:
+  en_US: FonadaLabs
+  zh_Hans: FonadaLabs
+icon_small:
+  en_US: ../icon.svg
+  zh_Hans: ../icon.svg
+icon_small_dark:
+  en_US: ../icon-dark.svg
+  zh_Hans: ../icon-dark.svg
+icon_large:
+  en_US: ../icon.svg
+  zh_Hans: ../icon.svg
+icon_large_dark:
+  en_US: ../icon-dark.svg
+  zh_Hans: ../icon-dark.svg
+background: "#E5E7EB"
+help:
+  title:
+    en_US: Get your FonadaLabs API key
+  url:
+    en_US: https://fonada.ai/
+supported_model_types:
+  - speech2text
+configurate_methods:
+  - predefined-model
+provider_credential_schema:
+  credential_form_schemas:
+    - variable: fonadalabs_api_key
+      label:
+        en_US: API Key
+      type: secret-input
+      required: true
+    - variable: fonadalabs_api_base
+      label:
+        en_US: API Base URL
+      type: text-input
+      required: false
+      default: https://api.fonada.ai
+    - variable: validate_model
+      label:
+        en_US: Validate Model
+      type: text-input
+      required: false
+      default: kapture-v3
+models:
+  speech2text:
+    predefined:
+      - "models/speech2text/*.yaml"
+extra:
+  python:
+    provider_source: provider/fonadalabs.py
+    model_sources:
+      - "models/speech2text/speech2text.py"
