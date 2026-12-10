@@ -55,6 +55,21 @@ provider_credential_schema:
     type: text-input
     variable: google_base_url
   - label:
+      en_US: Validate Model
+      zh_Hans: 验证模型
+    placeholder:
+      en_US: Model used to validate credentials, e.g. gemini-flash-lite-latest
+      zh_Hans: 用于验证凭据的模型名称，如：gemini-flash-lite-latest
+    help:
+      en_US: >-
+        Optional. The model used to validate credentials when saving.
+        Defaults to gemini-flash-lite-latest.
+      zh_Hans: >-
+        可选。保存凭据时用于验证的模型，默认为 gemini-flash-lite-latest。
+    required: false
+    type: text-input
+    variable: validate_model
+  - label:
       en_US: Files URL
     placeholder:
       en_US: Enter the Local FILES URL prefix to get better upload performance
