@@ -1,0 +1,44 @@
+version: 1.1.1
+type: plugin
+author: langgenius
+name: feishu_workspace
+label:
+  en_US: Feishu / Lark
+  zh_Hans: 飞书
+  ja_JP: Feishu / Lark
+  ko_KR: Feishu / Lark
+description:
+  en_US: Feishu / Lark docs, wiki, messages, calendar, tasks, Base and Sheets, with per-user sign-in so every chat user acts as themselves.
+  zh_Hans: 飞书云文档、知识库、消息、日历、任务、多维表格和电子表格，支持每个用户自己登录，以本人身份操作。
+  ja_JP: Feishu / Lark のドキュメント、Wiki、メッセージ、カレンダー、タスク、Base、スプレッドシートを操作します。ユーザーごとのサインインにより、各チャットユーザーが本人として操作できます。
+  ko_KR: Feishu / Lark 문서, 위키, 메시지, 캘린더, 작업, Base, 스프레드시트. 사용자별 로그인을 지원하여 모든 채팅 사용자가 본인으로 작업합니다.
+icon: icon.svg
+icon_dark: icon-dark.svg
+resource:
+  memory: 268435456
+  permission:
+    tool:
+      enabled: true
+    endpoint:
+      enabled: true
+    storage:
+      enabled: true
+      size: 10485760
+plugins:
+  tools:
+  - provider/feishu_workspace.yaml
+  endpoints:
+  - group/feishu_signin.yaml
+meta:
+  version: 0.0.1
+  arch:
+  - amd64
+  - arm64
+  runner:
+    language: python
+    version: '3.12'
+    entrypoint: main
+  minimum_dify_version: 1.7.1
+created_at: '2026-11-13T00:00:00+00:00'
+privacy: PRIVACY.md
+verified: false

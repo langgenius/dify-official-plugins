@@ -1,0 +1,6 @@
+dify-plugin>=0.11.1,<0.12.0
+httpx>=0.28.1
+cryptography>=44.0.0
+requests>=2.32.0
+werkzeug>=3.1.0
+pyyaml>=6.0

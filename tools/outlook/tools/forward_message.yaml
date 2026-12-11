@@ -1,0 +1,257 @@
+identity:
+  name: forward_message
+  display_name: Forward
+  author: Dify
+  label:
+    en_US: Forward
+    ko_KR: 전달
+    zh_Hans: 转发
+    pt_BR: Encaminhar
+    ja_JP: 転送
+    zh_Hant: 轉寄
+description:
+  human:
+    en_US: Forward an email with its original content and attachments. Creates a draft by default.
+    ko_KR: 원본 내용과 첨부 파일을 포함하여 이메일을 전달합니다. 기본적으로 초안을 만듭니다.
+    zh_Hans: 转发邮件及原文和原有附件，默认创建草稿。
+    pt_BR: Encaminhe um e-mail com o conteúdo e os anexos originais. Cria um rascunho por padrão.
+    ja_JP: 元の本文と添付ファイルを含めてメールを転送します。既定では下書きを作成します。
+    zh_Hant: 轉寄郵件及原文和原有附件，預設建立草稿。
+  llm: 'Forward an existing Outlook email to the required to_recipients, retaining its original content and attachments.
+    comment contains only the new introductory text. Default: create a draft for review; send only when explicitly
+    requested.'
+parameters:
+  - name: message_id
+    type: string
+    required: true
+    label:
+      en_US: Message ID
+      ko_KR: 메시지 ID
+      zh_Hans: 邮件 ID
+      pt_BR: ID da Mensagem
+      ja_JP: メッセージ ID
+      zh_Hant: 郵件 ID
+    human_description:
+      en_US: ID of the original email, from List Messages or Get Message.
+      ko_KR: List Messages 또는 Get Message에서 가져온 원본 이메일 ID입니다.
+      zh_Hans: 原邮件 ID，来自 List Messages 或 Get Message。
+      pt_BR: ID do e-mail original, obtido em List Messages ou Get Message.
+      ja_JP: List Messages または Get Message で取得した元のメールの ID。
+      zh_Hant: 原郵件 ID，來自 List Messages 或 Get Message。
+    llm_description: ID of the original email, from List Messages or Get Message.
+    form: llm
+  - name: to_recipients
+    type: string
+    required: true
+    label:
+      en_US: To Recipients
+      ko_KR: 받는 사람
+      zh_Hans: 收件人
+      pt_BR: Destinatários
+      ja_JP: 宛先
+      zh_Hant: 收件人
+    human_description:
+      en_US: Email addresses of the recipients
+      ko_KR: 받는 사람의 이메일 주소
+      zh_Hans: 收件人的电子邮件地址
+      pt_BR: Endereços de e-mail dos destinatários
+      ja_JP: 受信者のメールアドレス
+      zh_Hant: 收件人的電子郵件地址
+    llm_description: Required comma-separated recipients of the forwarded message.
+    form: llm
+  - name: comment
+    type: string
+    required: true
+    label:
+      en_US: New Message
+      ko_KR: 새 메시지
+      zh_Hans: 新增正文
+      pt_BR: Nova Mensagem
+      ja_JP: 追加する本文
+      zh_Hant: 新增內文
+    human_description:
+      en_US: Only the new text to add above the original email. Outlook quotes the original automatically.
+      ko_KR: 원본 이메일 위에 추가할 새 내용만 입력하세요. Outlook이 원본을 자동으로 인용합니다.
+      zh_Hans: 仅填写放在原邮件上方的新内容，Outlook 会自动引用原文。
+      pt_BR: Apenas o novo texto acima do e-mail original. O Outlook inclui a citação automaticamente.
+      ja_JP: 元のメールの上に追加する新しい本文のみ。元のメールは Outlook が自動で引用します。
+      zh_Hant: 僅填寫放在原郵件上方的新內容，Outlook 會自動引用原文。
+    llm_description: Only the new text to add above the original email. Outlook quotes the original automatically.
+    form: llm
+  - name: body_type
+    type: select
+    required: false
+    label:
+      en_US: Body Type
+      ko_KR: 본문 형식
+      zh_Hans: 正文格式
+      pt_BR: Tipo de Conteúdo
+      ja_JP: 本文の形式
+      zh_Hant: 內文格式
+    human_description:
+      en_US: 'Text escapes HTML and preserves line breaks. HTML uses the supplied markup. Default: text.'
+      ko_KR: 'Text는 HTML을 이스케이프하고 줄바꿈을 유지합니다. HTML은 입력한 마크업을 사용합니다. 기본값: text.'
+      zh_Hans: text 会转义 HTML 并保留换行；html 使用输入的标记。默认 text。
+      pt_BR: 'Text escapa HTML e preserva quebras de linha. HTML usa a marcação fornecida. Padrão: text.'
+      ja_JP: 'text は HTML をエスケープして改行を保持します。html は入力されたマークアップを使います。既定値: text。'
+      zh_Hant: text 會跳脫 HTML 並保留換行；html 使用輸入的標記。預設 text。
+    llm_description: 'Text escapes HTML and preserves line breaks. HTML uses the supplied markup. Default: text.'
+    form: llm
+    default: text
+    options:
+      - value: text
+        label:
+          en_US: Text
+          ko_KR: 텍스트
+          zh_Hans: 纯文本
+          pt_BR: Texto
+          ja_JP: テキスト
+          zh_Hant: 純文字
+      - value: html
+        label:
+          en_US: HTML
+          ko_KR: HTML
+          zh_Hans: HTML
+          pt_BR: HTML
+          ja_JP: HTML
+          zh_Hant: HTML
+  - name: send
+    type: boolean
+    required: false
+    label:
+      en_US: Send Now
+      ko_KR: 지금 보내기
+      zh_Hans: 立即发送
+      pt_BR: Enviar Agora
+      ja_JP: 今すぐ送信
+      zh_Hant: 立即傳送
+    human_description:
+      en_US: 'False creates a draft for review. True sends after all attachments are added; use only when the user
+        asks to send. Default: false.'
+      ko_KR: 'false는 검토용 초안을 만듭니다. true는 첨부 완료 후 전송하므로 사용자가 전송을 요청한 경우에만 사용하세요. 기본값: false.'
+      zh_Hans: false 创建草稿供审核；true 在所有附件添加成功后发送，仅在用户要求发送时使用。默认 false。
+      pt_BR: 'False cria um rascunho para revisão. True envia após adicionar todos os anexos; use somente quando
+        o usuário pedir o envio. Padrão: false.'
+      ja_JP: 'false は確認用の下書きを作成します。true は添付完了後に送信します。ユーザーが送信を依頼した場合のみ指定してください。既定値: false。'
+      zh_Hant: false 建立草稿供審核；true 在所有附件新增成功後傳送，僅在使用者要求傳送時使用。預設 false。
+    llm_description: 'False creates a draft for review. True sends after all attachments are added; use only when
+      the user asks to send. Default: false.'
+    form: llm
+    default: false
+  - name: additional_to
+    type: string
+    required: false
+    label:
+      en_US: Additional To
+      ko_KR: 추가 받는 사람
+      zh_Hans: 追加收件人
+      pt_BR: Destinatários Adicionais
+      ja_JP: 追加の宛先
+      zh_Hant: 追加收件者
+    human_description:
+      en_US: Comma-separated addresses to add to the recipients specified in to_recipients. Duplicates are skipped.
+      ko_KR: to_recipients에 지정한 수신자에 추가할 주소를 쉼표로 구분하세요. 중복은 제외합니다.
+      zh_Hans: 以逗号分隔的地址，追加到 to_recipients 指定的收件人中，跳过重复地址。
+      pt_BR: Endereços separados por vírgulas para adicionar aos destinatários de to_recipients. Duplicados são ignorados.
+      ja_JP: to_recipients で指定した宛先に追加するアドレスをカンマで区切ります。重複は除外します。
+      zh_Hant: 以逗號分隔的地址，追加至 to_recipients 指定的收件者，略過重複地址。
+    llm_description: Comma-separated addresses to add to the recipients specified in to_recipients. Duplicates are skipped.
+    form: llm
+  - name: additional_cc
+    type: string
+    required: false
+    label:
+      en_US: Additional Cc
+      ko_KR: 추가 참조
+      zh_Hans: 追加抄送
+      pt_BR: Cc Adicional
+      ja_JP: 追加の CC
+      zh_Hant: 追加副本
+    human_description:
+      en_US: Comma-separated addresses to append to Cc, excluding addresses already in To or Cc.
+      ko_KR: 참조에 추가할 주소를 쉼표로 구분하세요. 받는 사람이나 참조에 이미 있는 주소는 제외합니다.
+      zh_Hans: 以逗号分隔的追加抄送地址，跳过已在收件人或抄送中的地址。
+      pt_BR: Endereços separados por vírgulas para adicionar a Cc, excluindo os já presentes em Para ou Cc.
+      ja_JP: CC に追加するアドレスをカンマで区切ります。宛先または CC に存在するアドレスは除外します。
+      zh_Hant: 以逗號分隔的追加副本地址，略過已在收件者或副本中的地址。
+    llm_description: Comma-separated addresses to append to Cc, excluding addresses already in To or Cc.
+    form: llm
+  - name: attachments
+    type: files
+    required: false
+    label:
+      en_US: Attachments
+      ko_KR: 첨부 파일
+      zh_Hans: 附件
+      pt_BR: Anexos
+      ja_JP: 添付ファイル
+      zh_Hant: 附件
+    human_description:
+      en_US: New files to add before sending, up to 25 MB each. An attachment failure stops sending and retains
+        the draft.
+      ko_KR: 전송 전에 추가할 파일이며 파일당 최대 25MB입니다. 첨부에 실패하면 전송을 중단하고 초안을 유지합니다.
+      zh_Hans: 发送前新增的文件，每个最大 25 MB。附件失败时停止发送并保留草稿。
+      pt_BR: Novos arquivos para anexar antes do envio, até 25 MB cada. Uma falha impede o envio e mantém o rascunho.
+      ja_JP: 送信前に追加するファイル。1 ファイル最大 25 MB。添付に失敗した場合は送信せず、下書きを保持します。
+      zh_Hant: 傳送前新增的檔案，每個最大 25 MB。附件失敗時停止傳送並保留草稿。
+    llm_description: New files to add before sending, up to 25 MB each. An attachment failure stops sending and
+      retains the draft.
+    form: llm
+  - name: mailbox
+    type: string
+    required: false
+    label:
+      en_US: Mailbox
+      ko_KR: 사서함
+      zh_Hans: 邮箱
+      pt_BR: Caixa de Correio
+      ja_JP: メールボックス
+      zh_Hant: 信箱
+    human_description:
+      en_US: 'Service Principal only: the mailbox to act on (user principal name or user ID). Leave empty to use
+        the credential''s default mailbox.'
+      ko_KR: '서비스 주체 전용: 작업할 사서함(사용자 계정 이름 또는 사용자 ID). 비워 두면 자격 증명의 기본 사서함을 사용합니다.'
+      zh_Hans: 仅限 Service Principal：要操作的邮箱（用户主体名称或用户 ID）。留空则使用凭据中的默认邮箱。
+      pt_BR: 'Somente Service Principal: a caixa de correio em que atuar (nome principal do usuário ou ID do usuário).
+        Deixe vazio para usar a caixa padrão da credencial.'
+      ja_JP: 'サービス プリンシパルのみ: 操作するメールボックス（ユーザー プリンシパル名またはユーザー ID）。空欄の場合は資格情報の既定のメールボックスを使います。'
+      zh_Hant: 僅限 Service Principal：要操作的信箱（使用者主體名稱或使用者 ID）。留空則使用憑證中的預設信箱。
+    form: form
+output_schema:
+  type: object
+  properties:
+    draft_id:
+      type: string
+      description: Created draft ID; after sending this original draft ID may no longer resolve.
+    subject:
+      type: string
+      description: Subject generated by Outlook.
+    to:
+      type: array
+      items:
+        type: string
+      description: Actual To email addresses.
+    cc:
+      type: array
+      items:
+        type: string
+      description: Actual Cc email addresses.
+    conversation_id:
+      type: string
+      description: Conversation ID returned by Outlook.
+    web_link:
+      type: string
+      description: Outlook link for reviewing the draft before sending.
+    sent:
+      type: boolean
+      description: True when Graph accepted sending; false means sending was not confirmed. Check error for an uncertain
+        result.
+    success:
+      type: boolean
+      description: True when all requested steps finished.
+    error:
+      type: string
+      description: Why the tool stopped, empty on success.
+extra:
+  python:
+    source: tools/forward_message.py

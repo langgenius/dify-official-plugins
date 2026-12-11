@@ -17,7 +17,7 @@ description:
     pt_BR: Adicionar um anexo a um rascunho de e-mail
     ja_JP: 下書きメールにファイルを添付
     zh_Hant: 向草稿郵件添加檔案附件
-  llm: Add a file attachment to an existing draft email in Outlook using Microsoft Graph API
+  llm: Add files to an existing unsent Outlook draft, including reply and forward drafts. Each file can be up to 25 MB. Success requires every upload to finish; completed uploads remain on the draft after a failure.
 
 parameters:
   - name: draft_id
@@ -37,7 +37,7 @@ parameters:
       pt_BR: O identificador único do rascunho de e-mail
       ja_JP: 下書きメールの一意の識別子
       zh_Hant: 草稿郵件的唯一識別符
-    llm_description: The unique identifier of the draft email to add the attachment to, this ID can be obtained from the list_draft tool
+    llm_description: ID of an existing unsent Outlook draft, from draft_email, reply_message, reply_all_message, forward_message, or list_draft_emails.
     form: llm
 
   - name: file_to_attach
@@ -51,13 +51,13 @@ parameters:
       ja_JP: 添付するファイル
       zh_Hant: 要附加的檔案
     human_description:
-      en_US: The files to attach to the draft email
-      ko_KR: 초안 이메일에 첨부할 파일
-      zh_Hans: 要附加到草稿邮件的文件
-      pt_BR: Os arquivos para anexar ao rascunho de e-mail
-      ja_JP: 下書きメールに添付するファイル
-      zh_Hant: 要附加到草稿郵件的檔案
-    llm_description: The files to attach to the draft email, you can upload multiple files
+      en_US: Files to attach, up to 25 MB each. Completed uploads remain on the draft if another file fails.
+      ko_KR: 첨부할 파일이며 파일당 최대 25MB입니다. 다른 파일이 실패해도 완료된 첨부는 초안에 유지됩니다.
+      zh_Hans: 要添加的文件，每个最大 25 MB。其他文件失败时，已上传的附件保留在草稿中。
+      pt_BR: Arquivos para anexar, até 25 MB cada. Os anexos concluídos permanecem no rascunho se outro arquivo falhar.
+      ja_JP: 添付するファイル。1 ファイル最大 25 MB。ほかのファイルが失敗しても、追加済みの添付ファイルは下書きに保持されます。
+      zh_Hant: 要新增的檔案，每個最大 25 MB。其他檔案失敗時，已上傳的附件會保留在草稿中。
+    llm_description: Files to add, up to 25 MB each. Success requires every upload to finish. Check the draft before retrying after a failure to avoid duplicate attachments.
     form: llm
 
   - name: attachment_name

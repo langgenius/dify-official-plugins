@@ -3,13 +3,14 @@ label:
   en_US: Grok 4.3
 model_type: llm
 features:
+  - structured-output
   - multi-tool-call
   - agent-thought
   - stream-tool-call
   - vision
 model_properties:
   mode: chat
-  context_size: 1048576
+  context_size: 1000000
 parameter_rules:
   - name: response_format
     label:

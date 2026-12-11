@@ -2,6 +2,8 @@ description:
   human:
     en_US: Delete Multiple Records from Multidimensional Table
     zh_Hans: 删除多维表格数据表中的多条记录
+    ja_JP: Base から複数のレコードを削除
+    ko_KR: Base에서 여러 레코드 삭제
   llm: A tool for deleting multiple records from a multidimensional table. (删除多维表格数据表中的多条记录)
 extra:
   python:
@@ -11,40 +13,51 @@ identity:
   label:
     en_US: Delete Records
     zh_Hans: 删除多条记录
+    ja_JP: レコードを削除
+    ko_KR: 레코드 삭제
   name: delete_records
 parameters:
 - form: llm
   human_description:
-    en_US: Unique identifier for the multidimensional table, supports inputting document
-      URL.
+    en_US: Unique identifier for the multidimensional table, supports inputting document URL.
     zh_Hans: 多维表格的唯一标识符，支持输入文档 URL。
+    ja_JP: Base の一意の識別子。ドキュメントの URL も入力できます。
+    ko_KR: Base의 고유 식별자입니다. 문서 URL을 입력할 수도 있습니다.
   label:
     en_US: app_token
     zh_Hans: app_token
+    ja_JP: app_token
+    ko_KR: app_token
   llm_description: 多维表格的唯一标识符，支持输入文档 URL。
   name: app_token
   required: true
   type: string
 - form: llm
   human_description:
-    en_US: Unique identifier for the multidimensional table data, either table_id
-      or table_name must be provided, cannot be empty simultaneously.
+    en_US: Unique identifier for the multidimensional table data, either table_id or table_name must be provided, cannot be empty simultaneously.
     zh_Hans: 多维表格数据表的唯一标识符，table_id 和 table_name 至少需要提供一个，不能同时为空。
+    ja_JP: Base のテーブルの一意の識別子。table_id と table_name のいずれかを必ず指定してください（両方を空にすることはできません）。
+    ko_KR: Base 데이터 테이블의 고유 식별자입니다. table_id 또는 table_name 중 하나는 반드시 입력해야 하며, 둘 다 비워 둘 수 없습니다.
   label:
     en_US: table_id
     zh_Hans: table_id
+    ja_JP: table_id
+    ko_KR: table_id
   llm_description: 多维表格数据表的唯一标识符，table_id 和 table_name 至少需要提供一个，不能同时为空。
   name: table_id
   required: false
   type: string
 - form: llm
   human_description:
-    en_US: Name of the multidimensional table data, either table_name or table_id
-      must be provided, cannot be empty simultaneously.
+    en_US: Name of the multidimensional table data, either table_name or table_id must be provided, cannot be empty simultaneously.
     zh_Hans: 多维表格数据表的名称，table_name 和 table_id 至少需要提供一个，不能同时为空。
+    ja_JP: Base のテーブル名。table_name と table_id のいずれかを必ず指定してください（両方を空にすることはできません）。
+    ko_KR: Base 데이터 테이블의 이름입니다. table_name 또는 table_id 중 하나는 반드시 입력해야 하며, 둘 다 비워 둘 수 없습니다.
   label:
     en_US: table_name
     zh_Hans: table_name
+    ja_JP: table_name
+    ko_KR: table_name
   llm_description: 多维表格数据表的名称，table_name 和 table_id 至少需要提供一个，不能同时为空。
   name: table_name
   required: false
@@ -55,9 +68,13 @@ parameters:
 
       '
     zh_Hans: 删除的多条记录 ID 列表，示例值：["recwNXzPQv"]。
+    ja_JP: 削除するレコードの ID リスト。例：["recwNXzPQv"]。
+    ko_KR: '삭제할 레코드의 ID 목록입니다. 예시 값: ["recwNXzPQv"].'
   label:
     en_US: Record IDs
     zh_Hans: 记录 ID 列表
+    ja_JP: レコード ID
+    ko_KR: 레코드 ID
   llm_description: 删除的多条记录 ID 列表，示例值：["recwNXzPQv"]。
   name: record_ids
   required: true
@@ -65,26 +82,35 @@ parameters:
 - default: open_id
   form: form
   human_description:
-    en_US: User ID type, optional values are open_id, union_id, user_id, with a default
-      value of open_id.
+    en_US: User ID type, optional values are open_id, union_id, user_id, with a default value of open_id.
     zh_Hans: 用户 ID 类型，可选值有 open_id、union_id、user_id，默认值为 open_id。
+    ja_JP: ユーザー ID タイプ。指定可能な値は open_id、union_id、user_id で、デフォルト値は open_id です。
+    ko_KR: 사용자 ID 유형입니다. 선택 가능한 값은 open_id, union_id, user_id이며 기본값은 open_id입니다.
   label:
     en_US: user_id_type
     zh_Hans: 用户 ID 类型
+    ja_JP: ユーザー ID タイプ
+    ko_KR: 사용자 ID 유형
   llm_description: 用户 ID 类型，可选值有 open_id、union_id、user_id，默认值为 open_id。
   name: user_id_type
   options:
   - label:
       en_US: open_id
       zh_Hans: open_id
+      ja_JP: open_id
+      ko_KR: open_id
     value: open_id
   - label:
       en_US: union_id
       zh_Hans: union_id
+      ja_JP: union_id
+      ko_KR: union_id
     value: union_id
   - label:
       en_US: user_id
       zh_Hans: user_id
+      ja_JP: user_id
+      ko_KR: user_id
     value: user_id
   required: false
   type: select

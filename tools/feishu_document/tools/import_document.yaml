@@ -1,0 +1,64 @@
+identity:
+  name: import_document
+  author: langgenius
+  label:
+    en_US: Import Document
+    zh_Hans: 导入文档
+    ja_JP: ドキュメントをインポート
+    ko_KR: 문서 가져오기
+description:
+  human:
+    en_US: Turn a Word, Markdown, text or HTML file into a Feishu document.
+    zh_Hans: 把 Word、Markdown、文本或 HTML 文件转成飞书文档。
+    ja_JP: Word、Markdown、テキスト、HTML ファイルを Feishu ドキュメントに変換します。
+    ko_KR: Word, Markdown, 텍스트, HTML 파일을 Feishu 문서로 변환합니다.
+  llm: Import a .docx, .doc, .md, .txt or .html file as a new Feishu document. Returns its ID and URL.
+parameters:
+- name: file
+  type: file
+  required: true
+  form: llm
+  label:
+    en_US: File
+    zh_Hans: 文件
+    ja_JP: ファイル
+    ko_KR: 파일
+  human_description:
+    en_US: The file to import (.docx, .doc, .md, .txt, .html).
+    zh_Hans: 要导入的文件（.docx、.doc、.md、.txt、.html）。
+    ja_JP: インポートするファイル（.docx、.doc、.md、.txt、.html）。
+    ko_KR: 가져올 파일(.docx, .doc, .md, .txt, .html).
+  llm_description: The file to import.
+- name: folder_token
+  type: string
+  required: false
+  form: llm
+  label:
+    en_US: Folder
+    zh_Hans: 文件夹
+    ja_JP: フォルダ
+    ko_KR: 폴더
+  human_description:
+    en_US: Folder token or link. Empty means the root of My Space.
+    zh_Hans: 文件夹 token 或链接，留空表示“我的空间”根目录。
+    ja_JP: フォルダのトークンまたはリンク。空欄の場合はマイスペースのルートです。
+    ko_KR: 폴더 토큰 또는 링크. 비워 두면 내 공간의 루트입니다.
+  llm_description: Folder token or /drive/folder/ URL; empty for the root of the user's (or app's) space.
+- name: title
+  type: string
+  required: false
+  form: llm
+  label:
+    en_US: Title
+    zh_Hans: 标题
+    ja_JP: タイトル
+    ko_KR: 제목
+  human_description:
+    en_US: 'Title of the new document (default: the file name).'
+    zh_Hans: 新文档的标题（默认用文件名）。
+    ja_JP: 新しいドキュメントのタイトル（既定はファイル名）。
+    ko_KR: '새 문서 제목(기본값: 파일 이름).'
+  llm_description: Title of the new document; defaults to the file name.
+extra:
+  python:
+    source: tools/import_document.py

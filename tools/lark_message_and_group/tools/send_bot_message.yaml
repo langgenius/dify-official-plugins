@@ -2,6 +2,8 @@ description:
   human:
     en_US: Send bot message
     zh_Hans: 发送 Lark 应用消息
+    ja_JP: ボットメッセージを送信
+    ko_KR: 봇 메시지 보내기
   llm: A tool for sending Lark application messages.
 extra:
   python:
@@ -11,121 +13,164 @@ identity:
   label:
     en_US: Send Bot Message
     zh_Hans: 发送 Lark 应用消息
+    ja_JP: ボットメッセージを送信
+    ko_KR: 봇 메시지 보내기
   name: send_bot_message
 parameters:
 - form: llm
   human_description:
-    en_US: The ID of the message receiver, the ID type is consistent with the value
-      of the query parameter receive_id_type.
+    en_US: The ID of the message receiver, the ID type is consistent with the value of the query parameter receive_id_type.
     zh_Hans: 消息接收者的 ID，ID 类型与查询参数 receive_id_type 的取值一致。
+    ja_JP: メッセージ受信者の ID。ID タイプはクエリパラメータ receive_id_type の値と一致させてください。
+    ko_KR: 메시지 수신자의 ID입니다. ID 유형은 쿼리 파라미터 receive_id_type의 값과 일치합니다.
   label:
     en_US: receive_id
     zh_Hans: 消息接收者的 ID
+    ja_JP: 受信者 ID
+    ko_KR: 수신자 ID
   llm_description: 消息接收者的 ID，ID 类型与查询参数 receive_id_type 的取值一致。
   name: receive_id
   required: true
   type: string
-- form: form
+- form: llm
   human_description:
-    en_US: The ID type of the message receiver, optional values are open_id, union_id,
-      user_id, email, chat_id, with a default value of open_id.
+    en_US: The ID type of the message receiver, optional values are open_id, union_id, user_id, email, chat_id, with a default value of open_id.
     zh_Hans: 消息接收者的 ID 类型，可选值有 open_id、union_id、user_id、email、chat_id，默认值为 open_id。
+    ja_JP: メッセージ受信者の ID タイプ。指定可能な値は open_id、union_id、user_id、email、chat_id で、デフォルト値は open_id です。
+    ko_KR: 메시지 수신자의 ID 유형입니다. 선택 가능한 값은 open_id, union_id, user_id, email, chat_id이며 기본값은 open_id입니다.
   label:
     en_US: receive_id_type
     zh_Hans: 消息接收者的 ID 类型
+    ja_JP: 受信者 ID タイプ
+    ko_KR: 수신자 ID 유형
   llm_description: 消息接收者的 ID 类型，可选值有 open_id、union_id、user_id、email、chat_id，默认值为 open_id。
   name: receive_id_type
   options:
   - label:
       en_US: open_id
       zh_Hans: open_id
+      ja_JP: open_id
+      ko_KR: open_id
     value: open_id
   - label:
       en_US: union_id
       zh_Hans: union_id
+      ja_JP: union_id
+      ko_KR: union_id
     value: union_id
   - label:
       en_US: user_id
       zh_Hans: user_id
+      ja_JP: user_id
+      ko_KR: user_id
     value: user_id
   - label:
       en_US: email
       zh_Hans: email
+      ja_JP: email
+      ko_KR: email
     value: email
   - label:
       en_US: chat_id
       zh_Hans: chat_id
+      ja_JP: chat_id
+      ko_KR: chat_id
     value: chat_id
   required: true
   type: select
-- form: form
+- form: llm
   human_description:
-    en_US: Message type. Optional values are text, post, image, file, audio, media,
-      sticker, interactive, share_chat, share_user, system. For detailed introduction
-      of different message types, refer to the message content(https://open.larkoffice.com/document/server-docs/im-v1/message-content-description/create_json).
+    en_US: Message type. Optional values are text, post, image, file, audio, media, sticker, interactive, share_chat, share_user, system. For detailed introduction of different message types, refer to the message content(https://open.larkoffice.com/document/server-docs/im-v1/message-content-description/create_json).
     zh_Hans: 消息类型。可选值有：text、post、image、file、audio、media、sticker、interactive、share_chat、share_user、system。不同消息类型的详细介绍，参见发送消息内容(https://open.larkoffice.com/document/server-docs/im-v1/message-content-description/create_json)。
+    ja_JP: メッセージタイプ。指定可能な値は text、post、image、file、audio、media、sticker、interactive、share_chat、share_user、system です。各メッセージタイプの詳細は、メッセージの内容（https://open.larkoffice.com/document/server-docs/im-v1/message-content-description/create_json）を参照してください。
+    ko_KR: 메시지 유형입니다. 선택 가능한 값은 text, post, image, file, audio, media, sticker, interactive, share_chat, share_user, system입니다. 메시지 유형별 자세한 설명은 메시지 내용(https://open.larkoffice.com/document/server-docs/im-v1/message-content-description/create_json)을 참고하세요.
   label:
     en_US: msg_type
     zh_Hans: 消息类型
+    ja_JP: メッセージタイプ
+    ko_KR: 메시지 유형
   llm_description: 消息类型。可选值有：text、post、image、file、audio、media、sticker、interactive、share_chat、share_user、system。不同消息类型的详细介绍，参见发送消息内容(https://open.larkoffice.com/document/server-docs/im-v1/message-content-description/create_json)。
   name: msg_type
   options:
   - label:
       en_US: text
       zh_Hans: 文本
+      ja_JP: text
+      ko_KR: text
     value: text
   - label:
       en_US: interactive
       zh_Hans: 卡片
+      ja_JP: カード
+      ko_KR: 카드
     value: interactive
   - label:
       en_US: post
       zh_Hans: 富文本
+      ja_JP: リッチテキスト
+      ko_KR: 서식 있는 텍스트
     value: post
   - label:
       en_US: image
       zh_Hans: 图片
+      ja_JP: 画像
+      ko_KR: 이미지
     value: image
   - label:
       en_US: file
       zh_Hans: 文件
+      ja_JP: ファイル
+      ko_KR: 파일
     value: file
   - label:
       en_US: audio
       zh_Hans: 语音
+      ja_JP: 音声
+      ko_KR: 오디오
     value: audio
   - label:
       en_US: media
       zh_Hans: 视频
+      ja_JP: 動画
+      ko_KR: 동영상
     value: media
   - label:
       en_US: sticker
       zh_Hans: 表情包
+      ja_JP: スタンプ
+      ko_KR: 스티커
     value: sticker
   - label:
       en_US: share_chat
       zh_Hans: 分享群名片
+      ja_JP: グループ名刺の共有
+      ko_KR: 그룹 명함 공유
     value: share_chat
   - label:
       en_US: share_user
       zh_Hans: 分享个人名片
+      ja_JP: 個人名刺の共有
+      ko_KR: 사용자 명함 공유
     value: share_user
   - label:
       en_US: system
       zh_Hans: 系统消息
+      ja_JP: システムメッセージ
+      ko_KR: 시스템 메시지
     value: system
   required: true
   type: select
 - form: llm
   human_description:
-    en_US: Message content, a JSON structure serialized string. The value of this
-      parameter corresponds to msg_type. For example, if msg_type is text, this parameter
-      needs to pass in text type content. To understand the format and usage limitations
-      of different message types, refer to the message content(https://open.larksuite.com/document/server-docs/im-v1/message-content-description/create_json).
+    en_US: Message content, a JSON structure serialized string. The value of this parameter corresponds to msg_type. For example, if msg_type is text, this parameter needs to pass in text type content. To understand the format and usage limitations of different message types, refer to the message content(https://open.larksuite.com/document/server-docs/im-v1/message-content-description/create_json).
     zh_Hans: 消息内容，JSON 结构序列化后的字符串。该参数的取值与 msg_type 对应，例如 msg_type 取值为 text，则该参数需要传入文本类型的内容。了解不同类型的消息内容格式、使用限制，可参见发送消息内容(https://open.larksuite.com/document/server-docs/im-v1/message-content-description/create_json)。
+    ja_JP: メッセージの内容。JSON 構造をシリアライズした文字列です。このパラメータの値は msg_type に対応します。たとえば msg_type が text の場合、テキストタイプの内容を渡す必要があります。メッセージタイプごとの形式と使用上の制限については、メッセージの内容（https://open.larksuite.com/document/server-docs/im-v1/message-content-description/create_json）を参照してください。
+    ko_KR: 메시지 내용으로, JSON 구조를 직렬화한 문자열입니다. 이 파라미터의 값은 msg_type에 대응합니다. 예를 들어 msg_type이 text이면 이 파라미터에 텍스트 유형의 내용을 전달해야 합니다. 메시지 유형별 형식과 사용 제한은 메시지 내용(https://open.larksuite.com/document/server-docs/im-v1/message-content-description/create_json)을 참고하세요.
   label:
     en_US: content
     zh_Hans: 消息内容
+    ja_JP: メッセージの内容
+    ko_KR: 내용
   llm_description: 消息内容，JSON 结构序列化后的字符串。该参数的取值与 msg_type 对应，例如 msg_type 取值为 text，则该参数需要传入文本类型的内容。了解不同类型的消息内容格式、使用限制，可参见发送消息内容(https://open.larksuite.com/document/server-docs/im-v1/message-content-description/create_json)。
   name: content
   required: true

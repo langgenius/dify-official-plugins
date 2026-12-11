@@ -1,0 +1,47 @@
+identity:
+  name: feishu_get_document_content
+  author: langgenius
+  label:
+    en_US: Get Document Content
+    zh_Hans: 读取文档内容
+    ja_JP: ドキュメントの内容を取得
+    ko_KR: 문서 내용 가져오기
+description:
+  human:
+    en_US: Read the plain-text content of a Feishu document or wiki page
+    zh_Hans: 读取飞书文档或知识库页面的纯文本内容
+    ja_JP: Feishu ドキュメントまたは Wiki ページのプレーンテキストの内容を読み取る
+    ko_KR: Feishu 문서 또는 위키 페이지의 일반 텍스트 내용 읽기
+  llm: Read the plain-text content of a Feishu docx document. Accepts a document URL, a wiki page URL, or a token.
+parameters:
+- name: document
+  type: string
+  required: true
+  form: llm
+  label:
+    en_US: Document
+    zh_Hans: 文档
+    ja_JP: ドキュメント
+    ko_KR: 문서
+  human_description:
+    en_US: Document URL (…/docx/<id> or …/wiki/<token>) or document ID.
+    zh_Hans: Document URL (…/docx/<id> or …/wiki/<token>) or document ID.
+    ja_JP: ドキュメントの URL（…/docx/<id> または …/wiki/<token>）またはドキュメント ID。
+    ko_KR: 문서 URL(…/docx/<id> 또는 …/wiki/<token>) 또는 문서 ID입니다.
+  llm_description: Document URL (…/docx/<id> or …/wiki/<token>) or document ID.
+output_schema:
+  type: object
+  properties:
+    document_id:
+      type: string
+    content:
+      type: string
+    success:
+      type: boolean
+      description: True when the tool finished; false when it stopped with an error
+    error:
+      type: string
+      description: Why the tool stopped, empty on success
+extra:
+  python:
+    source: tools/get_document_content.py

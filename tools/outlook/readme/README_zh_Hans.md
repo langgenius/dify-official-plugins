@@ -1,550 +1,198 @@
-# Outlook Plugin for Dify
-
-**Author:** langgenius
-**Version:** 0.7.0
-**Type:** Plugin
-
----
-
-## English Version
-
-### Description
-This plugin uses OAuth 2.0 authorization code flow for secure authentication with Microsoft Outlook. Users authenticate directly with their Microsoft account, providing secure access to their Outlook emails without sharing application credentials.
-
-### Features
-- List messages from your Outlook inbox or other folders
-- Get detailed information about specific messages (including attachment ids)
-- Download email attachments as files
-- Send new email messages directly, with optional file attachments
-- Create draft emails
-- List draft emails
-- Add attachments to draft emails
-- Set the priority/importance of an email
-- Flag emails for follow-up
-- Search and filter messages
-
-### Available Tools
-| Tool Name                | Description |
-|------------------------- |-------------|
-| list_messages            | List messages from your Outlook inbox or other folders. Supports filtering, search, and pagination. |
-| get_message              | Get detailed information about a specific email message, including content, attachments, and metadata (including attachment ids). |
-| download_attachment      | Download an email attachment as a file using message_id and attachment_id. Dify serves it over a public HTTPS URL. |
-| draft_email              | Create a draft email in Outlook. Supports to/cc/bcc, subject, body (text or HTML), and importance. |
-| list_draft_emails        | List your draft emails. Supports filtering, search, and attachment info. |
-| send_message             | Send an email message directly through Outlook, with optional file attachments. Can also send existing drafts by providing a draft ID. |
-| add_attachment_to_draft  | Add a file attachment to an existing draft email. |
-| prioritize_email         | Set the priority level (low, normal, high) of an email message. |
-| flag_email               | Flag an email message for follow-up, with optional due date and message. |
-
-### Installation
-
-#### Step 1: Create an Azure AD Application
-1. Go to Azure Portal > App Registrations
-2. Create a new registration
-   ![](../_assets/readme1.png)
-3. Create a client secret
-   ![](../_assets/readme3.png)
-4. Note down the client ID, client secret, and tenant ID
-
-   > **Note**: If you're not an enterprise user, you can leave Tenant ID blank.
-   ![](../_assets/readme4.png)
-
-#### Step 2: Install the Plugin in Dify
-1. Go to your Dify workspace
-2. Navigate to Tools > Plugins
-3. Click "Add Plugin"
-4. Select this Outlook plugin
-5. **IMPORTANT: Click the config button besides "Use OAuth Authorization" config button first**
-   ![](../_assets/readme5.png)
-6. After OAuth setup, enter your Azure AD credentials:
-   - Client ID
-   - Client Secret
-   - Tenant ID (leave blank if not an enterprise user)
-
-7. Copy the redirect URI from the OAuth Client Settings dialog:
-   - Look for the redirect URI with a copy icon in the dialog
-   - Click the copy icon to copy the exact URL
-   - Use this URL when configuring your Azure AD app registration's redirect URI
-   ![](../_assets/readme6.png)
-
-#### Step 3: Configure OAuth Settings
-1. In your Azure AD app registration, go to "Authentication"
-2. Select "Web" as the platform type
-3. Add the redirect URI we just copied
-4. Enable "Access tokens" and "ID tokens" under "Implicit grant and hybrid flows"
-![](../_assets/readme7.png)
-
-### OAuth Authorization Flow
-
-#### Before Entering Credentials:
-1. **Click "Use OAuth Authorization"** - This sets up the OAuth flow
-2. **Complete the Microsoft login** - You'll be redirected to Microsoft to authenticate
-3. **Grant permissions** - Allow the app to access your Outlook emails
-4. **Return to Dify** - You'll be redirected back with an access token
-
-#### After OAuth Setup:
-1. Enter your Azure AD application credentials (Client ID, Client Secret, Tenant ID)
-2. The plugin will use the OAuth access token for all API calls
-3. No need to manage user credentials - authentication is handled securely through Microsoft
-
-### Usage Examples
-
-#### List Messages
-```
-List the last 10 messages from my inbox
-```
-
-#### Search Messages
-```
-Find emails from john@example.com in my inbox
-```
-
-#### Read Message
-```
-Get the details of message with ID abc123
-```
-
-#### Create Draft
-```
-Create a draft email to jane@example.com with subject "Hello" and body "Hi Jane!"
-```
-
-#### List Drafts
-```
-List my draft emails
-```
-
-#### Add Attachment to Draft
-```
-Add file report.pdf to draft with ID draft123
-```
-
-#### Send Message
-```
-Send the draft with ID draft123
-```
-
-#### Set Priority
-```
-Set the priority of message with ID abc123 to high
-```
-
-#### Flag Message
-```
-Flag message with ID abc123 for follow-up in 2 days with message "Review required"
-```
-
-### Configuration
-The plugin requires the following Microsoft Graph API permissions:
-- Mail.Read: For reading emails
-- Mail.Send: For sending emails
-- Mail.ReadWrite: For updating email properties (flags, priority)
-- Calendars.ReadWrite: For calendar events (list/create/get/update/delete) — added in 0.3.0
-- Calendars.Read.Shared: For calendars other people shared with you (calendar groups, Get Schedule) — added in 0.7.0
-
-> Calendar tools (0.3.0): `list_calendars`, `list_events`, `create_event`, `get_event`, `update_event`, `delete_event`. Existing installs will be asked to re-authorize once to grant the new `Calendars.ReadWrite` scope.
-
-> Calendar groups (0.7.0): `list_calendar_groups`, a `calendar_group_id` option on `list_calendars` / `list_events` / `search_events`, and `get_schedule` (free/busy). Re-authorize once to grant `Calendars.Read.Shared`.
-
-### Service Principal (app-only, new in 0.7.0)
-Use this when a workflow should run as the organisation rather than as a person: no user signs in, nothing breaks when someone leaves, and the audit log shows the app.
-
-1. In the app registration, add Microsoft Graph **Application** permissions (not Delegated): `Mail.ReadWrite`, `Mail.Send`, `Calendars.ReadWrite`, then click **Grant admin consent**.
-2. Recommended: limit the app to the mailboxes it needs with an Exchange Online [RBAC for Applications](https://learn.microsoft.com/exchange/permissions-exo/application-rbac) assignment; otherwise application permissions reach every mailbox in the tenant.
-3. In Dify, add an authorization of the **API Key** type and fill in **Tenant ID** (your directory ID, not `common`), **Client ID**, **Client Secret** and **Default Mailbox** (e.g. `support@contoso.com`). Dify signs in and reads that inbox to check the permissions.
-4. Each tool has an optional **Mailbox** setting (set in the node, never chosen by the LLM) to act on a different mailbox with the same credential.
-
-### National clouds (new in 0.7.0)
-Both OAuth and Service Principal have a **Microsoft Cloud** setting: Global, US Government, US Government DoD, or China (21Vianet). It switches the sign-in host and the Microsoft Graph host together. Existing authorizations keep using the global cloud.
-
-### Security Benefits
-- **No shared credentials**: Users authenticate directly with Microsoft
-- **Secure token management**: Access tokens are handled securely by Dify
-- **User-specific access**: Each user accesses only their own emails
-- **Automatic token refresh**: OAuth handles token expiration automatically
-
-### Troubleshooting
-
-#### OAuth Issues:
-1. **"Use OAuth Authorization" not working:**
-   - Ensure your Azure AD app has the correct redirect URI
-   - Check that OAuth is properly configured in Azure AD
-
-2. **Authentication fails:**
-   - Verify your Azure AD credentials are correct
-   - Check if your application has the required permissions
-   - Ensure your client secret hasn't expired
-
-3. **API Errors:**
-   - Check your internet connection
-   - Verify your Outlook account is accessible
-   - Ensure you have the necessary permissions
-
-#### Common Error Messages:
-- **"Id is malformed"**: The tool now handles URL encoding automatically
-- **"SearchWithOrderBy"**: Search and orderby parameters are now handled correctly
-- **"Access denied"**: Check that OAuth permissions are granted
-
----
-
-## 日本語版 (Japanese Version)
-
-### 説明
-このプラグインは、Microsoft Outlookとの安全な認証のためにOAuth 2.0認証コードフローを使用します。ユーザーはMicrosoftアカウントで直接認証し、アプリケーション認証情報を共有することなくOutlookメールに安全にアクセスできます。
-
-### 機能
-- Outlookの受信トレイやその他のフォルダーからメッセージを一覧表示
-- 特定のメッセージの詳細情報を取得（添付ファイルIDを含む）
-- メール添付ファイルをファイルとしてダウンロード
-- 新しいメールメッセージを直接送信、オプションのファイル添付をサポート
-- ドラフトメールを作成
-- ドラフトメールを一覧表示
-- ドラフトメールに添付ファイルを追加
-- メールの優先度/重要度を設定
-- フォローアップ用にメールにフラグを設定
-- メッセージの検索とフィルタリング
-
-### 利用可能なツール
-| ツール名                | 説明 |
-|------------------------- |-------------|
-| list_messages            | Outlookの受信トレイやその他のフォルダーからメッセージを一覧表示。フィルタリング、検索、ページネーションをサポート。 |
-| get_message              | 特定のメールメッセージの詳細情報を取得。コンテンツ、添付ファイル、メタデータ（添付ファイルIDを含む）を含む。 |
-| download_attachment      | message_idとattachment_idを使用してメール添付ファイルをファイルとしてダウンロード。DifyはパブリックHTTPS URLで提供。 |
-| draft_email              | Outlookでドラフトメールを作成。to/cc/bcc、件名、本文（テキストまたはHTML）、重要度をサポート。 |
-| list_draft_emails        | ドラフトメールを一覧表示。フィルタリング、検索、添付ファイル情報をサポート。 |
-| send_message             | Outlookを通じて直接メールメッセージを送信、オプションのファイル添付をサポート。ドラフトIDを提供することで既存のドラフトを送信することも可能。 |
-| add_attachment_to_draft  | 既存のドラフトメールにファイル添付を追加。 |
-| prioritize_email         | メールメッセージの優先度レベル（低、通常、高）を設定。 |
-| flag_email               | フォローアップ用にメールメッセージにフラグを設定。オプションで期限とメッセージを設定可能。 |
-
-### インストール
-
-#### ステップ1: Azure ADアプリケーションを作成
-1. Azure Portal > アプリの登録に移動
-2. 新しい登録を作成
-   ![](../_assets/readme1.png)
-3. クライアントシークレットを作成
-   ![](../_assets/readme3.png)
-4. クライアントID、クライアントシークレット、テナントIDを記録
-
-   > メモ: 企業ユーザーでない場合、テナントIDは空のままにできます。
-   ![](../_assets/readme4.png)
-
-#### ステップ2: Difyにプラグインをインストール
-1. Difyワークスペースに移動
-2. ツール > プラグインに移動
-3. 「プラグインを追加」をクリック
-4. このOutlookプラグインを選択
-5. **重要：「Use OAuth Authorization」設定ボタンの横の設定ボタンを最初にクリックしてください**
-   ![](../_assets/readme5.png)
-6. OAuth設定後、Azure AD認証情報を入力：
-   - クライアントID
-   - クライアントシークレット
-   - テナントID（企業ユーザーでない場合、空のままにできます）
-
-7. OAuthクライアント設定ダイアログからリダイレクトURIをコピー：
-   - ダイアログ内のコピーアイコンのあるリダイレクトURIを探す
-   - コピーアイコンをクリックして正確なURLをコピー
-   - このURLをAzure ADアプリ登録のリダイレクトURI設定で使用
-   ![](../_assets/readme6.png)
-
-#### ステップ3: OAuth設定を構成
-1. Azure ADアプリ登録で「認証」に移動
-2. プラットフォームタイプとして「Web」を選択
-3. コピーしたリダイレクトURIを追加
-4. 「暗黙的許可とハイブリッドフロー」で「アクセストークン」と「IDトークン」を有効化
-![](../_assets/readme7.png)
-
-### OAuth認証フロー
-
-#### 認証情報を入力する前：
-1. **「Use OAuth Authorization」をクリック** - OAuthフローを設定
-2. **Microsoftログインを完了** - Microsoftにリダイレクトされて認証
-3. **権限を許可** - アプリがOutlookメールにアクセスすることを許可
-4. **Difyに戻る** - アクセストークンと共にリダイレクトされる
-
-#### OAuth設定後：
-1. 输入您的Azure AD应用程序凭据（客户端ID、客户端密钥、租户ID）
-2. 插件将使用OAuth访问令牌进行所有API调用
-3. 无需管理用户凭据 - 认证通过Microsoft安全处理
-
-### 使用例
-
-#### メッセージを一覧表示
-```
-受信トレイから最新の10件のメッセージを一覧表示
-```
-
-#### メッセージを検索
-```
-受信トレイからjohn@example.comからのメールを検索
-```
-
-#### メッセージを読む
-```
-ID abc123のメッセージの詳細を取得
-```
-
-#### ドラフトを作成
-```
-jane@example.comに件名「Hello」、本文「Hi Jane!」でドラフトメールを作成
-```
-
-#### ドラフトを一覧表示
-```
-ドラフトメールを一覧表示
-```
-
-#### ドラフトに添付ファイルを追加
-```
-ID draft123のドラフトにファイルreport.pdfを添付
-```
-
-#### メッセージを送信
-```
-ID draft123のドラフトを送信
-```
-
-#### 優先度を設定
-```
-将ID为abc123的消息的优先级设置为高
-```
-
-#### 为消息设置标志
-```
-为ID为abc123的消息设置2天后跟进的标志，消息为"需要审查"
-```
-
-### 設定
-插件需要以下Microsoft Graph API权限：
-- Mail.Read：用于读取邮件
-- Mail.Send：用于发送邮件
-- Mail.ReadWrite：用于更新邮件属性（标志、优先级）
-- Calendars.ReadWrite：用于日历事件（列出/创建/获取/更新/删除）——0.3.0 新增
-- Calendars.Read.Shared：用于他人共享给您的日历（日历组、查询忙闲）——0.7.0 新增
-
-> 日历工具（0.3.0）：`list_calendars`、`list_events`、`create_event`、`get_event`、`update_event`、`delete_event`。已安装的用户需重新授权一次以授予新的 `Calendars.ReadWrite` 权限。
-
-> 日历组（0.7.0）：新增 `list_calendar_groups`，`list_calendars` / `list_events` / `search_events` 支持 `calendar_group_id`，新增 `get_schedule`（查询忙闲）。需重新授权一次以授予 `Calendars.Read.Shared`。
-
-### サービス プリンシパル（アプリのみ、0.7.0 で追加）
-個人ではなく組織としてワークフローを実行したい場合に使います。ユーザーのサインインは不要で、担当者の退職などで止まることはなく、監査ログにはアプリとして記録されます。
-
-1. アプリ登録で Microsoft Graph の **アプリケーション** のアクセス許可（委任ではありません）`Mail.ReadWrite`、`Mail.Send`、`Calendars.ReadWrite` を追加し、**管理者の同意を与えます**。
-2. 推奨: Exchange Online の [RBAC for Applications](https://learn.microsoft.com/exchange/permissions-exo/application-rbac) で、アプリが操作できるメールボックスを必要なものに限定してください。限定しない場合、テナント内のすべてのメールボックスにアクセスできます。
-3. Dify で **API Key** タイプの認証を追加し、**テナント ID**（`common` ではなくディレクトリ ID）、**クライアント ID**、**クライアント シークレット**、**既定のメールボックス**（例: `support@contoso.com`）を入力します。Dify はサインインしてその受信トレイを読み取り、権限を確認します。
-4. 各ツールには任意の **メールボックス** 設定があり（ノードで設定し、LLM には選ばせません）、同じ資格情報で別のメールボックスを操作できます。
-
-### 各国のクラウド（0.7.0 で追加）
-OAuth とサービス プリンシパルの両方に **Microsoft クラウド** 設定があります（グローバル、米国政府、米国政府 DoD、中国 21Vianet）。サインインと Microsoft Graph のホストが一緒に切り替わります。既存の認証は引き続きグローバル クラウドを使います。
-
-### セキュリティの利点
-- **无共享凭据**：用户直接通过Microsoft认证
-- **安全令牌管理**：访问令牌由Dify安全处理
-- **用户特定访问**：每个用户只能访问自己的邮件
-- **自动令牌刷新**：OAuth自动处理令牌过期
-
-### トラブルシューティング
-
-#### OAuth问题：
-1. **"Use OAuth Authorization"不工作：**
-   - 确保Azure AD应用程序有正确的重定向URI
-   - 检查Azure AD中OAuth配置是否正确
-
-2. **认证失败：**
-   - 验证Azure AD凭据是否正确
-   - 检查应用程序是否有所需权限
-   - 确保客户端密钥未过期
-
-3. **API错误：**
-   - 检查互联网连接
-   - 验证Outlook账户是否可访问
-   - 确保有必要的权限
-
-#### 常见错误消息：
-- **"Id is malformed"**：工具现在自动处理URL编码
-- **"SearchWithOrderBy"**：搜索和orderby参数现在正确处理
-- **"Access denied"**：检查OAuth权限是否已授予
-
----
-
-## 中文版 (Chinese Version)
-
-### 描述
-此插件使用OAuth 2.0授权代码流程与Microsoft Outlook进行安全认证。用户直接通过Microsoft账户进行认证，无需共享应用程序凭据即可安全访问Outlook邮件。
-
-### 功能
-- 列出Outlook收件箱或其他文件夹中的消息
-- 获取特定消息的详细信息（包括附件ID）
-- 下载邮件附件文件
-- 直接发送新邮件消息，支持可选的文件附件
-- 创建草稿邮件
-- 列出草稿邮件
-- 向草稿邮件添加附件
-- 设置邮件的优先级/重要性
-- 为邮件设置跟进标志
-- 搜索和过滤消息
-
-### 可用工具
-| 工具名称                | 描述 |
-|------------------------- |-------------|
-| list_messages            | 列出Outlook收件箱或其他文件夹中的消息。支持过滤、搜索和分页。 |
-| get_message              | 获取特定邮件消息的详细信息，包括内容、附件和元数据（包括附件ID）。 |
-| download_attachment      | 使用message_id和attachment_id下载邮件附件文件。Dify通过公共HTTPS URL提供。 |
-| draft_email              | 在Outlook中创建草稿邮件。支持收件人/抄送/密送、主题、正文（文本或HTML）和重要性。 |
-| list_draft_emails        | 列出您的草稿邮件。支持过滤、搜索和附件信息。 |
-| send_message             | 直接通过Outlook发送邮件消息，支持可选的文件附件。也可以通过提供草稿ID来发送现有草稿。 |
-| add_attachment_to_draft  | 向现有草稿邮件添加文件附件。 |
-| prioritize_email         | 设置邮件消息的优先级级别（低、正常、高）。 |
-| flag_email               | 为邮件消息设置跟进标志，可选择到期日期和消息。 |
-
-### 安装
-
-#### 步骤1：创建Azure AD应用程序
-1. 转到Azure Portal > 应用程序注册
-2. 创建新注册
-   ![](../_assets/readme1.png)
-3. 创建客户端密钥
-   ![](../_assets/readme3.png)
-4. 记录客户端ID、客户端密钥和租户ID
-
-   > **备注**：如果不是企业用户，可留空租户ID。
-   ![](../_assets/readme4.png)
-
-#### 步骤2：在Dify中安装插件
-1. 转到您的Dify工作区
-2. 导航到工具 > 插件
-3. 点击"添加插件"
-4. 选择此Outlook插件
-5. **重要：首先点击"Use OAuth Authorization"配置按钮旁边的配置按钮**
-   ![](../_assets/readme5.png)
-6. OAuth设置后，输入您的Azure AD凭据：
-   - 客户端ID
-   - 客户端密钥
-   - 租户ID（如果不是企业用户，可留空）
-
-7. 从OAuth客户端设置对话框复制重定向URI：
-   - 在对话框中查找带有复制图标的重定向URI
-   - 点击复制图标复制确切的URL
-   - 在配置Azure AD应用程序注册的重定向URI时使用此URL
-   ![](../_assets/readme6.png)
-
-#### 步骤3：配置OAuth设置
-1. 在Azure AD应用程序注册中，转到"身份验证"
-2. 选择"Web"作为平台类型
-3. 添加我们刚才复制的重定向URI
-4. 在"隐式授权和混合流"下启用"访问令牌"和"ID令牌"
-![](../_assets/readme7.png)
-
-### OAuth授权流程
-
-#### 输入凭据之前：
-1. **点击"Use OAuth Authorization"** - 设置OAuth流程
-2. **完成Microsoft登录** - 您将被重定向到Microsoft进行认证
-3. **授予权限** - 允许应用程序访问您的Outlook邮件
-4. **返回Dify** - 您将带着访问令牌重定向回来
-
-#### OAuth设置后：
-1. 输入您的Azure AD应用程序凭据（客户端ID、客户端密钥、租户ID）
-2. 插件将使用OAuth访问令牌进行所有API调用
-3. 无需管理用户凭据 - 认证通过Microsoft安全处理
-
-### 使用示例
-
-#### 列出消息
-```
-列出收件箱中最近的10条消息
-```
-
-#### 搜索消息
-```
-在收件箱中查找来自john@example.com的邮件
-```
-
-#### 读取消息
-```
-获取ID为abc123的消息的详细信息
-```
-
-#### 创建草稿
-```
-向jane@example.com创建主题为"Hello"、正文为"Hi Jane!"的草稿邮件
-```
-
-#### 列出草稿
-```
-列出我的草稿邮件
-```
-
-#### 向草稿添加附件
-```
-向ID为draft123的草稿添加文件report.pdf
-```
-
-#### 发送消息
-```
-发送ID为draft123的草稿
-```
-
-#### 设置优先级
-```
-将ID为abc123的消息的优先级设置为高
-```
-
-#### 为消息设置标志
-```
-为ID为abc123的消息设置2天后跟进的标志，消息为"需要审查"
-```
-
-### 配置
-插件需要以下Microsoft Graph API权限：
-- Mail.Read：用于读取邮件
-- Mail.Send：用于发送邮件
-- Mail.ReadWrite：用于更新邮件属性（标志、优先级）
-- Calendars.ReadWrite：用于日历事件（列出/创建/获取/更新/删除）——0.3.0 新增
-- Calendars.Read.Shared：用于他人共享给您的日历（日历组、查询忙闲）——0.7.0 新增
-
-> 日历工具（0.3.0）：`list_calendars`、`list_events`、`create_event`、`get_event`、`update_event`、`delete_event`。已安装的用户需重新授权一次以授予新的 `Calendars.ReadWrite` 权限。
-
-> 日历组（0.7.0）：新增 `list_calendar_groups`，`list_calendars` / `list_events` / `search_events` 支持 `calendar_group_id`，新增 `get_schedule`（查询忙闲）。需重新授权一次以授予 `Calendars.Read.Shared`。
-
-### Service Principal（仅应用，0.7.0 新增）
-希望工作流以组织身份而不是某个人的身份运行时使用：无需用户登录，不会因人员离职而中断，审计日志中记录的是该应用。
-
-1. 在应用注册中添加 Microsoft Graph **应用程序**权限（不是委托权限）：`Mail.ReadWrite`、`Mail.Send`、`Calendars.ReadWrite`，然后点击 **授予管理员同意**。
-2. 建议：用 Exchange Online 的 [RBAC for Applications](https://learn.microsoft.com/exchange/permissions-exo/application-rbac) 把应用可访问的邮箱限定为所需的邮箱；否则应用程序权限可访问租户内的所有邮箱。
-3. 在 Dify 中添加 **API Key** 类型的授权，填写 **租户 ID**（目录 ID，不能是 `common`）、**客户端 ID**、**客户端密钥** 和 **默认邮箱**（例如 `support@contoso.com`）。Dify 会登录并读取该收件箱来检查权限。
-4. 每个工具都有一个可选的 **邮箱** 设置（在节点中配置，不由 LLM 选择），可用同一凭据操作其他邮箱。
-
-### 国家云（0.7.0 新增）
-OAuth 和 Service Principal 都有 **Microsoft 云** 设置：全球、美国政府、美国政府 DoD、中国（世纪互联）。登录地址和 Microsoft Graph 地址会一起切换。已有的授权继续使用全球云。
-
-### 安全优势
-- **无共享凭据**：用户直接通过Microsoft认证
-- **安全令牌管理**：访问令牌由Dify安全处理
-- **用户特定访问**：每个用户只能访问自己的邮件
-- **自动令牌刷新**：OAuth自动处理令牌过期
-
-### 故障排除
-
-#### OAuth问题：
-1. **"Use OAuth Authorization"不工作：**
-   - 确保Azure AD应用程序有正确的重定向URI
-   - 检查Azure AD中OAuth配置是否正确
-
-2. **认证失败：**
-   - 验证Azure AD凭据是否正确
-   - 检查应用程序是否有所需权限
-   - 确保客户端密钥未过期
-
-3. **API错误：**
-   - 检查互联网连接
-   - 验证Outlook账户是否可访问
-   - 确保有必要的权限
-
-#### 常见错误消息：
-- **"Id is malformed"**：工具现在自动处理URL编码
-- **"SearchWithOrderBy"**：搜索和orderby参数现在正确处理
-- **"Access denied"**：检查OAuth权限是否已授予
-
----
+# Outlook
+
+[English](../README.md) | 简体中文 | [日本語](README_ja_JP.md)
+
+通过 Microsoft Graph 将 Microsoft Outlook 集成到 Dify，用于读取、起草、发送、回复、转发和整理邮件，以及管理日历事件和忙闲状态。
+
+**版本：** 1.1.0 | **最低 Dify 版本：** 1.7.0
+
+## 授权模式
+
+| 模式 | 访问的邮箱 | 适用场景 | 工具 `Mailbox` 参数 |
+|---|---|---|---|
+| **OAuth** | 在 Dify 控制台连接的 Microsoft 账号，供该凭据的所有用户共用 | 面向单个固定邮箱的工作流或应用 | 不支持 |
+| **Service Principal** | 管理员配置的邮箱（`Default Mailbox` 或工具 `Mailbox`），以应用身份访问 | 面向组织或共享邮箱的自动化工作流 | 支持（节点表单字段） |
+| **每个用户自己登录** | 每位对话用户通过个人登录访问自己的 Microsoft 邮箱 | 多用户对话 Agent | 不支持 |
+
+插件上可同时配置多个凭据。
+每个 Agent 或工作流节点可自行选择使用哪个凭据。
+
+## 工具列表
+
+| 类别 | 工具（`ID`） | 用途 |
+|---|---|---|
+| 邮件 | **List Messages**（`list_messages`）、**Get Message**（`get_message`） | 列出收件箱或指定文件夹邮件，获取邮件完整详情与附件 ID |
+| 邮件 | **Download Attachment**（`download_attachment`） | 将邮件中的文件附件下载到 Dify |
+| 邮件 | **Send Message**（`send_message`） | 直接发送纯文本新邮件，可选附带小文件 |
+| 邮件 | **Draft Email**（`draft_email`）、**List Draft Emails**（`list_draft_emails`） | 创建新邮件草稿并列出已有草稿 |
+| 邮件 | **Add Attachment to Draft**（`add_attachment_to_draft`）、**Send Draft**（`send_draft`） | 向未发送的草稿添加附件并发送草稿 |
+| 邮件 | **Reply**（`reply_message`）、**Reply All**（`reply_all_message`）、**Forward**（`forward_message`） | 创建原生回复或转发草稿（可选立即发送及添加附件） |
+| 邮件 | **Prioritize Email**（`prioritize_email`）、**Flag Email**（`flag_email`） | 设置邮件重要性或后续跟进标记状态 |
+| 日历 | **List Calendar Groups**（`list_calendar_groups`）、**List Calendars**（`list_calendars`） | 获取日历组（如共享日历所在组）并列出日历 |
+| 日历 | **List Events**（`list_events`）、**Search Events**（`search_events`） | 列出日历事件，或按关键词和日期范围搜索 |
+| 日历 | **Get Schedule (Free/Busy)**（`get_schedule`） | 按邮箱或日历组查询忙闲状态 |
+| 日历 | **Create Event**（`create_event`）、**Get Event**（`get_event`）、**Update Event**（`update_event`）、**Delete Event**（`delete_event`） | 创建、查看、更新和删除日历事件 |
+| 账号 | **Sign Out of Outlook**（`outlook_sign_out`） | 在**每个用户自己登录**模式下清除当前用户保存的登录状态 |
+
+## 第 1 步：在 Microsoft Entra ID 中注册应用
+
+所有模式都需要一个 Microsoft Entra ID 应用注册。
+门户操作详情请参阅 [Microsoft 应用注册快速入门](https://learn.microsoft.com/en-us/entra/identity-platform/quickstart-register-app)。
+
+1. 在 Microsoft Entra 管理中心创建新的应用注册。
+   根据受众选择账户类型：仅供单个组织使用时选单租户；若计划使用 `common` 或个人 Microsoft 账号，需选择兼容的多租户或个人账号注册类型。
+2. 在 **Overview** 页面复制 **Application (client) ID** 和 **Directory (tenant) ID**。
+3. 在 **API permissions** > **Add a permission** > **Microsoft Graph** 中，添加所选模式需要的权限：
+
+   | 权限 | 类型 | 所需模式 |
+   |---|---|---|
+   | `Mail.Read`、`Mail.ReadWrite`、`Mail.Send`、`Calendars.ReadWrite`、`Calendars.Read.Shared`、`offline_access` | 委托权限（Delegated） | OAuth、每个用户自己登录 |
+   | `Mail.ReadWrite`、`Mail.Send`、`Calendars.ReadWrite` | 应用程序权限（Application） | Service Principal |
+
+4. 按需授予管理员同意。
+   Service Principal 必须授予管理员同意；在组织环境中使用委托模式时，也应授予管理员同意，以避免普通用户被同意策略拦截。
+   组织策略或个人账号仍可能触发身份验证或同意提示。
+5. 在 **Certificates & secrets** > **Client secrets** 中新建密钥，并立即复制其 **Value**（不要复制 **Secret ID**）。
+
+   ![复制客户端密钥的 Value](../_assets/entra-client-secret.png)
+
+6. 所有模式均提供 **Microsoft Cloud** 设置（`Global`、`US Government`、`US Government DoD` 或世纪互联运营的 `China`），用于同时切换登录域名和 Microsoft Graph 端点。
+
+## 第 2 步：在 Dify 中配置授权模式
+
+### OAuth
+
+1. 在 Dify 中打开 **插件** > **Outlook**，点击 **Add OAuth** 旁的设置图标。
+2. 复制弹窗中显示的重定向 URI，并将其添加到 Entra 应用注册的 **Authentication** > **Add Redirect URI** > **Web** 中。
+3. 填写 **Client ID**、**Client Secret** 和 **Tenant ID**（仅在使用兼容的多租户或个人账号注册时留空或填 `common`），选择 **Microsoft Cloud** 并保存。
+
+   ![OAuth 客户端设置](../_assets/dify-oauth-client-settings.png)
+
+4. 点击 **Add OAuth**，使用要由工具共用的 Microsoft 账号登录。
+
+### Service Principal
+
+1. 确认应用已具备第 1 步中的 Graph **应用程序**权限并已授予管理员同意。
+   由于 Microsoft Graph 应用程序授权与 Exchange RBAC 授权是叠加关系，仅配置按范围限制的 Exchange RBAC 分配并不会缩小已有的全租户 Entra 应用程序授权。
+   需要限制到特定邮箱范围的管理员，应按照微软完整的 [Exchange Online 应用程序 RBAC](https://learn.microsoft.com/en-us/exchange/permissions-exo/application-rbac) 流程操作，包括移除或替换冲突的无范围授权。
+2. 在 Dify 中打开 **插件** > **Outlook** > **Add API Key**，选择 **Service Principal**，填写 **Tenant ID**（您的目录 ID，不能填 `common`）、**Client ID**、**Client Secret**、**Default Mailbox**（例如 `support@contoso.com`）和 **Microsoft Cloud**。
+3. 保存时，插件会获取应用令牌并读取默认邮箱的收件箱以验证权限。
+4. 若需为某个 Agent 工具或工作流节点覆盖默认邮箱，请在该工具的配置表单中填写 **Mailbox**。
+
+### 每个用户自己登录
+
+1. 在 **插件** > **Outlook** > **ENDPOINTS** 中点击 **+**，输入名称并保存，然后复制生成的公网 HTTPS `.../outlook/callback` 地址。
+
+   ![复制 Endpoint 回调地址](../_assets/dify-endpoint-url.png)
+
+   如果自部署的 Dify 显示 `http://localhost/...`，请在 `docker/.env` 中设置 `ENDPOINT_URL_TEMPLATE=https://<your-dify-domain>/e/{hook_id}`，并使用正确的部署配置重启 API 服务（`docker compose up -d api`），让 Dify 生成公网 HTTPS 回调地址。
+2. 在 Entra 应用注册中打开 **Authentication** > **Add Redirect URI** > **Web**，添加该完全一致的 `https://.../outlook/callback` 地址。
+3. 在 Dify **插件** > **Outlook** > **Add API Key** 中，将 **Mode** 设为 **Each user signs in**，填写 **Tenant ID**（建议填写以限制仅本目录账号登录）、**Client ID**、**Client Secret**、**Sign-in Callback URL** 和 **Microsoft Cloud**，并将 **Default Mailbox** 留空。
+
+   ![每个用户自己登录的授权表单](../_assets/dify-per-user-form-bottom.png)
+
+4. 将 **Outlook** 工具（包含 `outlook_sign_out`）添加到 Agent，并在 Outlook 凭据菜单中选择此凭据，而非 OAuth 或 Service Principal 凭据。
+
+   ![在 Agent 中选择按用户登录的凭据](../_assets/agent-credential.png)
+
+5. 在 Agent 提示词中加入如下指令：
+
+   ```
+   你可以使用 Outlook 工具访问当前用户自己的邮箱和日历。
+   - 如果工具返回登录链接，请将原始链接完整提供给用户，请用户登录后返回对话，并在用户回复后重新调用同一工具。
+   - 默认创建草稿，只有用户明确要求发送时才发送。
+   - 如实报告工具错误，不要编造邮件或日历数据。
+   - 用户要求退出登录或切换账号时，调用 outlook_sign_out。
+   ```
+
+6. 首次使用时，工具会返回一个有效期为 15 分钟的登录链接。
+   用户应在完成登录后尽快返回对话（约 10 分钟内），以便在授权码过期前完成兑换。
+   若授权码在兑换前过期，重新调用工具会生成一个新的 15 分钟链接。
+
+## 使用说明
+
+### 读取邮件与撰写新邮件
+
+- 使用 `list_messages` 查找邮件，再将邮件 ID 传给 `get_message` 获取正文和附件 ID。
+  将邮件 ID 和附件 ID 传给 `download_attachment` 即可下载文件。
+- 撰写新邮件时，先使用 `draft_email`，按需通过 `add_attachment_to_draft` 添加文件，审核后将同一 `draft_id` 传给 `send_draft`。
+  使用 `list_draft_emails` 可查找已有草稿。
+- 需要立即发送新邮件时，使用 `send_message`。
+
+### 回复、全部回复与转发
+
+- `reply_message` 和 `reply_all_message` 必填 `message_id` 和 `comment`。
+  Outlook 会选择回复收件人，并保留原会话和原邮件引用内容。
+- `forward_message` 必填 `message_id`、`to_recipients` 和 `comment`，并通过 Outlook 保留原邮件正文和原有附件。
+- `comment` 中仅填写新增的回复或转发正文。
+  `body_type` 默认为 `text`（转义 HTML 并保留换行），也可设为 `html`。
+- `send` 默认为 `false`，先创建草稿并返回 `draft_id` 和 `web_link` 供审核，确认后再调用 `send_draft`。
+  对于处理不可信来信的工作流，请固定 `send=false`，并在审核后再调用 `send_draft`。
+- `additional_to` 和 `additional_cc` 支持逗号分隔的邮箱地址，保留原有 To/Cc 分组并在忽略大小写后跳过重复地址。
+- 对于 `reply_message`、`reply_all_message`、`forward_message` 和 `add_attachment_to_draft`，在 Global 和 China 云中单个新附件最大支持 25 MiB，而 US Government 和 US Government DoD 云仅接受小于 3 MiB 的新文件。
+  `send_message` 不支持大文件上传，请保持附件总大小较小（几 MB 以内）或改用草稿流程。
+  租户邮件总大小限制以及[微软上传会话对共享或委托邮箱的限制](https://learn.microsoft.com/en-us/graph/api/attachment-createuploadsession?view=graph-rest-1.0)仍然适用。
+- 如果在 `reply_message`、`reply_all_message` 或 `forward_message` 中更新收件人或上传附件失败，工具会停止发送，已创建的草稿和已上传成功的附件会保留在草稿箱中（返回 `success=false` 及 `draft_id`、`web_link`）。
+  `add_attachment_to_draft` 在某个文件失败时同样会返回 `success=false` 及已完成部分的 `attachments` 和 `count`。
+  重试前请先检查草稿箱，避免重复添加附件。
+- `sent=true` 表示 Microsoft Graph 已受理发送请求，不代表邮件已确认送达。
+  创建草稿或发送过程中若发生超时，结果可能处于未知状态（`sent=false` 且 `error` 中包含详情），重试前请先检查草稿箱或已发送邮件。
+- `draft_id` 为创建草稿时返回的 ID（发送后可能不再有效），`web_link` 用于在发送前审核未发送的草稿。
+
+### 日历
+
+- 常规日历流程通常先调用 `list_calendars`，再调用 `list_events`、`search_events` 或 `create_event`。
+- 可通过 `list_calendar_groups` 查找例如 *People's calendars* 等日历组，并将 `calendar_group_id` 传给 `list_calendars`、`list_events`、`search_events` 或 `get_schedule` 来查看分组或共享日历（受共享权限限制）。
+- `list_events` 和 `search_events` 会在有数据时返回 `location` 和 `online_meeting_url`（以及 `is_online_meeting`）。
+  当组内存在无法读取的日历时，这两个工具仍会返回可读日历的事件，并在 `errors` 中报告各日历的错误信息。
+- `get_schedule` 按 `emails` 和/或 `calendar_group_id` 查询忙闲状态，且[不支持个人 Microsoft 账号](https://learn.microsoft.com/en-us/graph/api/calendar-getschedule?view=graph-rest-1.0)。
+
+## 输出变量
+
+在工作流中，可通过 `success`（布尔值）和 `error`（字符串，成功时为空）判断分支，并使用下表中的类型化变量向后续节点传递结果。
+工具还会根据操作和结果返回文本、JSON 或文件。
+对于 `list_events` 和 `search_events`，即使 `success=true`，也应检查 `errors` 中是否存在单个日历的读取错误。
+对于 `download_attachment`，使用文件前应检查 `downloaded`：没有可下载文件内容的附件可能返回 `success=true` 和 `downloaded=false`。
+
+| 工具 | 输出变量（除 `success`、`error` 外） |
+|---|---|
+| `list_messages` | `messages`、`count` |
+| `get_message` | `message_id`、`conversation_id`、`subject`、`from_name`、`from_address`、`to`、`cc`、`received_datetime`、`body`、`body_type`、`web_link`、`attachment_ids`、`attachment_names` |
+| `download_attachment` | `file_name`、`content_type`、`size`、`downloaded` |
+| `send_message` | `subject`、`to`、`attachment_count` |
+| `send_draft` | `draft_id`、`subject` |
+| `draft_email` | `draft_id`、`subject`、`conversation_id`、`web_link` |
+| `reply_message`、`reply_all_message`、`forward_message` | `draft_id`、`subject`、`to`、`cc`、`conversation_id`、`web_link`、`sent` |
+| `list_draft_emails` | `drafts`、`count` |
+| `add_attachment_to_draft` | `attachments`、`count` |
+| `prioritize_email` | `message_id`、`importance` |
+| `flag_email` | `message_id`、`flag_status` |
+| `list_calendar_groups` | `calendar_groups`、`count` |
+| `list_calendars` | `calendars`、`count` |
+| `list_events`、`search_events` | `events`、`count`、`errors` |
+| `get_schedule` | `schedules`、`busy_people`、`count` |
+| `create_event`、`get_event`、`update_event` | `event_id`、`subject`、`start`、`end`、`time_zone`、`location`、`web_link`、`online_meeting_url` |
+| `delete_event` | `event_id` |
+| `outlook_sign_out` | `signed_out` |
+
+## 会话、安全与隐私
+
+- 在**每个用户自己登录**模式下，会话隔离依赖可信的 Dify 用户身份（`user_id`）。
+  无需登录的公开 Web 应用会按浏览器和 Cookie 状态分配不同的匿名身份，而通过 Service API 调用时必须由经过身份验证的后端生成稳定的 `user` 值（切勿使用可编辑的 URL 参数传递用户 ID）。
+- 每个用户的令牌会加密存储在插件存储中（按客户端 ID 和用户 ID 索引，并使用由客户端密钥派生的密钥加密），且不会包含在工具返回结果中。
+- 轮换客户端密钥会使已保存的用户令牌失效，所有用户都需要重新登录。
+- 请提醒用户只打开自己请求生成的登录链接，因为通过他人链接登录会将自己的邮箱绑定到对方的对话中（回调页面会显示提示并提供取消选项）。
+- 工具操作会将输入参数发送至 Microsoft Graph，读取到的邮件或日历数据会进入 Dify 应用上下文，通过 `download_attachment` 下载的文件遵循您 Dify 实例的文件访问设置。
+  详情请参阅 [PRIVACY.md](../PRIVACY.md)。
+
+## 故障排查
+
+| 现象 | 原因与处理方式 |
+|---|---|
+| `AADSTS50011` 重定向 URI 不匹配 | 在 Entra 的 **Authentication** > **Web** 中添加完全一致的重定向 URI（**每个用户自己登录**模式需填写 `https://.../outlook/callback` 端点地址）。 |
+| `AADSTS7000215` 或客户端密钥无效 | 请填写客户端密钥的 **Value**（而非 Secret ID），并确认密钥未过期。 |
+| `OAuth credential ... could not be refreshed` | OAuth 登录已过期或被撤销；请在 Dify 中重新授权该 OAuth 凭据或切换凭据。 |
+| `outlook_sign_out` 提示凭据由工作区共用 | Agent 当前使用的是 OAuth 或 Service Principal 凭据；请改选**每个用户自己登录**凭据。 |
+| 跨浏览器或不同调用中用户被要求重新登录 | Dify 用户身份发生了变化（新的匿名浏览器/Cookie 或 Service API 传入了不一致的 `user` 值）；请使用稳定的已认证用户身份。 |
+| Endpoint URL 显示为 `http://localhost/...` | 在 `docker/.env` 中设置 `ENDPOINT_URL_TEMPLATE=https://<your-dify-domain>/e/{hook_id}` 并重启 API 服务。 |
+| Service Principal 访问邮箱返回 `403` 或 `404` | 若为 `403`，请检查 Graph 应用程序权限、管理员同意以及 Exchange 访问/RBAC 规则；若为 `404`，请确认目标地址在租户中拥有有效的 Exchange Online 邮箱。 |

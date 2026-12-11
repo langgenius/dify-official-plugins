@@ -1,0 +1,64 @@
+identity:
+  name: feishu_read_sheet_range
+  author: langgenius
+  label:
+    en_US: Read Spreadsheet Range
+    zh_Hans: 读取电子表格区域
+    ja_JP: スプレッドシートの範囲を読み取る
+    ko_KR: 스프레드시트 범위 읽기
+description:
+  human:
+    en_US: Read cell values from a Feishu spreadsheet
+    zh_Hans: 读取飞书电子表格的单元格
+    ja_JP: Feishu スプレッドシートのセルの値を読み取る
+    ko_KR: Feishu 스프레드시트의 셀 값 읽기
+  llm: Read cells from a Feishu spreadsheet. range is like A1:D20 (first sheet, or the ?sheet= in the URL) or <sheetId>!A1:D20.
+parameters:
+- name: spreadsheet
+  type: string
+  required: true
+  form: llm
+  label:
+    en_US: Spreadsheet
+    zh_Hans: 电子表格
+    ja_JP: スプレッドシート
+    ko_KR: 스프레드시트
+  human_description:
+    en_US: Spreadsheet URL (…/sheets/<token>) or token.
+    zh_Hans: Spreadsheet URL (…/sheets/<token>) or token.
+    ja_JP: スプレッドシートの URL（…/sheets/<token>）または token。
+    ko_KR: 스프레드시트 URL(…/sheets/<token>) 또는 토큰입니다.
+  llm_description: Spreadsheet URL (…/sheets/<token>) or token.
+- name: range
+  type: string
+  required: true
+  form: llm
+  label:
+    en_US: Range
+    zh_Hans: 区域
+    ja_JP: 範囲
+    ko_KR: 범위
+  human_description:
+    en_US: Cell range, e.g. A1:D20 or <sheetId>!A1:D20.
+    zh_Hans: Cell range, e.g. A1:D20 or <sheetId>!A1:D20.
+    ja_JP: セル範囲。例：A1:D20 または <sheetId>!A1:D20。
+    ko_KR: '셀 범위입니다. 예: A1:D20 또는 <sheetId>!A1:D20.'
+  llm_description: Cell range, e.g. A1:D20 or <sheetId>!A1:D20.
+output_schema:
+  type: object
+  properties:
+    range:
+      type: string
+    values:
+      type: array
+      items:
+        type: array
+    success:
+      type: boolean
+      description: True when the tool finished; false when it stopped with an error
+    error:
+      type: string
+      description: Why the tool stopped, empty on success
+extra:
+  python:
+    source: tools/read_sheet_range.py

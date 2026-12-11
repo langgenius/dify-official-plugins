@@ -2,6 +2,8 @@ description:
   human:
     en_US: Add a Data Table to Multidimensional Table
     zh_Hans: 在多维表格中新增一个数据表
+    ja_JP: Base にテーブルを追加
+    ko_KR: Base에 데이터 테이블 추가
   llm: A tool for adding a data table to a multidimensional table. (在多维表格中新增一个数据表)
 extra:
   python:
@@ -11,16 +13,21 @@ identity:
   label:
     en_US: Create Table
     zh_Hans: 新增数据表
+    ja_JP: テーブルを作成
+    ko_KR: 테이블 생성
   name: create_table
 parameters:
 - form: llm
   human_description:
-    en_US: Unique identifier for the multidimensional table, supports inputting document
-      URL.
+    en_US: Unique identifier for the multidimensional table, supports inputting document URL.
     zh_Hans: 多维表格的唯一标识符，支持输入文档 URL。
+    ja_JP: Base の一意の識別子。ドキュメントの URL も入力できます。
+    ko_KR: Base의 고유 식별자입니다. 문서 URL을 입력할 수도 있습니다.
   label:
     en_US: app_token
     zh_Hans: app_token
+    ja_JP: app_token
+    ko_KR: app_token
   llm_description: 多维表格的唯一标识符，支持输入文档 URL。
   name: app_token
   required: true
@@ -31,9 +38,13 @@ parameters:
 
       '
     zh_Hans: 数据表名称，长度范围：1 字符 ～ 100 字符。
+    ja_JP: テーブル名。長さは 1～100 文字です。
+    ko_KR: 데이터 테이블의 이름이며, 길이 범위는 1~100자입니다.
   label:
     en_US: Table Name
     zh_Hans: 数据表名称
+    ja_JP: テーブル名
+    ko_KR: 테이블 이름
   llm_description: 数据表名称，长度范围：1 字符 ～ 100 字符。
   name: table_name
   required: true
@@ -42,25 +53,30 @@ parameters:
   human_description:
     en_US: The name of the default table view, defaults to "Table" if not filled.
     zh_Hans: 默认表格视图的名称，不填则默认为"表格"。
+    ja_JP: デフォルトビューの名前。空欄の場合は "Table" になります。
+    ko_KR: 기본 테이블 뷰의 이름입니다. 입력하지 않으면 기본값은 "Table"입니다.
   label:
     en_US: Default View Name
     zh_Hans: 默认表格视图的名称
+    ja_JP: デフォルトビュー名
+    ko_KR: 기본 뷰 이름
   llm_description: 默认表格视图的名称，不填则默认为"表格"。
   name: default_view_name
   required: false
   type: string
 - form: llm
   human_description:
-    en_US: 'Initial fields of the data table, format: [ { "field_name": "Multi-line
-      Text","type": 1 },{ "field_name": "Number","type": 2 },{ "field_name": "Single
-      Select","type": 3 },{ "field_name": "Multiple Select","type": 4 },{ "field_name":
-      "Date","type": 5 } ]. For field details, refer to: https://open.larkoffice.com/document/server-docs/docs/bitable-v1/app-table-field/guide
+    en_US: 'Initial fields of the data table, format: [ { "field_name": "Multi-line Text","type": 1 },{ "field_name": "Number","type": 2 },{ "field_name": "Single Select","type": 3 },{ "field_name": "Multiple Select","type": 4 },{ "field_name": "Date","type": 5 } ]. For field details, refer to: https://open.larkoffice.com/document/server-docs/docs/bitable-v1/app-table-field/guide
 
       '
     zh_Hans: 数据表的初始字段，格式为：[{"field_name":"多行文本","type":1},{"field_name":"数字","type":2},{"field_name":"单选","type":3},{"field_name":"多选","type":4},{"field_name":"日期","type":5}]。字段详情参考：https://open.larkoffice.com/document/server-docs/docs/bitable-v1/app-table-field/guide
+    ja_JP: 'テーブルの初期フィールド。形式：[ { "field_name": "Multi-line Text","type": 1 },{ "field_name": "Number","type": 2 },{ "field_name": "Single Select","type": 3 },{ "field_name": "Multiple Select","type": 4 },{ "field_name": "Date","type": 5 } ]。フィールドの詳細は次を参照してください：https://open.larkoffice.com/document/server-docs/docs/bitable-v1/app-table-field/guide'
+    ko_KR: '데이터 테이블의 초기 필드입니다. 형식: [ { "field_name": "Multi-line Text","type": 1 },{ "field_name": "Number","type": 2 },{ "field_name": "Single Select","type": 3 },{ "field_name": "Multiple Select","type": 4 },{ "field_name": "Date","type": 5 } ]. 필드 세부 정보는 다음을 참고하세요: https://open.larkoffice.com/document/server-docs/docs/bitable-v1/app-table-field/guide'
   label:
     en_US: Initial Fields
     zh_Hans: 初始字段
+    ja_JP: 初期フィールド
+    ko_KR: 초기 필드
   llm_description: 数据表的初始字段，格式为：[{"field_name":"多行文本","type":1},{"field_name":"数字","type":2},{"field_name":"单选","type":3},{"field_name":"多选","type":4},{"field_name":"日期","type":5}]。字段详情参考：https://open.larkoffice.com/document/server-docs/docs/bitable-v1/app-table-field/guide
   name: fields
   required: true

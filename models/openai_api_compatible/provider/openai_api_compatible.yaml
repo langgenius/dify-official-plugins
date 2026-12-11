@@ -41,6 +41,33 @@ model_credential_schema:
       placeholder:
         zh_Hans: 在此输入您的 API Key
         en_US: Enter your API Key
+    - variable: enable_request_metadata
+      label:
+        en_US: Enable request metadata (optional)
+        zh_Hans: 启用请求元数据（可选）
+      type: select
+      required: false
+      default: disabled
+      show_on:
+        - variable: __model_type
+          value: llm
+      options:
+        - value: enabled
+          label:
+            en_US: Enabled
+            zh_Hans: 已启用
+        - value: disabled
+          label:
+            en_US: Disabled
+            zh_Hans: 已禁用
+      help:
+        en_US: >
+          Send Dify's app ID and end-user ID as x-dify-app-id and x-dify-user-id
+          headers, so a gateway or self-hosted proxy can attribute traffic and
+          spend to a specific app. Disabled by default.
+        zh_Hans: >
+          通过 x-dify-app-id 与 x-dify-user-id 请求头把 Dify 应用 ID 和终端用户 ID 传给接口，
+          便于网关或自建代理按应用归集流量与消费。默认关闭。
     - variable: language
       label:
         en_US: Language
@@ -197,6 +224,37 @@ model_credential_schema:
           label:
             en_US: Not Support
             zh_Hans: 不支持
+    - variable: multimodal_embedding_format
+      show_on:
+        - variable: __model_type
+          value: text-embedding
+        - variable: vision_support
+          value: support
+      label:
+        zh_Hans: 多模态嵌入请求格式
+        en_US: Multimodal embedding request format
+      type: select
+      required: false
+      default: chat_embeddings
+      options:
+        - value: chat_embeddings
+          label:
+            en_US: vLLM chat embeddings (messages)
+            zh_Hans: vLLM chat embeddings (messages)
+        - value: input_array
+          label:
+            en_US: OpenAI standard (input with data URI)
+            zh_Hans: OpenAI 标准 (input 传 data URI)
+      help:
+        en_US: >
+          Wire format used to send images. Keep vLLM chat embeddings for servers that
+          implement that extension. Choose the OpenAI standard format for providers that
+          take image data URIs as plain input elements, such as Gemini embedding endpoints
+          and OpenAI-compatible gateways like LiteLLM, which reject the "messages" payload.
+        zh_Hans: >
+          发送图片时使用的请求格式。对实现了该扩展的 vLLM 服务请保持 vLLM chat embeddings。
+          对于将图片 data URI 作为普通 input 元素处理的服务（如 Gemini 嵌入端点，以及
+          LiteLLM 等 OpenAI 兼容网关，它们会拒绝 "messages" 负载），请选择 OpenAI 标准格式。
     - variable: context_size
       label:
         zh_Hans: 模型上下文长度
@@ -472,8 +530,12 @@ model_credential_schema:
       options:
         - value: supported
           label:
-            en_US: Support
-            zh_Hans: 支持
+            en_US: Prompt-based (compatible)
+            zh_Hans: 提示词模式（兼容）
+        - value: native
+          label:
+            en_US: Native JSON Schema
+            zh_Hans: 原生 JSON Schema
         - value: not_supported
           label:
             en_US: Not Support

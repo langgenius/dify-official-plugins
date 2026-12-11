@@ -26,6 +26,9 @@ parameter_rules:
     use_template: top_p
     min: 0.01
     max: 1
+  - name: search_parameters
+    type: text
+    required: false
   - name: response_format
     label:
       en_US: Response Format
@@ -43,8 +46,8 @@ parameter_rules:
   - name: json_schema
     use_template: json_schema
 pricing:
-  input: "2.500000"
-  output: "5.000000"
+  input: "1.250000"
+  output: "2.500000"
   unit: "0.000001"
   currency: "USD"
 deprecated: false

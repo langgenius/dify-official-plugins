@@ -1,5 +1,4 @@
 import json
-import re
 from typing import Any, Generator
 
 from dify_plugin import Tool
@@ -7,7 +6,7 @@ from dify_plugin.entities.tool import ToolInvokeMessage
 from dify_plugin.file.file import File
 from tools.markdown_utils import convert_markdown_to_html
 
-from tools.send import SendEmailToolParameters, send_mail
+from tools.send import EMAIL_REGEX, VALID_ENCRYPT_METHODS, SendEmailToolParameters, send_mail
 
 
 class SendMailBatchTool(Tool):
@@ -18,13 +17,16 @@ class SendMailBatchTool(Tool):
         """
         invoke tools
         """
-        sender = self.runtime.credentials.get("email_account", "")
+        sender = self.runtime.credentials.get("email_account") or ""
+        has_account = bool(sender.strip())
         # Use sender_address if provided, otherwise fall back to email_account
-        raw_sender_address = self.runtime.credentials.get("sender_address", "")
-        sender_address = raw_sender_address or sender
-        email_rgx = re.compile(r"^[a-zA-Z0-9._-]+@[a-zA-Z0-9_-]+(\.[a-zA-Z0-9_-]+)+$")
-        password = self.runtime.credentials.get("email_password", "")
-        smtp_server = self.runtime.credentials.get("smtp_server", "")
+        raw_sender_address = self.runtime.credentials.get("sender_address") or ""
+        stripped_sender_address = raw_sender_address.strip()
+        sender_address = stripped_sender_address or sender.strip()
+        email_rgx = EMAIL_REGEX
+        password = self.runtime.credentials.get("email_password") or ""
+        has_password = bool(password)
+        smtp_server = (self.runtime.credentials.get("smtp_server") or "").strip()
         if not smtp_server:
             yield self.create_text_message("please input smtp server")
             return
@@ -32,18 +34,27 @@ class SendMailBatchTool(Tool):
         smtp_port = self.runtime.credentials.get("smtp_port", "")
         try:
             smtp_port = int(smtp_port)
-        except ValueError:
+        except (ValueError, TypeError):
             yield self.create_text_message("Invalid parameter smtp_port(should be int)")
             return
             
+        if has_account != has_password:
+            yield self.create_text_message(
+                "Both email_account and email_password must be provided for SMTP authentication, or leave both empty"
+            )
+            return
+
         if raw_sender_address:
-            if not email_rgx.match(raw_sender_address):
+            if not email_rgx.match(stripped_sender_address):
                 yield self.create_text_message("Invalid parameter sender_address(not a valid mailbox address)")
                 return
-        else:
-            if not email_rgx.match(sender):
+        elif has_account:
+            if not email_rgx.match(sender.strip()):
                 yield self.create_text_message("Invalid parameter email_account(not a valid mailbox address) to skip this validation, configure sender_address")
                 return
+        else:
+            yield self.create_text_message("Sender address is required when email account is not provided")
+            return
 
         receivers_email = tool_parameters["send_to"]
         if not receivers_email:
@@ -73,9 +84,10 @@ class SendMailBatchTool(Tool):
             yield self.create_text_message("please input email subject")
             return
 
-        encrypt_method = self.runtime.credentials.get("encrypt_method", "")
-        if not encrypt_method:
-            yield self.create_text_message("please input encrypt method")
+        raw_encrypt_method = self.runtime.credentials.get("encrypt_method", "SSL")
+        encrypt_method = raw_encrypt_method.strip().upper() if isinstance(raw_encrypt_method, str) else ""
+        if encrypt_method not in VALID_ENCRYPT_METHODS:
+            yield self.create_text_message(f"Invalid parameter encrypt_method: {raw_encrypt_method}")
             return
             
         # Process CC recipients

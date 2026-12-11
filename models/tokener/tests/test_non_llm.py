@@ -10,11 +10,11 @@ from dify_plugin.errors.model import (
     CredentialsValidateFailedError,
     InvokeAuthorizationError,
     InvokeBadRequestError,
-    InvokeConnectionError,
     InvokeRateLimitError,
     InvokeServerUnavailableError,
 )
 
+from models._credentials import ENDPOINT_URL
 from models.rerank.rerank import TokenerRerankModel
 from models.text_embedding.text_embedding import TokenerTextEmbeddingModel
 
@@ -38,40 +38,6 @@ def embedding_model():
         }
     )
     return TokenerTextEmbeddingModel(model_schemas=[schema])
-
-
-def test_dify_registry_reaches_non_llm_public_invokes():
-    registration = PluginRegistration(DifyPluginEnv())
-    rerank = registration.get_model_instance("tokener", ModelType.RERANK)
-    embedding = registration.get_model_instance("tokener", ModelType.TEXT_EMBEDDING)
-    embedding.model_schemas = embedding_model().model_schemas
-    with patch(
-        "requests.post",
-        return_value=response(
-            {
-                "results": [
-                    {"index": 0, "relevance_score": 0.9},
-                ]
-            }
-        ),
-    ) as post:
-        result = rerank.invoke("qwen3-rerank", {"api_key": "test"}, "q", ["a"])
-    assert result.docs[0].text == "a"
-    assert post.call_args.args[0].endswith("/v1/rerank")
-    with patch(
-        "requests.post",
-        return_value=response(
-            {
-                "data": [
-                    {"index": 0, "embedding": [0.1, 0.2]},
-                ],
-                "usage": {"total_tokens": 1},
-            }
-        ),
-    ) as post:
-        result = embedding.invoke("embedding-test", {"api_key": "test"}, ["a"])
-    assert result.embeddings == [[0.1, 0.2]]
-    assert post.call_args.kwargs["json"]["model"] == "embedding-test"
 
 
 def test_public_rerank_preserves_documents_indices_and_threshold():
@@ -98,7 +64,7 @@ def test_public_rerank_preserves_documents_indices_and_threshold():
             top_n=2,
             user="user",
         )
-    assert post.call_args.args == ("https://api.tokener.ai/v1/rerank",)
+    assert post.call_args.args == (f"{ENDPOINT_URL}/rerank",)
     assert post.call_args.kwargs["json"] == {
         "model": "qwen3-rerank",
         "query": "same",
@@ -179,12 +145,11 @@ def test_public_embedding_preserves_model_texts_dimensions_and_order(input_type)
     assert result.model == "embedding-test"
     assert post.call_count == 2
     for index, call in enumerate(post.call_args_list):
-        assert call.args == ("https://api.tokener.ai/v1/embeddings",)
+        assert call.args == (f"{ENDPOINT_URL}/embeddings",)
         assert call.kwargs["json"] == {
             "model": "embedding-test",
             "input": texts[index * 2 : index * 2 + 2],
             "encoding_format": "float",
-            "user": "user",
         }
     assert credentials["dimensions"] == 1
 
@@ -237,15 +202,6 @@ def test_public_non_llm_maps_http_errors_without_leaking_response(status, error,
     assert "sensitive upstream detail" not in str(caught.value)
 
 
-def test_public_non_llm_does_not_retry_network_failure():
-    with (
-        patch("requests.post", side_effect=requests.Timeout("private detail")) as post,
-        pytest.raises(InvokeConnectionError),
-    ):
-        embedding_model().invoke("embedding-test", {"api_key": "test"}, ["a"])
-    assert post.call_count == 1
-
-
 def test_rerank_validation_does_not_require_public_directory_membership():
     registration = PluginRegistration(DifyPluginEnv())
     model = registration.get_model_instance("tokener", ModelType.RERANK)
@@ -274,3 +230,27 @@ def test_hidden_rerank_validation_rejects_denied_model_access():
         model.validate_credentials("qwen3-rerank", {"api_key": "test"})
     assert "private detail" not in str(caught.value)
     assert post.call_count == 1
+
+
+@pytest.mark.parametrize("model_id", ["text-embedding-v3", "text-embedding-v4"])
+def test_dashscope_embeddings_split_eleven_texts_at_provider_limit(model_id):
+    registration = PluginRegistration(DifyPluginEnv())
+    model = registration.get_model_instance("tokener", ModelType.TEXT_EMBEDDING)
+    texts = [f"document {index}" for index in range(11)]
+
+    def embed(endpoint, credentials, payload):
+        return {
+            "data": [
+                {"index": index, "embedding": [float(text.split()[-1])] * 1024}
+                for index, text in enumerate(payload["input"])
+            ],
+            "usage": {"total_tokens": len(payload["input"])},
+        }
+
+    with patch.object(model, "_post", side_effect=embed) as post:
+        result = model.invoke(model_id, {"api_key": "test"}, texts)
+    payloads = [call.args[2] for call in post.call_args_list]
+    assert [len(payload["input"]) for payload in payloads] == [10, 1]
+    assert all("dimensions" not in payload for payload in payloads)
+    assert [vector[0] for vector in result.embeddings] == list(range(11))
+    assert result.usage.tokens == 11

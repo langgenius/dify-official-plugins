@@ -1,0 +1,125 @@
+identity:
+  name: feishu_list_messages
+  author: langgenius
+  label:
+    en_US: Read Chat Messages
+    zh_Hans: 读取群聊消息
+    ja_JP: チャットメッセージを読み取る
+    ko_KR: 채팅 메시지 읽기
+description:
+  human:
+    en_US: Read recent messages in a chat
+    zh_Hans: 读取群聊中的近期消息
+    ja_JP: チャットの最近のメッセージを読み取る
+    ko_KR: 채팅의 최근 메시지 읽기
+  llm: Read messages of a Feishu chat, newest first. Optional start_time / end_time narrow the window.
+parameters:
+- name: chat_id
+  type: string
+  required: true
+  form: llm
+  label:
+    en_US: Chat ID
+    zh_Hans: 群聊 ID
+    ja_JP: チャット ID
+    ko_KR: 채팅 ID
+  human_description:
+    en_US: chat_id from List Chats.
+    zh_Hans: chat_id from List Chats.
+    ja_JP: 「チャット一覧」で取得した chat_id。
+    ko_KR: 채팅 목록에서 얻은 chat_id입니다.
+  llm_description: chat_id from List Chats.
+- name: start_time
+  type: string
+  required: false
+  form: llm
+  label:
+    en_US: From
+    zh_Hans: 开始时间
+    ja_JP: 開始日時
+    ko_KR: 시작
+  human_description:
+    en_US: Optional ISO 8601 time.
+    zh_Hans: Optional ISO 8601 time.
+    ja_JP: 任意。ISO 8601 形式の日時。
+    ko_KR: ISO 8601 시간입니다(선택 사항).
+  llm_description: Optional ISO 8601 time.
+- name: end_time
+  type: string
+  required: false
+  form: llm
+  label:
+    en_US: To
+    zh_Hans: 结束时间
+    ja_JP: 終了日時
+    ko_KR: 종료
+  human_description:
+    en_US: Optional ISO 8601 time.
+    zh_Hans: Optional ISO 8601 time.
+    ja_JP: 任意。ISO 8601 形式の日時。
+    ko_KR: ISO 8601 시간입니다(선택 사항).
+  llm_description: Optional ISO 8601 time.
+- name: timezone
+  type: string
+  required: false
+  form: llm
+  label:
+    en_US: Time zone
+    zh_Hans: 时区
+    ja_JP: タイムゾーン
+    ko_KR: 시간대
+  human_description:
+    en_US: IANA time zone for times given without an offset, e.g. Asia/Shanghai or Asia/Tokyo. Default UTC.
+    zh_Hans: IANA time zone for times given without an offset, e.g. Asia/Shanghai or Asia/Tokyo. Default UTC.
+    ja_JP: オフセットなしで指定された時刻に適用する IANA タイムゾーン。例：Asia/Shanghai または Asia/Tokyo。デフォルトは UTC です。
+    ko_KR: '오프셋 없이 입력된 시간에 적용할 IANA 시간대입니다. 예: Asia/Shanghai 또는 Asia/Tokyo. 기본값은 UTC입니다.'
+  llm_description: IANA time zone for times given without an offset, e.g. Asia/Shanghai or Asia/Tokyo. Default UTC.
+- name: page_size
+  type: number
+  required: false
+  form: llm
+  label:
+    en_US: Page size
+    zh_Hans: 每页数量
+    ja_JP: ページサイズ
+    ko_KR: 페이지 크기
+  human_description:
+    en_US: How many items to return.
+    zh_Hans: How many items to return.
+    ja_JP: 返す件数。
+    ko_KR: 반환할 항목 수입니다.
+  llm_description: How many items to return.
+  default: 20
+- name: page_token
+  type: string
+  required: false
+  form: llm
+  label:
+    en_US: Page token
+    zh_Hans: 分页标记
+    ja_JP: ページトークン
+    ko_KR: 페이지 토큰
+  human_description:
+    en_US: page_token from the previous result, to get the next page.
+    zh_Hans: page_token from the previous result, to get the next page.
+    ja_JP: 前回の結果の page_token。次のページを取得する場合に指定します。
+    ko_KR: 이전 결과의 page_token으로, 다음 페이지를 가져올 때 사용합니다.
+  llm_description: page_token from the previous result, to get the next page.
+output_schema:
+  type: object
+  properties:
+    items:
+      type: array
+      items:
+        type: object
+    page_token:
+      type: string
+    success:
+      type: boolean
+      description: True when the tool finished; false when it stopped with an error
+    error:
+      type: string
+      description: Why the tool stopped, empty on success
+extra:
+  python:
+    source: tools/list_messages.py

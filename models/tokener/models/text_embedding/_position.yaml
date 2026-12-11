@@ -3,3 +3,8 @@
 - "text-embedding-3-large"
 - "text-embedding-3-small"
 - "text-embedding-ada-002"
+- "text-embedding-v3"
+- "text-embedding-v4"
+- "embed-english-v3"
+- "embed-multilingual-v3"
+- "embed-v4"

@@ -1,0 +1,9 @@
+model: "whisper-1"
+label:
+  en_US: "whisper-1"
+  zh_Hans: "whisper-1"
+model_type: speech2text
+model_properties:
+  file_upload_limit: 25
+  supported_file_extensions: "flac,m4a,mp3,mp4,mpeg,mpga,ogg,wav,webm"
+deprecated: false
