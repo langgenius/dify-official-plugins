@@ -1,0 +1,50 @@
+background: '#111111'
+configurate_methods:
+  - predefined-model
+description:
+  en_US: Vuto 2 AI model provider (https://vuto.ai)
+extra:
+  python:
+    model_sources:
+      - models/llm/llm.py
+    provider_source: provider/vuto.py
+help:
+  title:
+    en_US: Get your API key from Vuto
+  url:
+    en_US: https://vuto.ai/console/keys
+icon_large:
+  en_US: icon.svg
+icon_large_dark:
+  en_US: icon-dark.svg
+icon_small:
+  en_US: icon.svg
+icon_small_dark:
+  en_US: icon-dark.svg
+label:
+  en_US: Vuto
+models:
+  llm:
+    position: models/llm/_position.yaml
+    predefined:
+      - models/llm/*.yaml
+provider: vuto
+provider_credential_schema:
+  credential_form_schemas:
+    - label:
+        en_US: API Key
+      placeholder:
+        en_US: Enter your Vuto API key
+      required: true
+      type: secret-input
+      variable: api_key
+    - default: https://vuto.ai/v2
+      label:
+        en_US: API Base URL
+      placeholder:
+        en_US: Enter your API Base URL
+      required: false
+      type: text-input
+      variable: endpoint_url
+supported_model_types:
+  - llm

@@ -1,0 +1,59 @@
+model: vuto-2
+label:
+  en_US: Vuto 2
+model_type: llm
+features:
+  - vision
+  - document
+  - agent-thought
+  - tool-call
+  - multi-tool-call
+  - stream-tool-call
+model_properties:
+  mode: chat
+  context_size: 524288
+parameter_rules:
+  - name: temperature
+    use_template: temperature
+    type: float
+    default: 1
+    min: 0
+    max: 2
+  - name: top_p
+    use_template: top_p
+    type: float
+    default: 1
+    min: 0
+    max: 1
+  - name: max_tokens
+    use_template: max_tokens
+    type: int
+    default: 16384
+    min: 1
+    max: 16384
+  - name: response_format
+    label:
+      en_US: Response Format
+    type: string
+    help:
+      en_US: specifying the format that the model must output
+    required: false
+    options:
+      - text
+      - json_object
+  - name: reasoning_effort
+    label:
+      en_US: Reasoning Effort
+    type: string
+    help:
+      en_US: constrains effort on reasoning for reasoning models
+    required: false
+    options:
+      - low
+      - medium
+      - high
+pricing:
+  input: "1.00"
+  output: "4.00"
+  unit: "0.000001"
+  currency: USD
