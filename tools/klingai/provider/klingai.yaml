@@ -1,0 +1,51 @@
+identity:
+  author: "klingai"
+  name: "klingai"
+  label:
+    en_US: "Kling AI"
+    zh_Hans: "可灵 AI"
+  description:
+    en_US: "Official Kling AI video and image generation tools for Dify"
+    zh_Hans: "可灵 AI（Kling AI）官方视频与图像生成工具"
+  icon: icon.svg
+  icon_dark: icon-dark.svg
+  tags:
+    - videos
+    - image
+    - productivity
+credentials_for_provider:
+  kling_domain:
+    type: select
+    required: true
+    default: "ai"
+    label:
+      en_US: Region
+      zh_Hans: 服务区域
+    options:
+      - value: "ai"
+        label:
+          en_US: "Global (api-singapore.klingai.com)"
+          zh_Hans: "国际站 (kling.ai)"
+      - value: "com"
+        label:
+          en_US: "Mainland China (api-beijing.klingai.com)"
+          zh_Hans: "国内站 (klingai.com)"
+  kling_api_key:
+    type: secret-input
+    required: true
+    label:
+      en_US: Kling AI API Key
+      zh_Hans: 可灵 AI API Key
+    help:
+      en_US: "Get your key at https://kling.ai/dev/api-key (Global) or https://klingai.com/dev/api-key (China)"
+      zh_Hans: "前往 https://klingai.com/dev/api-key（国内）或 https://kling.ai/dev/api-key（国际）获取"
+    placeholder:
+      en_US: "Enter your Kling AI API Key"
+      zh_Hans: "请输入 Kling AI API Key"
+    url: "https://kling.ai/dev/api-key"
+tools:
+  - tools/klingai_video.yaml
+  - tools/klingai_image.yaml
+extra:
+  python:
+    source: provider/klingai.py

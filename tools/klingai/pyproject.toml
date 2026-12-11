@@ -1,0 +1,22 @@
+[project]
+name = "klingai"
+version = "0.0.1"
+description = "Kling AI video and image generation plugin for Dify"
+readme = "README.md"
+authors = [
+    { name = "Kling AI", email = "chenweibiao@kling.ai" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "dify_plugin>=0.10.2",
+    "requests>=2.32.3",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0.0",
+]
+
+[build-system]
+requires = ["uv_build>=0.12.10,<0.13.0"]
+build-backend = "uv_build"
