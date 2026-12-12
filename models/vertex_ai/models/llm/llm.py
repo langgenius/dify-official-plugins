@@ -11,6 +11,7 @@ from urllib.parse import urljoin, urlsplit
 
 import anthropic
 import charset_normalizer
+import google.auth
 import google.auth.transport.requests
 import requests
 from PIL import Image
@@ -172,11 +173,15 @@ logger = logging.getLogger(__name__)
 
 
 def _model_route(model: str) -> str:
-    """Return the backend route for a model id ("anthropic" | "mistral" | "gemini")."""
+    """Return the backend route for a model id ("anthropic" | "mistral" | "responses" | "gemini")."""
     if "claude" in model:
         return "anthropic"
     if "mistral" in model or "codestral" in model:
         return "mistral"
+    if model.startswith("muse-"):
+        # Meta Muse partner models are served via the Responses API
+        # (publishers/meta/v1/responses), not generateContent.
+        return "responses"
     return "gemini"
 
 
@@ -385,6 +390,10 @@ class VertexAiLargeLanguageModel(LargeLanguageModel):
             )
         if route == "mistral":
             return self._generate_mistral(model, credentials, prompt_messages, model_parameters, tools, stop, stream, user)
+        if route == "responses":
+            return self._generate_muse_responses(
+                model, credentials, prompt_messages, model_parameters, tools, stop, stream, user
+            )
         return self._generate(model, credentials, prompt_messages, model_parameters, tools, stop, stream, user)
 
     def _generate_anthropic(
@@ -1162,6 +1171,14 @@ class VertexAiLargeLanguageModel(LargeLanguageModel):
                 self._generate_anthropic(model, credentials, [ping_message], {"max_tokens": 5}, stream=False)
             elif route == "mistral":
                 self._generate_mistral(model, credentials, [ping_message], {"max_tokens": 5}, stream=False)
+            elif route == "responses":
+                self._generate_muse_responses(
+                    model,
+                    credentials,
+                    [ping_message],
+                    {"max_output_tokens": 16, "reasoning_effort": "minimal"},
+                    stream=False,
+                )
             else:
                 self._generate(model, credentials, [ping_message], {"max_tokens_to_sample": 5}, stream=False)
         except Exception as ex:
@@ -1440,6 +1457,368 @@ class VertexAiLargeLanguageModel(LargeLanguageModel):
                 config=config
             )
             return self._handle_generate_response(model, credentials, response, prompt_messages)
+
+    def _get_access_token(self, credentials: dict) -> str:
+        """Return a Google OAuth access token for raw REST calls (Muse path).
+
+        Uses the configured service-account key when present, otherwise
+        Application Default Credentials. Tokens are refreshed only when the
+        cached credentials are not currently valid.
+        """
+        scopes = ["https://www.googleapis.com/auth/cloud-platform"]
+        service_account_info = decode_service_account_info(credentials)
+        if service_account_info:
+            gcp_credentials = service_account.Credentials.from_service_account_info(
+                service_account_info, scopes=scopes
+            )
+        else:
+            try:
+                gcp_credentials, _ = google.auth.default(scopes=scopes)
+            except Exception as ex:
+                raise InvokeAuthorizationError(
+                    f"Application Default Credentials error: {ex}"
+                ) from ex
+        if not getattr(gcp_credentials, "valid", False):
+            gcp_credentials.refresh(google.auth.transport.requests.Request())
+        token = getattr(gcp_credentials, "token", None)
+        if not token:
+            raise InvokeAuthorizationError("Failed to obtain a Google access token")
+        return token
+
+    def _muse_image_url(self, content: Any) -> str:
+        """Resolve an image block to an ``input_image`` URL for the Responses API."""
+        if content.base64_data:
+            mime_type = content.mime_type or (
+                f"image/{content.format.lower()}" if getattr(content, "format", None) else "image/png"
+            )
+            return f"data:{mime_type};base64,{content.base64_data}"
+        if getattr(content, "url", None):
+            if content.url.startswith("data:"):
+                return content.url
+            raw = _fetch_attachment(content.url, GEMINI_MAX_INLINE_BYTES)
+            mime_type = content.mime_type
+            if not mime_type:
+                try:
+                    with Image.open(io.BytesIO(raw)) as img:
+                        mime_type = f"image/{img.format.lower()}"
+                except Exception as ex:
+                    raise InvokeBadRequestError(
+                        f"Failed to read image from url {_redact_url(content.url)}, {ex}"
+                    ) from ex
+            return f"data:{mime_type};base64,{base64.b64encode(raw).decode('utf-8')}"
+        raise InvokeBadRequestError("Image attachment carries neither data nor url")
+
+    @staticmethod
+    def _muse_tool_calls_from_output(output_items: list[dict]) -> list[AssistantPromptMessage.ToolCall]:
+        tool_calls = []
+        for item in output_items:
+            if item.get("type") != "function_call":
+                continue
+            name = str(item.get("name") or "")
+            tool_calls.append(
+                AssistantPromptMessage.ToolCall(
+                    id=str(item.get("call_id") or item.get("id") or name),
+                    type="function",
+                    function=AssistantPromptMessage.ToolCall.ToolCallFunction(
+                        name=name,
+                        arguments=str(item.get("arguments") or "{}"),
+                    ),
+                )
+            )
+        return tool_calls
+
+    def _generate_muse_responses(
+        self,
+        model: str,
+        credentials: dict,
+        prompt_messages: list[PromptMessage],
+        model_parameters: dict,
+        tools: Optional[list[PromptMessageTool]] = None,
+        stop: Optional[list[str]] = None,
+        stream: bool = True,
+        user: Optional[str] = None,
+    ) -> Union[LLMResult, Generator]:
+        """Invoke a Meta Muse model via the Vertex Responses API.
+
+        Muse models are managed APIs served statelessly at
+        ``publishers/meta/v1/responses`` on the global endpoint; the
+        configured Vertex location is intentionally ignored (global only).
+        ``stop`` sequences are not supported by the Responses API and are
+        not forwarded.
+        """
+        from ._muse_responses import build_request_payload, map_http_status_error, parse_sse_events
+
+        project_id = credentials["vertex_project_id"]
+        token = self._get_access_token(credentials)
+        payload = build_request_payload(
+            model=model,
+            prompt_messages=prompt_messages,
+            model_parameters=model_parameters,
+            tools=tools,
+            stream=stream,
+            image_url_resolver=self._muse_image_url,
+        )
+        url = (
+            f"https://aiplatform.googleapis.com/v1/projects/{project_id}"
+            f"/locations/global/publishers/meta/v1/responses"
+        )
+        headers = {
+            "Authorization": f"Bearer {token}",
+            "Content-Type": "application/json",
+        }
+        try:
+            response = requests.post(url, json=payload, headers=headers, stream=True, timeout=600)
+        except requests.RequestException as ex:
+            raise InvokeConnectionError(f"[vertex_ai] Muse request connection failed: {ex}") from ex
+
+        if response.status_code != 200:
+            try:
+                body = b"".join(response.iter_content(chunk_size=65536, decode_content=True))[:65536]
+            except Exception:
+                body = b""
+            response.close()
+            raise map_http_status_error(response.status_code, body.decode("utf-8", errors="ignore"))
+
+        if stream:
+            return self._handle_muse_stream_response(model, credentials, response, prompt_messages)
+
+        try:
+            data = response.json()
+        except ValueError as ex:
+            raise InvokeError(f"[vertex_ai] Muse returned invalid JSON: {ex}") from ex
+        finally:
+            response.close()
+        if not isinstance(data, dict):
+            raise InvokeError("[vertex_ai] Muse returned a non-object response")
+        return self._handle_muse_response(model, credentials, data, prompt_messages)
+
+    def _handle_muse_response(
+        self, model: str, credentials: dict, data: dict, prompt_messages: list[PromptMessage]
+    ) -> LLMResult:
+        """Build an LLMResult from a non-streaming Responses API payload."""
+        from ._muse_responses import RESPONSES_OUTPUT_KEY, extract_output_text
+
+        output_items = data.get("output") or []
+        if not isinstance(output_items, list):
+            output_items = []
+        text, summaries = extract_output_text(output_items)
+
+        content = ""
+        if summaries:
+            content += "<think>\n\n" + "".join(summaries) + "\n\n</think>"
+        content += text
+
+        message = AssistantPromptMessage(
+            content=content,
+            tool_calls=self._muse_tool_calls_from_output(output_items),
+            # Complete provider output (reasoning items included) for
+            # stateless multi-turn replay on the next request.
+            opaque_body={RESPONSES_OUTPUT_KEY: output_items} if output_items else None,
+        )
+
+        usage_data = data.get("usage")
+        if isinstance(usage_data, dict) and usage_data:
+            prompt_tokens = int(usage_data.get("input_tokens") or 0)
+            completion_tokens = int(usage_data.get("output_tokens") or 0)
+        else:
+            prompt_tokens = self.get_num_tokens(model, credentials, prompt_messages)
+            completion_tokens = self.get_num_tokens(model, credentials, [message])
+        usage = self._calc_response_usage(model, credentials, prompt_tokens, completion_tokens)
+
+        return LLMResult(
+            model=str(data.get("model") or model),
+            prompt_messages=prompt_messages,
+            message=message,
+            usage=usage,
+        )
+
+    def _handle_muse_stream_response(
+        self, model: str, credentials: dict, response: Any, prompt_messages: list[PromptMessage]
+    ) -> Generator:
+        """Yield LLMResultChunks from a Muse Responses SSE stream.
+
+        Reasoning summary deltas are wrapped in a single <think> block via an
+        explicit state machine (open tag once, raw deltas, close tag at the
+        first text/tool/terminal boundary) — never per-delta wrapping.
+        """
+        from ._muse_responses import (
+            RESPONSES_OUTPUT_KEY,
+            map_failed_event_error,
+            parse_sse_events,
+        )
+
+        index = 0
+        is_thinking = False
+        yielded_any = False
+        terminal_yielded = False
+        tool_accumulator: dict[Any, dict[str, str]] = {}
+
+        def make_chunk(
+            content: str = "",
+            tool_calls: Optional[list[AssistantPromptMessage.ToolCall]] = None,
+            finish_reason: Optional[str] = None,
+            usage: Any = None,
+            opaque_body: Any = None,
+        ) -> LLMResultChunk:
+            nonlocal index
+            chunk = LLMResultChunk(
+                model=model,
+                prompt_messages=prompt_messages,
+                delta=LLMResultChunkDelta(
+                    index=index,
+                    message=AssistantPromptMessage(
+                        content=content,
+                        tool_calls=tool_calls or [],
+                        opaque_body=opaque_body,
+                    ),
+                    finish_reason=finish_reason,
+                    usage=usage,
+                ),
+            )
+            index += 1
+            return chunk
+
+        try:
+            for event in parse_sse_events(response.iter_lines(decode_unicode=True)):
+                event_type = str(event.get("type") or "")
+
+                if event_type == "response.reasoning_summary_text.delta":
+                    delta_text = str(event.get("delta") or "")
+                    if not delta_text:
+                        continue
+                    if not is_thinking:
+                        is_thinking = True
+                        yielded_any = True
+                        yield make_chunk(content="<think>\n\n" + delta_text)
+                    else:
+                        yielded_any = True
+                        yield make_chunk(content=delta_text)
+                    continue
+
+                if event_type == "response.output_text.delta":
+                    delta_text = str(event.get("delta") or "")
+                    if not delta_text:
+                        continue
+                    if is_thinking:
+                        is_thinking = False
+                        yielded_any = True
+                        yield make_chunk(content="\n\n</think>")
+                    yielded_any = True
+                    yield make_chunk(content=delta_text)
+                    continue
+
+                if event_type == "response.output_item.added":
+                    item = event.get("item") or {}
+                    if isinstance(item, dict) and item.get("type") == "function_call":
+                        output_index = event.get("output_index")
+                        tool_accumulator[output_index] = {
+                            "call_id": str(item.get("call_id") or item.get("id") or ""),
+                            "name": str(item.get("name") or ""),
+                            "arguments": str(item.get("arguments") or ""),
+                        }
+                    continue
+
+                if event_type == "response.function_call_arguments.delta":
+                    output_index = event.get("output_index")
+                    slot = tool_accumulator.setdefault(
+                        output_index, {"call_id": "", "name": "", "arguments": ""}
+                    )
+                    slot["arguments"] += str(event.get("delta") or "")
+                    continue
+
+                if event_type == "response.output_item.done":
+                    item = event.get("item") or {}
+                    if isinstance(item, dict) and item.get("type") == "function_call":
+                        output_index = event.get("output_index")
+                        slot = tool_accumulator.setdefault(
+                            output_index, {"call_id": "", "name": "", "arguments": ""}
+                        )
+                        # The done item is authoritative over accumulated deltas.
+                        slot["call_id"] = str(item.get("call_id") or item.get("id") or slot["call_id"])
+                        slot["name"] = str(item.get("name") or slot["name"])
+                        if item.get("arguments"):
+                            slot["arguments"] = str(item["arguments"])
+                    continue
+
+                if event_type in ("response.completed", "response.incomplete"):
+                    terminal = event.get("response") or {}
+                    if not isinstance(terminal, dict):
+                        terminal = {}
+                    output_items = terminal.get("output") or []
+                    if not isinstance(output_items, list):
+                        output_items = []
+                    # Prefer the completed snapshot for tool calls; fall back
+                    # to the streamed accumulator when it is missing/empty.
+                    tool_calls = self._muse_tool_calls_from_output(output_items)
+                    if not tool_calls and tool_accumulator:
+                        tool_calls = [
+                            AssistantPromptMessage.ToolCall(
+                                id=slot["call_id"] or slot["name"],
+                                type="function",
+                                function=AssistantPromptMessage.ToolCall.ToolCallFunction(
+                                    name=slot["name"],
+                                    arguments=slot["arguments"] or "{}",
+                                ),
+                            )
+                            for slot in tool_accumulator.values()
+                        ]
+                    usage_data = terminal.get("usage") or {}
+                    if isinstance(usage_data, dict) and usage_data:
+                        prompt_tokens = int(usage_data.get("input_tokens") or 0)
+                        completion_tokens = int(usage_data.get("output_tokens") or 0)
+                    else:
+                        prompt_tokens = self.get_num_tokens(model, credentials, prompt_messages)
+                        completion_tokens = 0
+                    usage = self._calc_response_usage(model, credentials, prompt_tokens, completion_tokens)
+                    if tool_calls:
+                        finish_reason: Optional[str] = "tool_calls"
+                    elif event_type == "response.incomplete":
+                        finish_reason = "length"
+                    else:
+                        finish_reason = "stop"
+                    closing = "\n\n</think>" if is_thinking else ""
+                    is_thinking = False
+                    yielded_any = True
+                    terminal_yielded = True
+                    yield make_chunk(
+                        content=closing,
+                        tool_calls=tool_calls,
+                        finish_reason=finish_reason,
+                        usage=usage,
+                        opaque_body={RESPONSES_OUTPUT_KEY: output_items} if output_items else None,
+                    )
+                    continue
+
+                if event_type == "response.failed":
+                    terminal = event.get("response") or {}
+                    raise map_failed_event_error(
+                        terminal.get("error") if isinstance(terminal, dict) else None
+                    )
+
+                if event_type in ("response.error", "error"):
+                    raise map_failed_event_error(event.get("error") or event)
+                # All other events (created/in_progress/deltas for parts we
+                # do not surface) are intentionally ignored.
+        except InvokeError:
+            raise
+        except requests.RequestException as ex:
+            raise InvokeConnectionError(f"[vertex_ai] Muse stream connection failed: {ex}") from ex
+        finally:
+            response.close()
+
+        if terminal_yielded:
+            return
+        if not yielded_any:
+            raise InvokeServerUnavailableError("[vertex_ai] Muse stream ended without a response")
+
+        # Abnormal termination after content was delivered: emit a terminal
+        # chunk so downstream consumers still receive finish + usage signals.
+        usage = self._calc_response_usage(model, credentials, 0, 0)
+        yield make_chunk(
+            content="\n\n</think>" if is_thinking else "",
+            finish_reason=None,
+            usage=usage,
+        )
 
     @staticmethod
     def _calculate_tokens_from_usage_metadata(

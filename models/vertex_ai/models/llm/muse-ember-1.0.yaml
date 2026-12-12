@@ -1,0 +1,47 @@
+# https://docs.cloud.google.com/gemini/platform/models/partner-models/meta/muse-ember-1-0
+# Served via the Responses API at publishers/meta/v1/responses (global endpoint).
+model: muse-ember-1.0
+label:
+  en_US: Muse Ember 1.0
+model_type: llm
+features:
+  - agent-thought
+  - tool-call
+  - multi-tool-call
+  - stream-tool-call
+  - vision
+  - structured-output
+model_properties:
+  mode: chat
+  context_size: 1048576
+parameter_rules:
+  - name: reasoning_effort
+    label:
+      en_US: Reasoning Effort
+    type: string
+    required: false
+    default: medium
+    options:
+      - minimal
+      - low
+      - medium
+      - high
+      - xhigh
+      - max
+    help:
+      en_US: Controls reasoning effort on Vertex AI. Reasoning cannot be disabled.
+  - name: max_output_tokens
+    use_template: max_tokens
+    default: 8192
+    min: 1
+    max: 524288
+  - name: json_schema
+    use_template: json_schema
+# https://cloud.google.com/model-garden/partner-models/pricing (Meta, global)
+# Priced at the <=200K input tier; inputs above 200K bill $0.30/$1.50 per 1M
+# tokens (single-rate display in Dify is an estimate for long contexts).
+pricing:
+  input: '0.10'
+  output: '0.50'
+  unit: '0.000001'
+  currency: USD
