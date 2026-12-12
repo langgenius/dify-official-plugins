@@ -371,6 +371,66 @@ def test_embedding_batching_limits():
     assert len(embeddings) == 30
 
 
+def test_stream_multi_part_terminal_chunk_single_finish():
+    llm = _llm()
+    chunks = [
+        _response(
+            [types.Part(text="one"), types.Part(text="two")],
+            finish_reason=types.FinishReason.STOP,
+        )
+    ]
+    out = list(
+        llm._handle_generate_stream_response(
+            "gemini-2.5-flash", CREDS, iter(chunks), [UserPromptMessage(content="hi")], "", Mock()
+        )
+    )
+    finished = [c for c in out if c.delta.finish_reason]
+    assert len(finished) == 1
+    assert finished[0].delta.usage is not None
+
+
+def test_stream_empty_parts_finish_reason_preserved():
+    llm = _llm()
+    first = _response([types.Part(text="partial")], finish_reason=None)
+    terminal_empty = types.GenerateContentResponse(
+        candidates=[types.Candidate(content=None, finish_reason=types.FinishReason.STOP)],
+        usage_metadata=types.GenerateContentResponseUsageMetadata(
+            prompt_token_count=3, candidates_token_count=2
+        ),
+    )
+    out = list(
+        llm._handle_generate_stream_response(
+            "gemini-2.5-flash", CREDS, iter([first, terminal_empty]),
+            [UserPromptMessage(content="hi")], "", Mock(),
+        )
+    )
+    assert out[0].delta.message.content == "partial"
+    assert out[-1].delta.finish_reason == str(types.FinishReason.STOP)
+
+
+def test_nonstream_thought_image_not_surfaced():
+    llm = _llm()
+    thought_png = base64.b64encode(b"thought").decode()
+    final_png = base64.b64encode(b"final").decode()
+    response = _response(
+        [
+            types.Part(
+                inline_data=types.Blob(mime_type="image/png", data=base64.b64decode(thought_png)),
+                thought=True,
+            ),
+            types.Part(
+                inline_data=types.Blob(mime_type="image/png", data=base64.b64decode(final_png)),
+            ),
+        ]
+    )
+    result = llm._handle_generate_response("gemini-3.1-flash-image", CREDS, response, [UserPromptMessage(content="draw")])
+    content = result.message.content
+    assert isinstance(content, list)
+    images = [c for c in content if isinstance(c, ImagePromptMessageContent)]
+    assert len(images) == 1
+    assert images[0].base64_data == final_png
+
+
 def test_transport_error_maps_to_connection_error():
     import requests
 
@@ -378,6 +438,23 @@ def test_transport_error_maps_to_connection_error():
 
     result = _llm()._transform_invoke_error(requests.ConnectionError("dns failed"))
     assert isinstance(result, InvokeConnectionError)
+
+
+def test_url_image_mime_sniffed_from_bytes(monkeypatch):
+    import io as _io
+
+    from PIL import Image as PILImage
+
+    buf = _io.BytesIO()
+    PILImage.new("RGB", (1, 1), color="red").save(buf, format="PNG")
+    png_bytes = buf.getvalue()
+    monkeypatch.setattr(llm_module, "_fetch_attachment", Mock(return_value=png_bytes))
+    llm = _llm()
+    message = UserPromptMessage(content=[ImagePromptMessageContent(url="https://files.example/x", format="", mime_type="")])
+    content = llm._format_message_to_genai_content(message)
+    inline = content["parts"][0]["inline_data"]
+    assert inline["mime_type"] == "image/png"
+    assert inline["data"] == base64.b64encode(png_bytes).decode()
 
 
 def test_embedding_short_response_raises():

@@ -293,6 +293,101 @@ def test_http_error_mapped_before_stream(monkeypatch):
         _llm()._generate_muse_responses(MODEL, CREDS, [UserPromptMessage(content="hi")], {}, stream=True)
 
 
+def test_nonstream_failed_status_raises(monkeypatch):
+    from dify_plugin.errors.model import InvokeServerUnavailableError
+
+    _patch_post(
+        monkeypatch,
+        FakeHTTPResponse(
+            json_data={
+                "status": "failed",
+                "model": MODEL,
+                "error": {"code": "server_error", "message": " exploded "},
+                "output": [],
+            }
+        ),
+    )
+    with pytest.raises(InvokeServerUnavailableError):
+        _llm()._generate_muse_responses(MODEL, CREDS, [UserPromptMessage(content="hi")], {}, stream=False)
+
+
+def test_nonstream_incomplete_filters_partial_calls(monkeypatch):
+    output = [
+        {"type": "message", "content": [{"type": "output_text", "text": "partial answer"}]},
+        {"type": "function_call", "call_id": "call_9", "name": "get_weather", "arguments": '{"ci', "status": "incomplete"},
+    ]
+    _patch_post(
+        monkeypatch,
+        FakeHTTPResponse(
+            json_data={"status": "incomplete", "model": MODEL, "output": output, "usage": {"input_tokens": 3, "output_tokens": 4}}
+        ),
+    )
+    result = _llm()._generate_muse_responses(MODEL, CREDS, [UserPromptMessage(content="hi")], {}, stream=False)
+    assert result.message.content == "partial answer"
+    assert result.message.tool_calls == []
+    stored = result.message.opaque_body[RESPONSES_OUTPUT_KEY]
+    assert all(item.get("type") != "function_call" for item in stored)
+
+
+def test_nonstream_refusal_text_surfaced(monkeypatch):
+    output = [
+        {"type": "message", "content": [{"type": "refusal", "refusal": "I cannot help with that."}]}
+    ]
+    _patch_post(
+        monkeypatch,
+        FakeHTTPResponse(json_data={"status": "completed", "model": MODEL, "output": output, "usage": {"input_tokens": 1, "output_tokens": 2}}),
+    )
+    result = _llm()._generate_muse_responses(MODEL, CREDS, [UserPromptMessage(content="hi")], {}, stream=False)
+    assert result.message.content == "I cannot help with that."
+
+
+def test_stream_incomplete_partial_call_not_emitted(monkeypatch):
+    output = [
+        {"type": "message", "content": [{"type": "output_text", "text": "working"}]},
+        {"type": "function_call", "call_id": "call_9", "name": "get_weather", "arguments": '{"ci', "status": "incomplete"},
+    ]
+    lines = _stream_lines("response.incomplete", output=output, include_tools=False)
+    _patch_post(monkeypatch, FakeHTTPResponse(lines=lines))
+    chunks = list(_llm()._generate_muse_responses(MODEL, CREDS, [UserPromptMessage(content="hi")], {}, stream=True))
+    terminal = chunks[-1]
+    assert terminal.delta.finish_reason == "length"
+    assert terminal.delta.message.tool_calls == []
+
+
+def test_stream_refusal_delta_surfaced(monkeypatch):
+    lines = [
+        'data: {"type": "response.refusal.delta", "delta": "I cannot", "output_index": 0}',
+        "",
+        'data: {"type": "response.refusal.delta", "delta": " help with that.", "output_index": 0}',
+        "",
+        'data: {"type": "response.completed", "response": {"status": "completed", "model": "muse-spark-1.3", "output": [], "usage": {"input_tokens": 1, "output_tokens": 2}}}',
+        "",
+    ]
+    _patch_post(monkeypatch, FakeHTTPResponse(lines=lines))
+    chunks = list(_llm()._generate_muse_responses(MODEL, CREDS, [UserPromptMessage(content="hi")], {}, stream=True))
+    text = "".join(c.delta.message.content for c in chunks if isinstance(c.delta.message.content, str))
+    assert text == "I cannot help with that."
+    assert chunks[-1].delta.finish_reason == "stop"
+
+
+def test_arguments_dict_serialized_as_json():
+    from models.llm.llm import VertexAiLargeLanguageModel as _LLM
+
+    calls = _LLM._muse_tool_calls_from_output(
+        [{"type": "function_call", "call_id": "c1", "name": "f", "arguments": {"city": "Porto"}}]
+    )
+    assert calls[0].function.arguments == '{"city": "Porto"}'
+
+
+def test_sse_bytes_lines_decoded_utf8():
+    lines = [
+        'data: {"type": "response.output_text.delta", "delta": "café ☕"}'.encode("utf-8"),
+        b"",
+    ]
+    events = list(parse_sse_events(lines))
+    assert events[0]["delta"] == "café ☕"
+
+
 def test_failed_event_mapped(monkeypatch):
     lines = [
         'data: {"type": "response.failed", "response": {"status": "failed", "error": {"code": "rate_limit_exceeded", "message": "too many"}}}',

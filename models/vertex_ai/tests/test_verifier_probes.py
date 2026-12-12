@@ -250,7 +250,11 @@ def test_nanobanana_21_keeps_thinking_and_pro_image_drops_it(monkeypatch):
 
     assert banana_config.thinking_config.thinking_level == types.ThinkingLevel.MEDIUM
     assert banana_config.thinking_config.include_thoughts is True
-    assert pro_image_config.thinking_config is None
+    # Pro Image always thinks at HIGH server-side: the level is dropped but
+    # include_thoughts (which omits intermediate thought parts) is honored.
+    assert pro_image_config.thinking_config is not None
+    assert pro_image_config.thinking_config.thinking_level is None
+    assert pro_image_config.thinking_config.include_thoughts is True
 
 
 class _EmbeddingClient:

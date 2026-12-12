@@ -26,6 +26,8 @@ parameter_rules:
       - "5:4"
       - "4:5"
       - "21:9"
+      - "1:8"
+      - "8:1"
     label:
       en_US: Aspect ratio
       zh_Hans: 宽高比
@@ -46,6 +48,16 @@ parameter_rules:
     help:
       en_US: Resolution of the generated images. Defaults to 1K.
       zh_Hans: 生成图片的分辨率。默认为 1K。
+  - name: include_thoughts
+    type: boolean
+    required: true
+    default: true
+    label:
+      en_US: Include thoughts
+      zh_Hans: 返回思考过程
+    help:
+      en_US: This model always thinks at the HIGH level and returns intermediate thought parts by default; set false to omit them. The thinking level cannot be changed.
+      zh_Hans: 该模型始终以 HIGH 层级思考，默认返回中间思考部分；设为 false 可省略。思考层级无法更改。
   - name: grounding
     type: boolean
     required: true

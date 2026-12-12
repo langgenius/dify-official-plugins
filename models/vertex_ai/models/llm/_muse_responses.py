@@ -250,7 +250,15 @@ def parse_sse_events(lines: Iterable[str]) -> Iterator[dict[str, Any]]:
             raise InvokeError(f"Invalid SSE payload from Muse endpoint: {ex}") from ex
         return parsed if isinstance(parsed, dict) else None
 
-    for line in lines:
+    for raw_line in lines:
+        # SSE is UTF-8 by specification; decode bytes explicitly instead of
+        # relying on the response encoding (requests defaults to ISO-8859-1
+        # for text/* without a charset, corrupting non-ASCII deltas).
+        line = (
+            raw_line.decode("utf-8", errors="replace")
+            if isinstance(raw_line, (bytes, bytearray))
+            else raw_line
+        )
         if line == "":
             event = flush()
             if event is not None:
@@ -305,8 +313,14 @@ def extract_output_text(output_items: list[dict[str, Any]]) -> tuple[str, list[s
         item_type = item.get("type")
         if item_type == "message":
             for part in item.get("content") or []:
-                if isinstance(part, dict) and part.get("type") in ("output_text", "text"):
+                if not isinstance(part, dict):
+                    continue
+                if part.get("type") in ("output_text", "text"):
                     text_parts.append(str(part.get("text") or ""))
+                elif part.get("type") == "refusal":
+                    # Refusals are ordinary model output the user must see;
+                    # dropping them would read as a blank successful answer.
+                    text_parts.append(str(part.get("refusal") or ""))
         elif item_type == "reasoning":
             for summary in item.get("summary") or []:
                 if isinstance(summary, dict) and summary.get("type") == "summary_text":

@@ -97,8 +97,9 @@ IMAGE_MODELS_WITHOUT_THINKING_CONFIG = {
     "gemini-3.1-flash-image-preview",
     "gemini-3.1-flash-image",
     "gemini-3.1-flash-lite-image",
-    "gemini-3-pro-image",
     "gemini-nano-banana-3",
+    # Always thinks at HIGH server-side; only include_thoughts is honored.
+    "gemini-3-pro-image",
 }
 GEMINI_4_MODELS = {"gemini-4-carbon", "gemini-4-neon", "gemini-4-hydrogen"}
 # Models that reject sampling parameters (temperature/top_p/top_k et al.):
@@ -639,21 +640,22 @@ class VertexAiLargeLanguageModel(LargeLanguageModel):
         first_loop = True
         for message in prompt_messages:
             if isinstance(message, SystemPromptMessage):
-                # Content may be a list of blocks; only plain strings can be stripped in place.
+                # Content may be a list of blocks; never mutate the caller's
+                # message object — accumulate into a local instead.
                 if isinstance(message.content, str):
-                    message.content = message.content.strip()
+                    system_text = message.content.strip()
                 else:
-                    message.content = "".join(
+                    system_text = "".join(
                         content.data
                         for content in message.content
                         if isinstance(content, TextPromptMessageContent)
                     )
                 if first_loop:
-                    system = message.content
+                    system = system_text
                     first_loop = False
                 else:
                     system += "\n"
-                    system += message.content
+                    system += system_text
         last_user_message = next(
             (message for message in reversed(prompt_messages) if isinstance(message, UserPromptMessage)), None
         )
@@ -1321,9 +1323,15 @@ class VertexAiLargeLanguageModel(LargeLanguageModel):
             tools_config.append(self._convert_tools_to_genai_tool(tools))
 
         # Build config
-        # Some image models do not support thinking config (Nano Banana 2.1 does)
+        # Some image models reject thinking levels/budgets but honor
+        # include_thoughts (e.g. omitting intermediate thought parts);
+        # preserve only that flag for them (Nano Banana 2.1 keeps full config).
         if model in IMAGE_MODELS_WITHOUT_THINKING_CONFIG:
-            thinking_config = {}
+            thinking_config = (
+                {"include_thoughts": thinking_config["include_thoughts"]}
+                if "include_thoughts" in thinking_config
+                else {}
+            )
         if thinking_config:
             # Handle thinking_level conversion for Gemini 3
             thinking_level_str = thinking_config.get("thinking_level")
@@ -1515,13 +1523,17 @@ class VertexAiLargeLanguageModel(LargeLanguageModel):
             if item.get("type") != "function_call":
                 continue
             name = str(item.get("name") or "")
+            raw_arguments = item.get("arguments")
+            arguments = (
+                json.dumps(raw_arguments) if isinstance(raw_arguments, dict) else str(raw_arguments or "{}")
+            )
             tool_calls.append(
                 AssistantPromptMessage.ToolCall(
                     id=str(item.get("call_id") or item.get("id") or name),
                     type="function",
                     function=AssistantPromptMessage.ToolCall.ToolCallFunction(
                         name=name,
-                        arguments=str(item.get("arguments") or "{}"),
+                        arguments=arguments,
                     ),
                 )
             )
@@ -1573,7 +1585,7 @@ class VertexAiLargeLanguageModel(LargeLanguageModel):
 
         if response.status_code != 200:
             try:
-                body = b"".join(response.iter_content(chunk_size=65536, decode_content=True))[:65536]
+                body = b"".join(response.iter_content(chunk_size=65536))[:65536]
             except Exception:
                 body = b""
             response.close()
@@ -1596,11 +1608,29 @@ class VertexAiLargeLanguageModel(LargeLanguageModel):
         self, model: str, credentials: dict, data: dict, prompt_messages: list[PromptMessage]
     ) -> LLMResult:
         """Build an LLMResult from a non-streaming Responses API payload."""
-        from ._muse_responses import RESPONSES_OUTPUT_KEY, extract_output_text
+        from ._muse_responses import RESPONSES_OUTPUT_KEY, extract_output_text, map_failed_event_error
+
+        status = str(data.get("status") or "")
+        if status == "failed":
+            # A failed response must never read as a successful answer (this
+            # path also backs credential validation).
+            raise map_failed_event_error(data.get("error"))
 
         output_items = data.get("output") or []
         if not isinstance(output_items, list):
             output_items = []
+        if status == "incomplete":
+            # Drop truncated function calls (partial arguments) from both
+            # the result and the replay snapshot.
+            output_items = [
+                item
+                for item in output_items
+                if not (
+                    isinstance(item, dict)
+                    and item.get("type") == "function_call"
+                    and item.get("status") not in (None, "completed")
+                )
+            ]
         text, summaries = extract_output_text(output_items)
 
         content = ""
@@ -1679,7 +1709,7 @@ class VertexAiLargeLanguageModel(LargeLanguageModel):
             return chunk
 
         try:
-            for event in parse_sse_events(response.iter_lines(decode_unicode=True)):
+            for event in parse_sse_events(response.iter_lines(decode_unicode=False)):
                 event_type = str(event.get("type") or "")
 
                 if event_type == "response.reasoning_summary_text.delta":
@@ -1695,7 +1725,7 @@ class VertexAiLargeLanguageModel(LargeLanguageModel):
                         yield make_chunk(content=delta_text)
                     continue
 
-                if event_type == "response.output_text.delta":
+                if event_type in ("response.output_text.delta", "response.refusal.delta"):
                     delta_text = str(event.get("delta") or "")
                     if not delta_text:
                         continue
@@ -1747,10 +1777,23 @@ class VertexAiLargeLanguageModel(LargeLanguageModel):
                     output_items = terminal.get("output") or []
                     if not isinstance(output_items, list):
                         output_items = []
+                    if event_type == "response.incomplete":
+                        # Never emit or replay truncated function calls: a
+                        # call cut off by max_output_tokens carries partial
+                        # arguments that must not execute (or persist).
+                        output_items = [
+                            item
+                            for item in output_items
+                            if not (
+                                isinstance(item, dict)
+                                and item.get("type") == "function_call"
+                                and item.get("status") not in (None, "completed")
+                            )
+                        ]
                     # Prefer the completed snapshot for tool calls; fall back
                     # to the streamed accumulator when it is missing/empty.
                     tool_calls = self._muse_tool_calls_from_output(output_items)
-                    if not tool_calls and tool_accumulator:
+                    if not tool_calls and tool_accumulator and event_type == "response.completed":
                         tool_calls = [
                             AssistantPromptMessage.ToolCall(
                                 id=slot["call_id"] or slot["name"],
@@ -1770,10 +1813,10 @@ class VertexAiLargeLanguageModel(LargeLanguageModel):
                         prompt_tokens = self.get_num_tokens(model, credentials, prompt_messages)
                         completion_tokens = 0
                     usage = self._calc_response_usage(model, credentials, prompt_tokens, completion_tokens)
-                    if tool_calls:
-                        finish_reason: Optional[str] = "tool_calls"
-                    elif event_type == "response.incomplete":
-                        finish_reason = "length"
+                    if event_type == "response.incomplete":
+                        finish_reason: Optional[str] = "length"
+                    elif tool_calls:
+                        finish_reason = "tool_calls"
                     else:
                         finish_reason = "stop"
                     closing = "\n\n</think>" if is_thinking else ""
@@ -1917,7 +1960,9 @@ class VertexAiLargeLanguageModel(LargeLanguageModel):
                         inline_data = part.inline_data
                         mime_type = inline_data.mime_type
                         data = inline_data.data
-                        if mime_type and data and mime_type.startswith("image/"):
+                        # Thought-marked image parts are intermediate drafts,
+                        # not final output images: never surface them as such.
+                        if mime_type and data and mime_type.startswith("image/") and not part.thought:
                             mime_subtype = mime_type.split("/", maxsplit=1)[-1]
                             # Switch to list content for image responses
                             if isinstance(assistant_prompt_message.content, str):
@@ -2011,6 +2056,7 @@ class VertexAiLargeLanguageModel(LargeLanguageModel):
         terminal_yielded = False
         last_usage_metadata = None
         block_reason = None
+        last_finish_reason = None
         try:
             for chunk in response:
                 chunk_usage_metadata = getattr(chunk, "usage_metadata", None)
@@ -2026,14 +2072,19 @@ class VertexAiLargeLanguageModel(LargeLanguageModel):
 
                 candidate = chunk.candidates[0]
 
+                candidate_finish = getattr(candidate, "finish_reason", None)
+                if candidate_finish:
+                    last_finish_reason = candidate_finish
+
                 if not hasattr(candidate, 'content') or not candidate.content or not candidate.content.parts:
                     continue
 
                 # Check if this is the final chunk
                 has_finish_reason = hasattr(candidate, "finish_reason") and candidate.finish_reason
 
-                for part in candidate.content.parts:
+                for part_index, part in enumerate(candidate.content.parts):
                     assistant_prompt_message = AssistantPromptMessage(content="", tool_calls=[])
+                    skip_part = False
 
                     # Check for function call
                     if hasattr(part, 'function_call') and part.function_call:
@@ -2063,7 +2114,11 @@ class VertexAiLargeLanguageModel(LargeLanguageModel):
                         inline_data = part.inline_data
                         mime_type = inline_data.mime_type
                         data = inline_data.data
-                        if mime_type and data and mime_type.startswith("image/"):
+                        if getattr(part, "thought", None) is True:
+                            # Intermediate thought images are not final output
+                            # images; never surface them as such.
+                            skip_part = True
+                        elif mime_type and data and mime_type.startswith("image/"):
                             mime_subtype = mime_type.split("/", maxsplit=1)[-1]
                             assistant_prompt_message = AssistantPromptMessage(
                                 content=[
@@ -2088,9 +2143,14 @@ class VertexAiLargeLanguageModel(LargeLanguageModel):
                             is_thinking = False
                         assistant_prompt_message.content += part.text
 
+                    if skip_part:
+                        continue
+
                     index += 1
 
-                    if not has_finish_reason:
+                    # Only the last part of a finish chunk is terminal;
+                    # earlier parts stream normally (one finish signal total).
+                    if not has_finish_reason or part_index < len(candidate.content.parts) - 1:
                         yielded_any = True
                         yield LLMResultChunk(
                             model=model,
@@ -2212,7 +2272,7 @@ class VertexAiLargeLanguageModel(LargeLanguageModel):
             delta=LLMResultChunkDelta(
                 index=index + 1,
                 message=AssistantPromptMessage(content="\n\n</think>" if is_thinking else ""),
-                finish_reason=None,
+                finish_reason=str(last_finish_reason) if last_finish_reason else None,
                 usage=usage,
             ),
         )
@@ -2248,20 +2308,31 @@ class VertexAiLargeLanguageModel(LargeLanguageModel):
         """
         mime_type = getattr(content, "mime_type", None)
         data: Optional[str] = content.base64_data
+        raw_bytes: Optional[bytes] = None
         if not data and getattr(content, "url", None):
             url = content.url
             if url.startswith("data:"):
                 header, _, data = url.partition(",")
                 mime_type = mime_type or (header[len("data:"):].split(";")[0] or None)
             else:
-                raw = _fetch_attachment(url, GEMINI_MAX_INLINE_BYTES)
-                data = base64.b64encode(raw).decode("utf-8")
+                raw_bytes = _fetch_attachment(url, GEMINI_MAX_INLINE_BYTES)
+                data = base64.b64encode(raw_bytes).decode("utf-8")
         if not data:
             raise InvokeBadRequestError(
                 f"Attachment ({content.type}) carries neither data nor url"
             )
         if not mime_type and content.type == PromptMessageContentType.IMAGE and getattr(content, "format", None):
             mime_type = f"image/{content.format.lower()}"
+        if not mime_type and raw_bytes and content.type == PromptMessageContentType.IMAGE:
+            # Sniff the format from the fetched bytes (parity with the
+            # Claude/Muse paths) instead of failing on a missing field.
+            try:
+                with Image.open(io.BytesIO(raw_bytes)) as img:
+                    mime_type = f"image/{img.format.lower()}"
+            except Exception as ex:
+                raise InvokeBadRequestError(
+                    f"Failed to read image from url {_redact_url(content.url)}, {ex}"
+                ) from ex
         if not mime_type:
             raise InvokeBadRequestError(f"Missing mime_type for {content.type} attachment")
         return {"inline_data": {"mime_type": mime_type, "data": data}}

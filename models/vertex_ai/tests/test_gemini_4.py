@@ -114,14 +114,48 @@ def test_nano_banana_21_keeps_thinking_and_strips_sampling(monkeypatch):
     assert config.image_config.image_size == "2K"
 
 
-def test_gemini_3_pro_image_wipes_thinking_config(monkeypatch):
+def test_gemini_3_pro_image_preserves_include_thoughts_only(monkeypatch):
+    # Pro Image always thinks at HIGH (level cannot be set), but
+    # include_thoughts=false omits intermediate thought parts — it must survive.
     _, config = _capture_config(
         monkeypatch,
         "gemini-3-pro-image",
-        {"include_thoughts": True, "thinking_level": "High", "max_output_tokens": 32768},
+        {"include_thoughts": False, "thinking_level": "High", "max_output_tokens": 32768},
     )
-    assert config.thinking_config is None
+    assert config.thinking_config is not None
+    assert config.thinking_config.include_thoughts is False
+    assert config.thinking_config.thinking_level is None
     assert config.response_modalities == ["TEXT", "IMAGE"]
+
+
+def test_flash_image_preserves_include_thoughts(monkeypatch):
+    _, config = _capture_config(
+        monkeypatch,
+        "gemini-3.1-flash-image",
+        {"include_thoughts": False, "thinking_level": "High", "max_output_tokens": 32768},
+    )
+    assert config.thinking_config is not None
+    assert config.thinking_config.include_thoughts is False
+    assert config.thinking_config.thinking_level is None
+
+
+def test_lite_image_documented_limits():
+    schema = _load("gemini-3.1-flash-lite-image")
+    assert schema["model_properties"]["context_size"] == 65536
+    rules = {r["name"]: r for r in schema["parameter_rules"]}
+    assert rules["max_output_tokens"]["max"] == 4096
+    assert rules["max_output_tokens"]["default"] == 4096
+    assert rules["resolution"]["options"] == ["1K"]
+
+
+def test_pro_image_documented_limits():
+    schema = _load("gemini-3-pro-image")
+    assert schema["model_properties"]["context_size"] == 65536
+    rules = {r["name"]: r for r in schema["parameter_rules"]}
+    assert rules["max_output_tokens"]["max"] == 32768
+    assert "include_thoughts" in rules
+    assert "thinking_level" not in rules
+    assert "gemini-3-pro-image" in llm.IMAGE_MODELS_WITHOUT_THINKING_CONFIG
 
 
 @pytest.mark.parametrize(
@@ -134,19 +168,6 @@ def test_nano_banana_models_registered(model):
     schema = _load(model)
     assert schema["model"] == model
     assert "structured-output" not in schema["features"]
-
-
-def test_image_model_documented_limits():
-    # Lite Image: 65,536 input / 4,096 output / 1K only (Vertex docs).
-    lite = _load("gemini-3.1-flash-lite-image")
-    assert lite["model_properties"]["context_size"] == 65536
-    lite_rules = {r["name"]: r for r in lite["parameter_rules"]}
-    assert lite_rules["max_output_tokens"]["max"] == 4096
-    assert lite_rules["max_output_tokens"]["default"] == 4096
-    assert lite_rules["resolution"]["options"] == ["1K"]
-    # Pro Image: 65,536 input / 32,768 output (Vertex docs).
-    pro = _load("gemini-3-pro-image")
-    assert pro["model_properties"]["context_size"] == 65536
 
 
 def test_nano_banana_3_sampling_stripped_and_no_thinking_rules():
