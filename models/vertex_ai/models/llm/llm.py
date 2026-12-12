@@ -5,7 +5,6 @@ import ipaddress
 import json
 import logging
 import socket
-import time
 from collections.abc import Generator, Mapping, Sequence
 from typing import Any, Optional, Union, cast
 from urllib.parse import urljoin, urlsplit
@@ -26,8 +25,7 @@ from anthropic.types import (
     MessageStreamEvent,
 )
 from mistralai.gcp.client import MistralGCP
-from dify_plugin.entities.model import PriceType
-from dify_plugin.entities.model.llm import LLMResult, LLMResultChunk, LLMResultChunkDelta, LLMUsage
+from dify_plugin.entities.model.llm import LLMResult, LLMResultChunk, LLMResultChunkDelta
 from dify_plugin.entities.model.message import (
     AssistantPromptMessage,
     DocumentPromptMessageContent,
@@ -52,8 +50,11 @@ from dify_plugin.errors.model import (
 from dify_plugin.interfaces.model.large_language_model import LargeLanguageModel
 from google import genai
 from google.api_core import exceptions
+from google.genai import errors as genai_errors
 from google.genai import types
 from google.oauth2 import service_account
+
+from models.common import decode_service_account_info, map_api_status_error, map_transport_error
 
 GLOBAL_ONLY_MODELS_DEFAULT = [
     "gemini-2.5-computer-use-preview-10-2025",
@@ -64,6 +65,7 @@ GLOBAL_ONLY_MODELS_DEFAULT = [
     "gemini-3-flash-preview",
     "gemini-3-pro-preview",
     "gemini-3.1-flash-lite-preview",
+    "gemini-3.1-flash-lite",
     "gemini-3.1-pro-preview",
     "gemini-3.1-flash-image-preview",
     "gemini-3.1-flash-image",
@@ -104,6 +106,8 @@ CLAUDE_ADAPTIVE_THINKING_DEFAULT_MODELS = ("claude-sonnet-5",)
 CLAUDE_MAX_DOCUMENT_BYTES = 20 * 1024 * 1024
 # Documents from every turn are re-sent, so also bound their encoded total.
 CLAUDE_MAX_REQUEST_ATTACHMENT_BYTES = 30 * 1024 * 1024
+# Gemini inline parts are recommended to stay at or below 20 MB per part.
+GEMINI_MAX_INLINE_BYTES = 20 * 1024 * 1024
 
 # Cloud metadata endpoints outside the link-local range (Alibaba Cloud, AWS IPv6).
 METADATA_NETWORKS = (ipaddress.ip_network("100.100.100.200/32"), ipaddress.ip_network("fd00:ec2::254/128"))
@@ -124,9 +128,22 @@ CLAUDE_ERROR_TYPE_MAPPING: dict[str, type[InvokeError]] = {
 }
 CLAUDE_STATUS_MAPPING: dict[int, type[InvokeError]] = {
     413: InvokeBadRequestError,
+    500: InvokeServerUnavailableError,
+    502: InvokeServerUnavailableError,
+    503: InvokeServerUnavailableError,
+    504: InvokeServerUnavailableError,
 }
 
 logger = logging.getLogger(__name__)
+
+
+def _model_route(model: str) -> str:
+    """Return the backend route for a model id ("anthropic" | "mistral" | "gemini")."""
+    if "claude" in model:
+        return "anthropic"
+    if "mistral" in model or "codestral" in model:
+        return "mistral"
+    return "gemini"
 
 
 def _is_claude_model(model: str, model_ids: Sequence[str]) -> bool:
@@ -171,9 +188,9 @@ def _check_attachment_url(url: str) -> None:
         raise InvokeBadRequestError(f"Attachment url {_redact_url(url)} points to a link-local or metadata address")
 
 
-def _fetch_claude_attachment(url: str) -> bytes:
+def _fetch_attachment(url: str, max_bytes: int) -> bytes:
     """
-    Download an attachment for a Claude request
+    Download a URL attachment, bounded to ``max_bytes`` decoded bytes.
 
     Only http(s) is allowed and hosts that resolve to link-local or cloud metadata
     addresses are refused, re-checked on every redirect. Private addresses stay
@@ -181,6 +198,7 @@ def _fetch_claude_attachment(url: str) -> bytes:
     check resolves the host separately from the request, so it does not stop DNS
     rebinding.
     """
+    too_large = f"Attachment is larger than {max_bytes // (1024 * 1024)} MB"
     try:
         for _ in range(MAX_ATTACHMENT_REDIRECTS + 1):
             _check_attachment_url(url)
@@ -189,13 +207,13 @@ def _fetch_claude_attachment(url: str) -> bytes:
                     url = urljoin(url, response.headers["Location"])
                     continue
                 response.raise_for_status()
-                if int(response.headers.get("Content-Length") or 0) > CLAUDE_MAX_DOCUMENT_BYTES:
-                    raise InvokeBadRequestError(_document_too_large_message())
+                if int(response.headers.get("Content-Length") or 0) > max_bytes:
+                    raise InvokeBadRequestError(too_large)
                 data = bytearray()
                 for chunk in response.iter_content(chunk_size=1024 * 1024):
                     data.extend(chunk)
-                    if len(data) > CLAUDE_MAX_DOCUMENT_BYTES:
-                        raise InvokeBadRequestError(_document_too_large_message())
+                    if len(data) > max_bytes:
+                        raise InvokeBadRequestError(too_large)
                 return bytes(data)
     except InvokeBadRequestError:
         raise
@@ -204,6 +222,16 @@ def _fetch_claude_attachment(url: str) -> bytes:
             f"Failed to fetch attachment from url {_redact_url(url)} ({type(ex).__name__})"
         ) from None
     raise InvokeBadRequestError(f"Attachment url {_redact_url(url)} redirected too many times")
+
+
+def _fetch_claude_attachment(url: str) -> bytes:
+    """Download a Claude attachment (20 MiB cap, Claude-flavored size message)."""
+    try:
+        return _fetch_attachment(url, CLAUDE_MAX_DOCUMENT_BYTES)
+    except InvokeBadRequestError as ex:
+        if "Attachment is larger than" in str(ex):
+            raise InvokeBadRequestError(_document_too_large_message()) from ex
+        raise
 
 
 def _truncated_tool_call_message() -> str:
@@ -316,11 +344,12 @@ class VertexAiLargeLanguageModel(LargeLanguageModel):
         :param user: unique user id
         :return: full response or stream response chunk generator result
         """
-        if "claude" in model:
+        route = _model_route(model)
+        if route == "anthropic":
             return self._generate_anthropic(
                 model, credentials, prompt_messages, model_parameters, tools, stop, stream, user
             )
-        if "mistral" in model or "codestral" in model:
+        if route == "mistral":
             return self._generate_mistral(model, credentials, prompt_messages, model_parameters, tools, stop, stream, user)
         return self._generate(model, credentials, prompt_messages, model_parameters, tools, stop, stream, user)
 
@@ -347,13 +376,7 @@ class VertexAiLargeLanguageModel(LargeLanguageModel):
         :param stream: is stream response
         :return: full response or stream response chunk generator result
         """
-        service_account_info = (
-            json.loads(base64.b64decode(service_account_key))
-            if (
-                service_account_key := credentials.get("vertex_service_account_key", "")
-            )
-            else None
-        )
+        service_account_info = decode_service_account_info(credentials)
         project_id = credentials["vertex_project_id"]
         SCOPES = ["https://www.googleapis.com/auth/cloud-platform"]
         token = ""
@@ -565,40 +588,6 @@ class VertexAiLargeLanguageModel(LargeLanguageModel):
             # Map mid-stream API errors (rate limits, overload, ...) to their Dify error types.
             raise self._transform_invoke_error(ex) from ex
 
-    def _calc_claude_response_usage(
-        self, model: str, credentials: dict, prompt_tokens: int, completion_tokens: int
-    ) -> LLMUsage:
-        """
-        Calculate response usage
-
-        :param model: model name
-        :param credentials: model credentials
-        :param prompt_tokens: prompt tokens
-        :param completion_tokens: completion tokens
-        :return: usage
-        """
-        prompt_price_info = self.get_price(
-            model=model, credentials=credentials, price_type=PriceType.INPUT, tokens=prompt_tokens
-        )
-        completion_price_info = self.get_price(
-            model=model, credentials=credentials, price_type=PriceType.OUTPUT, tokens=completion_tokens
-        )
-        usage = LLMUsage(
-            prompt_tokens=prompt_tokens,
-            prompt_unit_price=prompt_price_info.unit_price,
-            prompt_price_unit=prompt_price_info.unit,
-            prompt_price=prompt_price_info.total_amount,
-            completion_tokens=completion_tokens,
-            completion_unit_price=completion_price_info.unit_price,
-            completion_price_unit=completion_price_info.unit,
-            completion_price=completion_price_info.total_amount,
-            total_tokens=prompt_tokens + completion_tokens,
-            total_price=prompt_price_info.total_amount + completion_price_info.total_amount,
-            currency=prompt_price_info.currency,
-            latency=time.perf_counter() - self.started_at,
-        )
-        return usage
-
     def _convert_claude_prompt_messages(self, prompt_messages: list[PromptMessage]) -> tuple[str, list[dict]]:
         """
         Convert prompt messages to dict list and system
@@ -607,7 +596,15 @@ class VertexAiLargeLanguageModel(LargeLanguageModel):
         first_loop = True
         for message in prompt_messages:
             if isinstance(message, SystemPromptMessage):
-                message.content = message.content.strip()
+                # Content may be a list of blocks; only plain strings can be stripped in place.
+                if isinstance(message.content, str):
+                    message.content = message.content.strip()
+                else:
+                    message.content = "".join(
+                        content.data
+                        for content in message.content
+                        if isinstance(content, TextPromptMessageContent)
+                    )
                 if first_loop:
                     system = message.content
                     first_loop = False
@@ -792,13 +789,7 @@ class VertexAiLargeLanguageModel(LargeLanguageModel):
         :param user: unique user id
         :return: full response or stream response chunk generator result
         """
-        service_account_info = (
-            json.loads(base64.b64decode(service_account_key))
-            if (
-                service_account_key := credentials.get("vertex_service_account_key", "")
-            )
-            else None
-        )
+        service_account_info = decode_service_account_info(credentials)
         project_id = credentials["vertex_project_id"]
         SCOPES = ["https://www.googleapis.com/auth/cloud-platform"]
         token = None
@@ -855,7 +846,21 @@ class VertexAiLargeLanguageModel(LargeLanguageModel):
                     sub_messages.append({"type": "text", "text": message_content.data})
                 elif message_content.type == PromptMessageContentType.IMAGE:
                     message_content = cast(ImagePromptMessageContent, message_content)
-                    sub_messages.append({"type": "image_url", "image_url": {"url": message_content.data}})
+                    url = message_content.data or message_content.url or ""
+                    if message_content.base64_data:
+                        mime_type = message_content.mime_type or f"image/{message_content.format.lower()}"
+                        url = f"data:{mime_type};base64,{message_content.base64_data}"
+                    sub_messages.append({"type": "image_url", "image_url": {"url": url}})
+                elif message_content.type in (
+                    PromptMessageContentType.DOCUMENT,
+                    PromptMessageContentType.AUDIO,
+                    PromptMessageContentType.VIDEO,
+                ):
+                    # Never drop attachments silently: the model would answer
+                    # without the file the user actually sent.
+                    raise InvokeBadRequestError(
+                        f"Mistral on Vertex AI does not support {message_content.type.value} attachments"
+                    )
             return {"role": "user", "content": sub_messages}
         elif isinstance(message, AssistantPromptMessage):
             message = cast(AssistantPromptMessage, message)
@@ -875,7 +880,12 @@ class VertexAiLargeLanguageModel(LargeLanguageModel):
             return {"role": "system", "content": message.content}
         elif isinstance(message, ToolPromptMessage):
             message = cast(ToolPromptMessage, message)
-            return {"role": "tool", "content": message.content, "tool_call_id": message.tool_call_id, "name": message.name}
+            tool_content = message.content
+            if isinstance(tool_content, list):
+                tool_content = "".join(
+                    c.data for c in tool_content if c.type == PromptMessageContentType.TEXT
+                )
+            return {"role": "tool", "content": tool_content, "tool_call_id": message.tool_call_id, "name": message.name}
         else:
             raise ValueError(f"Got unknown type {message}")
 
@@ -1033,8 +1043,10 @@ class VertexAiLargeLanguageModel(LargeLanguageModel):
                     usage=usage,
                 ),
             )
+        except InvokeError:
+            raise
         except Exception as ex:
-            raise InvokeError(str(ex))
+            raise self._transform_invoke_error(ex) from ex
 
     def get_num_tokens(
         self,
@@ -1110,7 +1122,15 @@ class VertexAiLargeLanguageModel(LargeLanguageModel):
 
         enum_values = schema.get("enum")
         if enum_values and isinstance(enum_values, list):
-            schema_kwargs["enum"] = [str(value) for value in enum_values]
+            # types.Schema enum entries are strings; coercing numbers/bools via
+            # str() would silently change their type. Only coerce for STRING
+            # schemas (targeted repair; wave B switches to native JSON schema).
+            if schema_type == types.Type.STRING:
+                schema_kwargs["enum"] = [str(value) for value in enum_values]
+            else:
+                string_values = [value for value in enum_values if isinstance(value, str)]
+                if string_values:
+                    schema_kwargs["enum"] = string_values
 
         if nullable or schema.get("nullable") is True:
             schema_kwargs["nullable"] = True
@@ -1185,11 +1205,18 @@ class VertexAiLargeLanguageModel(LargeLanguageModel):
         :return:
         """
         try:
-            ping_message = SystemPromptMessage(content="ping")
-            if "mistral" in model or "codestral" in model:
+            # A user turn formats into non-empty content on every backend; a
+            # system-only ping formats to empty contents/messages and 400s.
+            # stream=False is required: the streaming path returns a lazy
+            # generator that nobody iterates here, so no API call would happen.
+            ping_message = UserPromptMessage(content="ping")
+            route = _model_route(model)
+            if route == "anthropic":
+                self._generate_anthropic(model, credentials, [ping_message], {"max_tokens": 5}, stream=False)
+            elif route == "mistral":
                 self._generate_mistral(model, credentials, [ping_message], {"max_tokens": 5}, stream=False)
             else:
-                self._generate(model, credentials, [ping_message], {"max_tokens_to_sample": 5})
+                self._generate(model, credentials, [ping_message], {"max_tokens_to_sample": 5}, stream=False)
         except Exception as ex:
             raise CredentialsValidateFailedError(str(ex))
 
@@ -1383,13 +1410,7 @@ class VertexAiLargeLanguageModel(LargeLanguageModel):
 
         apply_dify_labels_if_enabled(config_kwargs, credentials)
 
-        service_account_info = (
-            json.loads(base64.b64decode(service_account_key))
-            if (
-                service_account_key := credentials.get("vertex_service_account_key", "")
-            )
-            else None
-        )
+        service_account_info = decode_service_account_info(credentials)
         project_id = credentials["vertex_project_id"]
         global_only_models = self._get_global_only_models(credentials)
         if model in global_only_models:
@@ -1510,12 +1531,30 @@ class VertexAiLargeLanguageModel(LargeLanguageModel):
         assistant_prompt_message = AssistantPromptMessage(content="", tool_calls=[])
         is_thinking = False
         # Access the first candidate and its content parts
+        if not response.candidates:
+            # A blocked prompt (SAFETY/blocklist/...) returns no candidates;
+            # surface it instead of an empty answer.
+            prompt_feedback = getattr(response, "prompt_feedback", None)
+            block_reason = getattr(prompt_feedback, "block_reason", None)
+            if block_reason:
+                raise InvokeBadRequestError(f"Gemini blocked the prompt: {block_reason}")
+            raise InvokeBadRequestError("Gemini returned an empty response (no candidates)")
         if response.candidates and len(response.candidates) > 0:
             candidate = response.candidates[0]
             if candidate.content and candidate.content.parts:
                 for part in candidate.content.parts:
                     # Check for function call
                     if hasattr(part, 'function_call') and part.function_call:
+                        # Close an open think block before the tool call, or
+                        # the tag leaks unclosed into the stored history.
+                        if is_thinking:
+                            if isinstance(assistant_prompt_message.content, list):
+                                assistant_prompt_message.content.append(
+                                    TextPromptMessageContent(data="\n\n</think>")
+                                )
+                            else:
+                                assistant_prompt_message.content += "\n\n</think>"
+                            is_thinking = False
                         # Extract thought_signature and encode it into the ToolCall.id
                         # This allows the signature to persist across requests
                         sig = _extract_thought_signature(part)
@@ -1560,7 +1599,7 @@ class VertexAiLargeLanguageModel(LargeLanguageModel):
                             if part.thought is True and not is_thinking:
                                 assistant_prompt_message.content.append(TextPromptMessageContent(data="<think>\n\n"))
                                 is_thinking = True
-                            elif part.thought is None and is_thinking:
+                            elif not part.thought and is_thinking:
                                 assistant_prompt_message.content.append(TextPromptMessageContent(data="\n\n</think>"))
                                 is_thinking = False
                             assistant_prompt_message.content.append(TextPromptMessageContent(data=part.text))
@@ -1568,10 +1607,18 @@ class VertexAiLargeLanguageModel(LargeLanguageModel):
                             if part.thought is True and not is_thinking:
                                 assistant_prompt_message.content += "<think>\n\n"
                                 is_thinking = True
-                            elif part.thought is None and is_thinking:
+                            elif not part.thought and is_thinking:
                                 assistant_prompt_message.content += "\n\n</think>"
                                 is_thinking = False
                             assistant_prompt_message.content += part.text
+
+        # Force-close a think block still open at the end of the parts
+        # (thought-only replies, thought followed by image/tool parts).
+        if is_thinking:
+            if isinstance(assistant_prompt_message.content, list):
+                assistant_prompt_message.content.append(TextPromptMessageContent(data="\n\n</think>"))
+            elif isinstance(assistant_prompt_message.content, str) and assistant_prompt_message.content:
+                assistant_prompt_message.content += "\n\n</think>"
 
         # Prefer Google's reported usage so we don't recompute prompt_tokens
         # locally on a base64-inlined PDF/audio/video and over-report by orders
@@ -1619,156 +1666,215 @@ class VertexAiLargeLanguageModel(LargeLanguageModel):
         index = -1
         is_first_gemini2_response = True
         is_thinking = False
-        for chunk in response:
-            # GenAI SDK returns GenerateContentResponse objects
-            if not hasattr(chunk, 'candidates') or not chunk.candidates:
-                continue
+        yielded_any = False
+        terminal_yielded = False
+        last_usage_metadata = None
+        block_reason = None
+        try:
+            for chunk in response:
+                chunk_usage_metadata = getattr(chunk, "usage_metadata", None)
+                if chunk_usage_metadata is not None:
+                    last_usage_metadata = chunk_usage_metadata
+                prompt_feedback = getattr(chunk, "prompt_feedback", None)
+                if prompt_feedback is not None and getattr(prompt_feedback, "block_reason", None):
+                    block_reason = prompt_feedback.block_reason
 
-            candidate = chunk.candidates[0]
+                # GenAI SDK returns GenerateContentResponse objects
+                if not hasattr(chunk, 'candidates') or not chunk.candidates:
+                    continue
 
-            if not hasattr(candidate, 'content') or not candidate.content or not candidate.content.parts:
-                continue
+                candidate = chunk.candidates[0]
 
-            for part in candidate.content.parts:
-                assistant_prompt_message = AssistantPromptMessage(content="", tool_calls=[])
-
-                # Check for function call
-                if hasattr(part, 'function_call') and part.function_call:
-                    # Extract thought_signature and encode it into the ToolCall.id
-                    sig = _extract_thought_signature(part)
-                    func_name = part.function_call.name
-                    tool_call_id = _encode_tool_call_id(func_name, sig)
-
-                    assistant_prompt_message.tool_calls.append(
-                        AssistantPromptMessage.ToolCall(
-                            id=tool_call_id,
-                            type="function",
-                            function=AssistantPromptMessage.ToolCall.ToolCallFunction(
-                                name=func_name,
-                                arguments=json.dumps(dict(part.function_call.args)) if hasattr(part.function_call,
-                                                                                               'args') else "{}",
-                            ),
-                        )
-                    )
-                # Check for inline_data (image)
-                elif hasattr(part, 'inline_data') and part.inline_data:
-                    inline_data = part.inline_data
-                    mime_type = inline_data.mime_type
-                    data = inline_data.data
-                    if mime_type and data and mime_type.startswith("image/"):
-                        mime_subtype = mime_type.split("/", maxsplit=1)[-1]
-                        assistant_prompt_message = AssistantPromptMessage(
-                            content=[
-                                ImagePromptMessageContent(
-                                    format=mime_subtype,
-                                    base64_data=base64.b64encode(data).decode(),
-                                    mime_type=mime_type,
-                                    detail=ImagePromptMessageContent.DETAIL.HIGH,
-                                )
-                            ],
-                            tool_calls=[],
-                        )
-                # Check for text
-                elif hasattr(part, 'text') and part.text:
-                    if part.thought is True and not is_thinking:
-                        assistant_prompt_message.content += "<think>\n\n"
-                        is_thinking = True
-                    elif part.thought is None and is_thinking:
-                        assistant_prompt_message.content += "\n\n</think>"
-                        is_thinking = False
-                    assistant_prompt_message.content += part.text
-
-                index += 1
+                if not hasattr(candidate, 'content') or not candidate.content or not candidate.content.parts:
+                    continue
 
                 # Check if this is the final chunk
                 has_finish_reason = hasattr(candidate, "finish_reason") and candidate.finish_reason
 
-                if not has_finish_reason:
-                    yield LLMResultChunk(
-                        model=model,
-                        prompt_messages=prompt_messages,
-                        delta=LLMResultChunkDelta(index=index, message=assistant_prompt_message),
-                    )
-                else:
-                    # Prefer Google's reported usage (see non-stream handler above
-                    # for rationale). The GenAI SDK only populates
-                    # usage_metadata on the terminal chunk, so we only consult
-                    # it inside this finish-reason branch — no risk of reading
-                    # partial usage from intermediate chunks.
-                    chunk_usage_metadata = getattr(chunk, "usage_metadata", None)
-                    if chunk_usage_metadata is not None:
-                        prompt_tokens, completion_tokens = self._calculate_tokens_from_usage_metadata(
-                            chunk_usage_metadata
+                for part in candidate.content.parts:
+                    assistant_prompt_message = AssistantPromptMessage(content="", tool_calls=[])
+
+                    # Check for function call
+                    if hasattr(part, 'function_call') and part.function_call:
+                        # A thought part followed by a tool call must close the
+                        # think block first, or the tag leaks into later turns.
+                        if is_thinking:
+                            assistant_prompt_message.content += "\n\n</think>"
+                            is_thinking = False
+                        # Extract thought_signature and encode it into the ToolCall.id
+                        sig = _extract_thought_signature(part)
+                        func_name = part.function_call.name
+                        tool_call_id = _encode_tool_call_id(func_name, sig)
+
+                        assistant_prompt_message.tool_calls.append(
+                            AssistantPromptMessage.ToolCall(
+                                id=tool_call_id,
+                                type="function",
+                                function=AssistantPromptMessage.ToolCall.ToolCallFunction(
+                                    name=func_name,
+                                    arguments=json.dumps(dict(part.function_call.args)) if hasattr(part.function_call,
+                                                                                                   'args') else "{}",
+                                ),
+                            )
+                        )
+                    # Check for inline_data (image)
+                    elif hasattr(part, 'inline_data') and part.inline_data:
+                        inline_data = part.inline_data
+                        mime_type = inline_data.mime_type
+                        data = inline_data.data
+                        if mime_type and data and mime_type.startswith("image/"):
+                            mime_subtype = mime_type.split("/", maxsplit=1)[-1]
+                            assistant_prompt_message = AssistantPromptMessage(
+                                content=[
+                                    ImagePromptMessageContent(
+                                        format=mime_subtype,
+                                        base64_data=base64.b64encode(data).decode(),
+                                        mime_type=mime_type,
+                                        detail=ImagePromptMessageContent.DETAIL.HIGH,
+                                    )
+                                ],
+                                tool_calls=[],
+                            )
+                    # Check for text
+                    elif hasattr(part, 'text') and part.text:
+                        if part.thought is True and not is_thinking:
+                            assistant_prompt_message.content += "<think>\n\n"
+                            is_thinking = True
+                        elif not part.thought and is_thinking:
+                            # The wire emits thought=false for normal text
+                            # parts (never null), so `is None` never closed.
+                            assistant_prompt_message.content += "\n\n</think>"
+                            is_thinking = False
+                        assistant_prompt_message.content += part.text
+
+                    index += 1
+
+                    if not has_finish_reason:
+                        yielded_any = True
+                        yield LLMResultChunk(
+                            model=model,
+                            prompt_messages=prompt_messages,
+                            delta=LLMResultChunkDelta(index=index, message=assistant_prompt_message),
                         )
                     else:
-                        # Defensive only; same caveat as the non-stream handler.
-                        prompt_tokens = self.get_num_tokens(model, credentials, prompt_messages)
-                        completion_tokens = self.get_num_tokens(model, credentials, [assistant_prompt_message])
-                    usage = self._calc_response_usage(model, credentials, prompt_tokens, completion_tokens)
+                        yielded_any = True
+                        terminal_yielded = True
+                        # Prefer Google's reported usage (see non-stream handler above
+                        # for rationale). The GenAI SDK only populates
+                        # usage_metadata on the terminal chunk, so we only consult
+                        # it inside this finish-reason branch — no risk of reading
+                        # partial usage from intermediate chunks.
+                        if chunk_usage_metadata is not None:
+                            prompt_tokens, completion_tokens = self._calculate_tokens_from_usage_metadata(
+                                chunk_usage_metadata
+                            )
+                        else:
+                            # Defensive only; same caveat as the non-stream handler.
+                            prompt_tokens = self.get_num_tokens(model, credentials, prompt_messages)
+                            completion_tokens = self.get_num_tokens(model, credentials, [assistant_prompt_message])
+                        usage = self._calc_response_usage(model, credentials, prompt_tokens, completion_tokens)
 
-                    # For image responses (list content), skip grounding/reference processing
-                    if isinstance(assistant_prompt_message.content, list):
+                        # Force-close an open think block on the terminal chunk.
+                        if is_thinking and isinstance(assistant_prompt_message.content, str):
+                            assistant_prompt_message.content += "\n\n</think>"
+                            is_thinking = False
+
+                        # For image responses (list content), skip grounding/reference processing
+                        if isinstance(assistant_prompt_message.content, list):
+                            yield LLMResultChunk(
+                                model=model,
+                                prompt_messages=prompt_messages,
+                                delta=LLMResultChunkDelta(
+                                    index=index,
+                                    message=assistant_prompt_message,
+                                    finish_reason=str(candidate.finish_reason) if candidate.finish_reason else None,
+                                    usage=usage,
+                                ),
+                            )
+                            continue
+
+                        # Extract grounding metadata if present
+                        reference_lines = []
+                        grounding_chunks = []
+
+                        try:
+                            if hasattr(candidate, 'grounding_metadata') and candidate.grounding_metadata:
+                                grounding_chunks = candidate.grounding_metadata.grounding_chunks or []
+                        except (AttributeError, TypeError):
+                            pass
+
+                        if grounding_chunks:
+                            for gc in grounding_chunks:
+                                try:
+                                    if hasattr(gc, 'web') and gc.web:
+                                        title = getattr(gc.web, 'title', None)
+                                        uri = getattr(gc.web, 'uri', None)
+                                        if title and uri:
+                                            reference_lines.append(f"<li><a href='{uri}'>{title}</a></li>")
+                                except (AttributeError, TypeError):
+                                    continue
+
+                        if reference_lines:
+                            reference_lines.insert(0, "<ol>")
+                            reference_lines.append("</ol>")
+                            reference_section = "\n\nGrounding Sources\n" + "\n".join(reference_lines)
+                        else:
+                            reference_section = ""
+
+                        if is_first_gemini2_response and model.startswith("gemini-2.") and system_instruction:
+                            integrated_text = f"{assistant_prompt_message.content}"
+                            is_first_gemini2_response = False
+                        else:
+                            integrated_text = f"{assistant_prompt_message.content}{reference_section}"
+
+                        assistant_message_with_refs = AssistantPromptMessage(
+                            content=integrated_text,
+                            tool_calls=assistant_prompt_message.tool_calls
+                        )
+
                         yield LLMResultChunk(
                             model=model,
                             prompt_messages=prompt_messages,
                             delta=LLMResultChunkDelta(
                                 index=index,
-                                message=assistant_prompt_message,
+                                message=assistant_message_with_refs,
                                 finish_reason=str(candidate.finish_reason) if candidate.finish_reason else None,
                                 usage=usage,
                             ),
                         )
-                        continue
+        except InvokeError:
+            raise
+        except Exception as ex:
+            # Map mid-stream API errors (rate limits, overload, ...) to their Dify error types.
+            raise self._transform_invoke_error(ex) from ex
 
-                    # Extract grounding metadata if present
-                    reference_lines = []
-                    grounding_chunks = []
+        if terminal_yielded:
+            return
+        if not yielded_any:
+            # A prompt blocked upstream (SAFETY/blocklist) streams zero
+            # content chunks; surface it instead of an empty stream.
+            if block_reason is not None:
+                raise InvokeBadRequestError(f"Gemini blocked the prompt: {block_reason}")
+            raise InvokeBadRequestError("Gemini returned an empty response (no content received)")
 
-                    try:
-                        if hasattr(candidate, 'grounding_metadata') and candidate.grounding_metadata:
-                            grounding_chunks = candidate.grounding_metadata.grounding_chunks or []
-                    except (AttributeError, TypeError):
-                        pass
-
-                    if grounding_chunks:
-                        for gc in grounding_chunks:
-                            try:
-                                if hasattr(gc, 'web') and gc.web:
-                                    title = getattr(gc.web, 'title', None)
-                                    uri = getattr(gc.web, 'uri', None)
-                                    if title and uri:
-                                        reference_lines.append(f"<li><a href='{uri}'>{title}</a></li>")
-                            except (AttributeError, TypeError):
-                                continue
-
-                    if reference_lines:
-                        reference_lines.insert(0, "<ol>")
-                        reference_lines.append("</ol>")
-                        reference_section = "\n\nGrounding Sources\n" + "\n".join(reference_lines)
-                    else:
-                        reference_section = ""
-
-                    if is_first_gemini2_response and model.startswith("gemini-2.") and system_instruction:
-                        integrated_text = f"{assistant_prompt_message.content}"
-                        is_first_gemini2_response = False
-                    else:
-                        integrated_text = f"{assistant_prompt_message.content}{reference_section}"
-
-                    assistant_message_with_refs = AssistantPromptMessage(
-                        content=integrated_text,
-                        tool_calls=assistant_prompt_message.tool_calls
-                    )
-
-                    yield LLMResultChunk(
-                        model=model,
-                        prompt_messages=prompt_messages,
-                        delta=LLMResultChunkDelta(
-                            index=index,
-                            message=assistant_message_with_refs,
-                            finish_reason=str(candidate.finish_reason) if candidate.finish_reason else None,
-                            usage=usage,
-                        ),
-                    )
+        # The stream ended without a finish_reason chunk (abnormal
+        # termination after content was delivered): emit a terminal chunk so
+        # downstream consumers still receive usage and a finish signal.
+        if last_usage_metadata is not None:
+            prompt_tokens, completion_tokens = self._calculate_tokens_from_usage_metadata(last_usage_metadata)
+        else:
+            prompt_tokens, completion_tokens = 0, 0
+        usage = self._calc_response_usage(model, credentials, prompt_tokens, completion_tokens)
+        yield LLMResultChunk(
+            model=model,
+            prompt_messages=prompt_messages,
+            delta=LLMResultChunkDelta(
+                index=index + 1,
+                message=AssistantPromptMessage(content="\n\n</think>" if is_thinking else ""),
+                finish_reason=None,
+                usage=usage,
+            ),
+        )
 
     def _convert_one_message_to_text(self, message: PromptMessage) -> str:
         """
@@ -1792,6 +1898,33 @@ class VertexAiLargeLanguageModel(LargeLanguageModel):
             raise ValueError(f"Got unknown type {message}")
         return message_text
 
+    def _attachment_to_genai_part(self, content: Any) -> dict:
+        """Convert an image/document/audio/video block to a GenAI inline-data part.
+
+        Content may carry base64 data, a data: URL, or an http(s) URL; URL-only
+        content is downloaded through the SSRF-guarded fetcher instead of being
+        sent with ``data=None`` (the previous behavior for URL attachments).
+        """
+        mime_type = getattr(content, "mime_type", None)
+        data: Optional[str] = content.base64_data
+        if not data and getattr(content, "url", None):
+            url = content.url
+            if url.startswith("data:"):
+                header, _, data = url.partition(",")
+                mime_type = mime_type or (header[len("data:"):].split(";")[0] or None)
+            else:
+                raw = _fetch_attachment(url, GEMINI_MAX_INLINE_BYTES)
+                data = base64.b64encode(raw).decode("utf-8")
+        if not data:
+            raise InvokeBadRequestError(
+                f"Attachment ({content.type}) carries neither data nor url"
+            )
+        if not mime_type and content.type == PromptMessageContentType.IMAGE and getattr(content, "format", None):
+            mime_type = f"image/{content.format.lower()}"
+        if not mime_type:
+            raise InvokeBadRequestError(f"Missing mime_type for {content.type} attachment")
+        return {"inline_data": {"mime_type": mime_type, "data": data}}
+
     def _format_message_to_genai_content(self, message: PromptMessage) -> dict:
         """
         Format a single message into content dict for GenAI SDK
@@ -1813,46 +1946,57 @@ class VertexAiLargeLanguageModel(LargeLanguageModel):
                         PromptMessageContentType.AUDIO,
                         PromptMessageContentType.VIDEO
                     ]:
-                        data = c.base64_data
-                        mime_type = getattr(c, 'mime_type', None)
-                        parts.append({
-                            "inline_data": {
-                                "mime_type": mime_type,
-                                "data": data
-                            }
-                        })
+                        parts.append(self._attachment_to_genai_part(c))
                     else:
                         raise ValueError(f"Unsupported content type: {c.type}")
             return {"role": "user", "parts": parts}
         elif isinstance(message, AssistantPromptMessage):
-            if message.tool_calls:
-                parts = []
-                for tool_call in message.tool_calls:
-                    # Decode thought_signature from ToolCall.id if present
-                    # Falls back to bypass signature if not encoded
-                    _, signature = _decode_tool_call_id(tool_call.id)
-                    if not signature:
-                        signature = DEFAULT_THOUGHT_SIGNATURE
+            parts: list[dict] = []
+            # Preserve the model's own text/image output ahead of function
+            # calls (previously dropped whenever tool_calls were present).
+            if isinstance(message.content, str):
+                if message.content:
+                    parts.append({"text": message.content})
+            elif isinstance(message.content, list):
+                for c in message.content:
+                    if c.type == PromptMessageContentType.TEXT:
+                        parts.append({"text": c.data})
+                    elif c.type == PromptMessageContentType.IMAGE:
+                        parts.append(self._attachment_to_genai_part(c))
+                    else:
+                        raise ValueError(f"Unsupported assistant content type: {c.type}")
+            for tool_call in message.tool_calls or []:
+                # Decode thought_signature from ToolCall.id if present
+                # Falls back to bypass signature if not encoded
+                _, signature = _decode_tool_call_id(tool_call.id)
+                if not signature:
+                    signature = DEFAULT_THOUGHT_SIGNATURE
 
-                    part_dict = {
+                parts.append(
+                    {
                         "function_call": {
                             "name": tool_call.function.name,
-                            "args": json.loads(tool_call.function.arguments),
+                            "args": _parse_claude_tool_input(tool_call.function.arguments),
                         },
                         "thought_signature": signature,
                     }
-                    parts.append(part_dict)
-            else:
-                parts = [{"text": message.content}]
+                )
+            if not parts:
+                parts = [{"text": ""}]
             return {"role": "model", "parts": parts}
         elif isinstance(message, ToolPromptMessage):
+            tool_content = message.content
+            if isinstance(tool_content, list):
+                tool_content = "".join(
+                    c.data for c in tool_content if c.type == PromptMessageContentType.TEXT
+                )
             return {
                 "role": "function",
                 "parts": [
                     {
                         "function_response": {
                             "name": message.name,
-                            "response": {"response": message.content}
+                            "response": {"response": tool_content}
                         }
                     }
                 ]
@@ -1871,6 +2015,22 @@ class VertexAiLargeLanguageModel(LargeLanguageModel):
             )
             if invoke_error:
                 return invoke_error(description=f"[vertex_ai] {invoke_error.description}, {error}")
+        # google-genai raises its own errors.APIError hierarchy (not api_core
+        # subclasses), so the mapping table alone misses every Gemini API error.
+        if isinstance(error, genai_errors.APIError):
+            mapped = map_api_status_error(error, "[vertex_ai]")
+            if mapped is not None:
+                return mapped
+        transport_mapped = map_transport_error(error)
+        if transport_mapped is not None:
+            return transport_mapped
+        # mistralai-gcp SDK errors carry a status_code but no shared base we
+        # can map by type; restrict the generic branch to that SDK's errors so
+        # anthropic subclasses (already handled above) are never hijacked.
+        if type(error).__module__.startswith("mistralai"):
+            mapped = map_api_status_error(error, "[vertex_ai]")
+            if mapped is not None:
+                return mapped
         return super()._transform_invoke_error(error)
 
     @property
@@ -1903,7 +2063,6 @@ class VertexAiLargeLanguageModel(LargeLanguageModel):
             InvokeAuthorizationError: [
                 exceptions.Unauthenticated,
                 exceptions.PermissionDenied,
-                exceptions.Unauthenticated,
                 exceptions.Forbidden,
                 anthropic.AuthenticationError,
             ],

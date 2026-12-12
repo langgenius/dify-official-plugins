@@ -128,6 +128,7 @@ parameter_rules:
     zh_Hans: 让 Gemini 使用代码来解决复杂任务。
 - name: json_schema
   use_template: json_schema
+# Introductory pricing applies through 2026-12-31; $1.50/$7.50 from 2027-01-01.
 pricing:
   input: '0.75'
   output: '3.75'

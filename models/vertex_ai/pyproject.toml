@@ -31,5 +31,5 @@ dev = [
 ]
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
+testpaths = ["tests", "models/tests"]
 pythonpath = ["."]
