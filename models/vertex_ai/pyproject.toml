@@ -11,7 +11,9 @@ dependencies = [
     # current Dify app_id for Vertex AI request labels.
     "dify_plugin>=0.10.2",
     "anthropic[vertex]>=1.4.0",
-    "google-genai>=2.22.0",
+    # >=2.30: parameters_json_schema function declarations + automatic
+    # long-decode continuation for Gemini 4 models.
+    "google-genai>=2.30.0",
     "google-api-core>=2.36.0",
     "google-auth>=2.57.1",
     "google-cloud-aiplatform>=2.1.0",

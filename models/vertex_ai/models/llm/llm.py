@@ -74,11 +74,45 @@ GLOBAL_ONLY_MODELS_DEFAULT = [
     "gemini-3.6-flash",
     "gemini-3.7-flash",
     "gemini-3.8-flash",
+    "gemini-4-carbon",
+    "gemini-4-neon",
+    "gemini-4-hydrogen",
+    "gemini-3-pro-image",
+    "gemini-3.1-flash-lite-image",
+    "gemini-nano-banana-2.1",
+    "gemini-nano-banana-3",
 ]
 IMAGE_GENERATION_MODELS = {
     "gemini-3.1-flash-image-preview",
     "gemini-3.1-flash-image",
+    "gemini-3.1-flash-lite-image",
+    "gemini-3-pro-image",
+    "gemini-nano-banana-2.1",
+    "gemini-nano-banana-3",
 }
+# Image models whose endpoints reject thinkingConfig; it is stripped for these
+# (Nano Banana 2.1 accepts thinking levels, the flash-image family does not).
+IMAGE_MODELS_WITHOUT_THINKING_CONFIG = {
+    "gemini-3.1-flash-image-preview",
+    "gemini-3.1-flash-image",
+    "gemini-3.1-flash-lite-image",
+    "gemini-3-pro-image",
+    "gemini-nano-banana-3",
+}
+GEMINI_4_MODELS = {"gemini-4-carbon", "gemini-4-neon", "gemini-4-hydrogen"}
+# Models that reject sampling parameters (temperature/top_p/top_k et al.):
+# Gemini 4 ignores them server-side but thinking_budget hard-400s, and the
+# Nano Banana 2.1/3 endpoints reject sampling params outright.
+NO_SAMPLING_MODELS = GEMINI_4_MODELS | {
+    "gemini-3.8-flash",
+    "gemini-nano-banana-2.1",
+    "gemini-nano-banana-3",
+}
+# Model families driven by thinking_level (mutually exclusive with budgets).
+THINKING_LEVEL_PREFIXES = ("gemini-3", "gemini-4")
+# The locked google-genai SDK has no ThinkingLevel.XHIGH member; these models
+# get the level on the wire via http_options extra_body instead (see _generate).
+XHIGH_THINKING_MODELS = {"gemini-4-neon", "gemini-4-hydrogen"}
 
 # For more information about the models, please refer to https://ai.google.dev/gemini-api/docs/thinking
 DEFAULT_NO_THINKING_MODELS = ["gemini-2.5-flash-lite"]
@@ -1078,119 +1112,32 @@ class VertexAiLargeLanguageModel(LargeLanguageModel):
         text = "".join((self._convert_one_message_to_text(message) for message in messages))
         return text.rstrip()
 
-    @staticmethod
-    def _convert_json_schema_type_to_genai_type(raw_type: Any) -> tuple[types.Type, bool]:
-        nullable = False
-        if isinstance(raw_type, list):
-            type_candidates = [item for item in raw_type if item != "null"]
-            nullable = len(type_candidates) != len(raw_type)
-            raw_type = type_candidates[0] if type_candidates else "string"
-
-        type_name = str(raw_type or "string").upper()
-        if type_name == "SELECT":
-            type_name = "STRING"
-
-        type_map = {
-            "ARRAY": types.Type.ARRAY,
-            "BOOLEAN": types.Type.BOOLEAN,
-            "INTEGER": types.Type.INTEGER,
-            "NUMBER": types.Type.NUMBER,
-            "OBJECT": types.Type.OBJECT,
-            "STRING": types.Type.STRING,
-        }
-        return type_map.get(type_name, types.Type.STRING), nullable
-
-    @classmethod
-    def _convert_tool_parameter_schema(cls, schema: Mapping[str, Any]) -> types.Schema:
-        raw_type = schema.get("type")
-        if not raw_type:
-            if "properties" in schema:
-                raw_type = "object"
-            elif "items" in schema:
-                raw_type = "array"
-            else:
-                raw_type = "string"
-
-        schema_type, nullable = cls._convert_json_schema_type_to_genai_type(
-            raw_type
-        )
-        schema_kwargs: dict[str, Any] = {"type": schema_type}
-
-        description = schema.get("description")
-        if isinstance(description, str) and description:
-            schema_kwargs["description"] = description
-
-        enum_values = schema.get("enum")
-        if enum_values and isinstance(enum_values, list):
-            # types.Schema enum entries are strings; coercing numbers/bools via
-            # str() would silently change their type. Only coerce for STRING
-            # schemas (targeted repair; wave B switches to native JSON schema).
-            if schema_type == types.Type.STRING:
-                schema_kwargs["enum"] = [str(value) for value in enum_values]
-            else:
-                string_values = [value for value in enum_values if isinstance(value, str)]
-                if string_values:
-                    schema_kwargs["enum"] = string_values
-
-        if nullable or schema.get("nullable") is True:
-            schema_kwargs["nullable"] = True
-
-        if schema_type == types.Type.OBJECT:
-            raw_properties = schema.get("properties", {})
-            if isinstance(raw_properties, Mapping):
-                properties = {
-                    key: cls._convert_tool_parameter_schema(value)
-                    for key, value in raw_properties.items()
-                    if isinstance(key, str) and isinstance(value, Mapping)
-                }
-                if properties:
-                    schema_kwargs["properties"] = properties
-
-            required_params = schema.get("required")
-            if (
-                required_params
-                and isinstance(required_params, list)
-                and all(isinstance(item, str) for item in required_params)
-            ):
-                schema_kwargs["required"] = required_params
-
-        if schema_type == types.Type.ARRAY:
-            raw_items = schema.get("items")
-            if isinstance(raw_items, Mapping):
-                schema_kwargs["items"] = cls._convert_tool_parameter_schema(raw_items)
-
-        return types.Schema(**schema_kwargs)
-
     def _convert_tools_to_genai_tool(self, tools: list[PromptMessageTool]) -> types.Tool:
         """
-        Convert tool messages to genai tools
+        Convert tool messages to genai tools.
 
-        :param tools: tool messages
-        :return: genai tools
+        Since google-genai 2.30 the SDK supports native JSON Schema through
+        ``FunctionDeclaration.parameters_json_schema`` (mutually exclusive
+        with ``parameters``). Passing the Dify tool's JSON Schema object
+        through preserves the original parameter types (integer/number/
+        boolean/array/object, nested items/properties, required, unions,
+        ``$ref``) instead of coercing every property to a string, which the
+        previous hand-rolled converter did. Tools without properties omit
+        the schema entirely.
         """
         tool_declarations = []
         for tool_config in tools:
-            parameters_input_dict = tool_config.parameters
+            parameters_input_dict = tool_config.parameters or {}
             raw_properties = parameters_input_dict.get("properties", {})
-            properties = (
-                {
-                    key: value
-                    for key, value in raw_properties.items()
-                    if isinstance(key, str) and isinstance(value, Mapping)
-                }
-                if isinstance(raw_properties, Mapping)
-                else {}
-            )
-            parameters = (
-                self._convert_tool_parameter_schema(parameters_input_dict)
-                if properties
-                else None
+            has_properties = isinstance(raw_properties, Mapping) and any(
+                isinstance(key, str) and isinstance(value, Mapping)
+                for key, value in raw_properties.items()
             )
 
             function_declaration = types.FunctionDeclaration(
                 name=tool_config.name,
-                description=tool_config.description or "",
-                parameters=parameters,
+                description=tool_config.description or tool_config.name or "",
+                parameters_json_schema=parameters_input_dict if has_properties else None,
             )
             tool_declarations.append(function_declaration)
 
@@ -1308,8 +1255,10 @@ class VertexAiLargeLanguageModel(LargeLanguageModel):
         :return: full response or stream response chunk generator result
         """
         config_kwargs = model_parameters.copy()
-        if model == "gemini-3.8-flash":
-            # Gemini 3.8 uses thinking levels instead of budgets or sampling controls.
+        if model in NO_SAMPLING_MODELS:
+            # Thinking-level models (Gemini 3.8/4) and Nano Banana 2.1/3 use
+            # thinking levels instead of budgets or sampling controls;
+            # sending sampling params (or a thinking budget) 400s upstream.
             for unsupported in (
                 "temperature", "top_p", "top_k", "frequency_penalty",
                 "presence_penalty", "candidate_count", "thinking_budget",
@@ -1355,8 +1304,8 @@ class VertexAiLargeLanguageModel(LargeLanguageModel):
             tools_config.append(self._convert_tools_to_genai_tool(tools))
 
         # Build config
-        # Image generation models do not support thinking config
-        if model in IMAGE_GENERATION_MODELS:
+        # Some image models do not support thinking config (Nano Banana 2.1 does)
+        if model in IMAGE_MODELS_WITHOUT_THINKING_CONFIG:
             thinking_config = {}
         if thinking_config:
             # Handle thinking_level conversion for Gemini 3
@@ -1373,16 +1322,29 @@ class VertexAiLargeLanguageModel(LargeLanguageModel):
                 if hasattr(types.ThinkingLevel, "HIGH"):
                     level_map["High"] = types.ThinkingLevel.HIGH
 
-                if thinking_level_str in level_map:
+                if thinking_level_str == "Xhigh" and model in XHIGH_THINKING_MODELS:
+                    # The locked SDK (google-genai 2.33) has no XHIGH enum
+                    # member (verified against its types.py). Set the
+                    # documented thinkingLevel field on the wire via
+                    # http_options extra_body, like the sibling gemini plugin.
+                    config_kwargs["http_options"] = types.HttpOptions(
+                        extra_body={
+                            "generationConfig": {
+                                "thinkingConfig": {"thinkingLevel": "XHIGH"}
+                            }
+                        }
+                    )
+                    thinking_config.pop("thinking_level", None)
+                elif thinking_level_str in level_map:
                     thinking_config["thinking_level"] = level_map[thinking_level_str]
                 else:
                     # Fallback: remove unsupported thinking_level
                     thinking_config.pop("thinking_level", None)
 
             # thinking_budget and thinking_level are mutually exclusive
-            # Gemini 3 uses thinking_level, older models use thinking_budget
+            # Gemini 3/4 use thinking_level, older models use thinking_budget
             if "thinking_budget" in thinking_config and "thinking_level" in thinking_config:
-                if "gemini-3" in model:
+                if model.startswith(THINKING_LEVEL_PREFIXES):
                     thinking_config.pop("thinking_budget", None)
                 else:
                     thinking_config.pop("thinking_level", None)
