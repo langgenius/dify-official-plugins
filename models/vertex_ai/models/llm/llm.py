@@ -1487,7 +1487,18 @@ class VertexAiLargeLanguageModel(LargeLanguageModel):
                     f"Application Default Credentials error: {ex}"
                 ) from ex
         if not getattr(gcp_credentials, "valid", False):
-            gcp_credentials.refresh(google.auth.transport.requests.Request())
+            try:
+                gcp_credentials.refresh(google.auth.transport.requests.Request())
+            except Exception as ex:
+                # e.g. invalid_grant "account not found" when the configured
+                # service account/key pair does not resolve at Google's token
+                # endpoint. Surface it as an authorization problem with an
+                # actionable hint instead of a raw RefreshError traceback.
+                raise InvokeAuthorizationError(
+                    f"Failed to refresh Google credentials: {ex}. "
+                    "Check the service account key (or Application Default Credentials) "
+                    "configured for this Vertex AI provider."
+                ) from ex
         token = getattr(gcp_credentials, "token", None)
         if not token:
             raise InvokeAuthorizationError("Failed to obtain a Google access token")

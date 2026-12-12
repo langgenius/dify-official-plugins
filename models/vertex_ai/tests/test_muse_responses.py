@@ -388,6 +388,40 @@ def test_sse_bytes_lines_decoded_utf8():
     assert events[0]["delta"] == "café ☕"
 
 
+def test_access_token_refresh_failure_is_authorization_error(monkeypatch):
+    import base64 as _b64
+    import json as _json
+
+    import google.auth.exceptions
+
+    from dify_plugin.errors.model import InvokeAuthorizationError
+
+    class _BadCreds:
+        valid = False
+
+        def refresh(self, request):
+            raise google.auth.exceptions.RefreshError(
+                "invalid_grant: Invalid grant: account not found"
+            )
+
+    fake_info = {
+        "type": "service_account",
+        "project_id": "p",
+        "private_key_id": "kid",
+        "private_key": "-----BEGIN RSA PRIVATE KEY-----\nMIIBOgIBAAJBAK\n-----END RSA PRIVATE KEY-----\n",
+        "client_email": "sa@p.iam.gserviceaccount.com",
+        "token_uri": "https://oauth2.googleapis.com/token",
+    }
+    key_b64 = _b64.b64encode(_json.dumps(fake_info).encode()).decode()
+    monkeypatch.setattr(
+        llm_module.service_account.Credentials,
+        "from_service_account_info",
+        classmethod(lambda cls, info, scopes=None: _BadCreds()),
+    )
+    with pytest.raises(InvokeAuthorizationError, match="Failed to refresh Google credentials"):
+        VertexAiLargeLanguageModel([])._get_access_token({"vertex_service_account_key": key_b64})
+
+
 def test_failed_event_mapped(monkeypatch):
     lines = [
         'data: {"type": "response.failed", "response": {"status": "failed", "error": {"code": "rate_limit_exceeded", "message": "too many"}}}',
