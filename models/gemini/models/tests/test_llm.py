@@ -140,9 +140,11 @@ class TestContentConversion:
                 patch("tempfile.NamedTemporaryFile"),
                 patch("os.unlink"),
                 patch("requests.get") as mock_get,
+                patch.object(GeminiFilePartFactory, "_validate_download_host"),
             ):
                 mock_response = Mock()
                 mock_response.content = b"test content"
+                mock_response.status_code = 200
                 mock_response.raise_for_status = Mock()
                 mock_get.return_value = mock_response
 
@@ -151,6 +153,7 @@ class TestContentConversion:
                     prompt_messages=[user_message],
                     genai_client=self.mock_client,
                     config=self.mock_config,
+                    file_server_url_prefix="http://localhost:5001",
                 )
 
                 assert len(contents) == 1, (
@@ -347,9 +350,11 @@ class TestContentConversion:
             patch("tempfile.NamedTemporaryFile"),
             patch("os.unlink"),
             patch("requests.get") as mock_get,
+            patch.object(GeminiFilePartFactory, "_validate_download_host"),
         ):
             mock_response = Mock()
             mock_response.content = b"PDF content"
+            mock_response.status_code = 200
             mock_response.raise_for_status = Mock()
             mock_get.return_value = mock_response
 
@@ -360,6 +365,8 @@ class TestContentConversion:
             mock_get.assert_called_once_with(
                 "https://api.example.com/files/doc.pdf",
                 timeout=FILE_DOWNLOAD_TIMEOUT_SECONDS,
+                stream=True,
+                allow_redirects=False,
             )
             assert uploaded.uri == "gs://test-bucket/test-file"
             assert uploaded.mime_type == "application/pdf"
@@ -382,9 +389,11 @@ class TestContentConversion:
             patch("tempfile.NamedTemporaryFile"),
             patch("os.unlink"),
             patch("requests.get") as mock_get,
+            patch.object(GeminiFilePartFactory, "_validate_download_host"),
         ):
             mock_response = Mock()
             mock_response.content = b"PDF content"
+            mock_response.status_code = 200
             mock_response.raise_for_status = Mock()
             mock_get.return_value = mock_response
 
@@ -394,6 +403,8 @@ class TestContentConversion:
         mock_get.assert_called_once_with(
             "https://files.example.com/files/doc.pdf",
             timeout=FILE_DOWNLOAD_TIMEOUT_SECONDS,
+            stream=True,
+            allow_redirects=False,
         )
         assert uploaded.uri == "gs://test-bucket/test-file"
         assert uploaded.mime_type == "application/pdf"
@@ -1036,15 +1047,7 @@ class TestBuildGeminiContents:
         "empty_message",
         [
             UserPromptMessage(content=""),
-            UserPromptMessage(
-                content=[
-                    DocumentPromptMessageContent(
-                        format="docx",
-                        base64_data="dGVzdA==",
-                        mime_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-                    )
-                ]
-            ),
+            UserPromptMessage(content=[]),
         ],
     )
     def test_later_empty_turn_disables_text_system_promotion(self, empty_message):
@@ -1582,9 +1585,11 @@ class TestBuildGeminiContents:
             patch("tempfile.NamedTemporaryFile"),
             patch("os.unlink"),
             patch("requests.get") as mock_get,
+            patch.object(GeminiFilePartFactory, "_validate_download_host"),
         ):
             mock_response = Mock()
             mock_response.content = b"PDF content"
+            mock_response.status_code = 200
             mock_response.raise_for_status = Mock()
             mock_get.return_value = mock_response
 
