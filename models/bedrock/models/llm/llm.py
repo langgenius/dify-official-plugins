@@ -280,6 +280,62 @@ class BedrockLargeLanguageModel(LargeLanguageModel):
         }
         return fb_params, fb_credentials, fallback_model_id
 
+    @staticmethod
+    def _promote_json_schema(model_parameters: dict) -> bool:
+        """Promote `json_schema` to the internal Converse structured-output parameter."""
+        if not model_parameters.get("json_schema"):
+            return False
+        model_parameters.pop("response_format", None)
+        model_parameters["_structured_output_schema"] = model_parameters.pop("json_schema")
+        return True
+
+    @staticmethod
+    def _supports_anthropic_prefill(model_id: str) -> bool:
+        """Return whether a Claude model ID supports trailing assistant prefill."""
+        # Reject 8-digit YYYYMMDD date suffixes (e.g. claude-sonnet-4-20250514) as minor versions.
+        version = re.search(
+            r"claude-(?:(?:opus|sonnet|haiku|fable|mythos)-)?(\d+)(?:-(\d{1,2})(?!\d))?",
+            model_id,
+            re.IGNORECASE,
+        )
+        if not version:
+            return True
+        major, minor = int(version[1]), int(version[2] or 0)
+        return (major, minor) < (4, 6)
+
+    @staticmethod
+    def _apply_anthropic_code_block_mode(
+        prompt_messages: list[PromptMessage],
+        model_parameters: dict,
+        stop: Optional[list[str]],
+        model_id: str,
+    ) -> list[str]:
+        """Inject JSON/XML block-mode instructions and append assistant prefill when supported."""
+        stop = stop or []
+        if "```\n" not in stop:
+            stop.append("```\n")
+        if "\n```" not in stop:
+            stop.append("\n```")
+        response_format = model_parameters.pop("response_format")
+        has_system = bool(prompt_messages and isinstance(prompt_messages[0], SystemPromptMessage))
+        instructions = (
+            prompt_messages[0].content
+            if has_system and isinstance(prompt_messages[0].content, str)
+            else ""
+        )
+        format_prompt = SystemPromptMessage(
+            content=ANTHROPIC_BLOCK_MODE_PROMPT.replace("{{instructions}}", instructions).replace(
+                "{{block}}", response_format
+            )
+        )
+        if has_system:
+            prompt_messages[0] = format_prompt
+        else:
+            prompt_messages.insert(0, format_prompt)
+        if BedrockLargeLanguageModel._supports_anthropic_prefill(model_id):
+            prompt_messages.append(AssistantPromptMessage(content=f"\n```{response_format}"))
+        return stop
+
     def _code_block_mode_wrapper(
             self,
             model: str,
@@ -298,29 +354,21 @@ class BedrockLargeLanguageModel(LargeLanguageModel):
         # parameter in the model YAML and passes the user-defined schema via model_parameters.
         # We intercept it here and forward it to Bedrock's native outputConfig (Converse API),
         # which uses constrained decoding to guarantee schema-compliant JSON output.
-        if model_parameters.get("json_schema"):
-            model_parameters.pop("response_format", None)
-            model_parameters["_structured_output_schema"] = model_parameters.pop("json_schema")
+        if self._promote_json_schema(model_parameters):
+            pass
         elif model_parameters.get("response_format") and credentials.get("inference_profile_id"):
             # Resolve profile capabilities before consuming response_format.
             return self._invoke(model, credentials, prompt_messages, model_parameters, tools, stop, stream, user)
         elif model_parameters.get("response_format"):
-            stop = stop or []
-            if "```\n" not in stop:
-                stop.append("```\n")
-            if "\n```" not in stop:
-                stop.append("\n```")
-            response_format = model_parameters.pop("response_format")
-            format_prompt = SystemPromptMessage(
-                content=ANTHROPIC_BLOCK_MODE_PROMPT.replace("{{instructions}}", prompt_messages[0].content).replace(
-                    "{{block}}", response_format
-                )
+            model_name = model_parameters.get("model_name")
+            resolved_model_id = (
+                (model_ids.get_model_id(model, model_name) if model_name else None)
+                or model_name
+                or model
             )
-            if len(prompt_messages) > 0 and isinstance(prompt_messages[0], SystemPromptMessage):
-                prompt_messages[0] = format_prompt
-            else:
-                prompt_messages.insert(0, format_prompt)
-            prompt_messages.append(AssistantPromptMessage(content=f"\n```{response_format}"))
+            stop = self._apply_anthropic_code_block_mode(
+                prompt_messages, model_parameters, stop, resolved_model_id
+            )
         return self._invoke(model, credentials, prompt_messages, model_parameters, tools, stop, stream, user)
 
     def _invoke(
@@ -357,14 +405,14 @@ class BedrockLargeLanguageModel(LargeLanguageModel):
                     # Native Bedrock Structured Outputs: json_schema takes priority.
                     # Same logic as _code_block_mode_wrapper — intercept the schema before
                     # the legacy response_format handling runs.
-                    if model_parameters.get("json_schema"):
-                        model_parameters.pop("response_format", None)
-                        model_parameters["_structured_output_schema"] = model_parameters.pop("json_schema")
+                    if self._promote_json_schema(model_parameters):
+                        pass
                     # Handle response_format for inference profiles only if underlying model is Anthropic
                     elif model_parameters.get("response_format"):
                         # Check if the underlying model is Anthropic based
                         profile_info = get_inference_profile_info(inference_profile_id, credentials)
                         underlying_models = profile_info.get("models", [])
+                        underlying_model_id = ""
                         is_anthropic = False
 
                         if underlying_models:
@@ -374,34 +422,9 @@ class BedrockLargeLanguageModel(LargeLanguageModel):
                                 is_anthropic = "anthropic.claude" in underlying_model_id
 
                         if is_anthropic:
-                            stop = stop or []
-                            if "```\n" not in stop:
-                                stop.append("```\n")
-                            if "\n```" not in stop:
-                                stop.append("\n```")
-                            response_format = model_parameters.pop("response_format")
-                            instructions = (
-                                prompt_messages[0].content
-                                if prompt_messages and isinstance(prompt_messages[0], SystemPromptMessage)
-                                else ""
+                            stop = self._apply_anthropic_code_block_mode(
+                                prompt_messages, model_parameters, stop, underlying_model_id
                             )
-                            format_prompt = SystemPromptMessage(
-                                content=ANTHROPIC_BLOCK_MODE_PROMPT.replace("{{instructions}}", instructions).replace(
-                                    "{{block}}", response_format
-                                )
-                            )
-                            if prompt_messages and isinstance(prompt_messages[0], SystemPromptMessage):
-                                prompt_messages[0] = format_prompt
-                            else:
-                                prompt_messages.insert(0, format_prompt)
-                            # Claude 4.6+ rejects assistant prefill.
-                            version = re.search(r"claude-(?:(?:opus|sonnet|haiku|fable|mythos)-)?(\d+)(?:-(\d+))?", underlying_model_id)
-                            supports_prefill = True
-                            if version:
-                                major, minor = int(version[1]), int(version[2] or 0)
-                                supports_prefill = (major, minor) < (4, 6)
-                            if supports_prefill:
-                                prompt_messages.append(AssistantPromptMessage(content=f"\n```{response_format}"))
                         else:
                             # For non-Anthropic models, just remove response_format parameter
                             model_parameters.pop("response_format", None)
@@ -428,6 +451,7 @@ class BedrockLargeLanguageModel(LargeLanguageModel):
             # Traditional model - try converse API first, then fall back if needed
             model_info = self._get_model_info(model, credentials, model_parameters)
             if model_info:
+                self._promote_json_schema(model_parameters)
                 return self._generate_with_converse(
                     model_info, credentials, prompt_messages, model_parameters, stop, stream, user, tools, model
                 )
