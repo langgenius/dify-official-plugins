@@ -78,6 +78,39 @@ _SERVICE_TIER_PRICE_MULTIPLIERS = {
 }
 
 
+def _interactions_media_block(mime_type: str) -> str | None:
+    """Map a MIME type to an Interactions API media block type.
+
+    Uses the exact MIME list the Interactions API documents for ``document``
+    (``application/pdf`` and ``text/csv``, per the SDK's
+    ``DocumentContentMimeType``) plus Microsoft Office/OpenDocument. Other
+    ``text/*`` and ``application/json`` are sent as inline ``text``;
+    image/audio/video use their own block types. MIME parameters (e.g.
+    ``text/csv; charset=utf-8``) are stripped before matching. Returns ``None``
+    for unrecognised MIME types — callers must fail rather than omit the
+    payload.
+    """
+    mime = (mime_type or "").split(";", maxsplit=1)[0].strip().lower()
+    if mime.startswith(("image/", "audio/", "video/")):
+        return mime.split("/", maxsplit=1)[0]
+    if mime in {
+        "application/pdf",
+        "text/csv",
+        "application/msword",
+        "application/vnd.ms-excel",
+        "application/vnd.ms-powerpoint",
+    } or mime.startswith(
+        (
+            "application/vnd.openxmlformats-officedocument.",
+            "application/vnd.oasis.opendocument.",
+        )
+    ):
+        return "document"
+    if mime.startswith("text/") or mime == "application/json":
+        return "text"
+    return None
+
+
 class GoogleLargeLanguageModel(LargeLanguageModel):
     is_thinking = None
 
@@ -113,34 +146,33 @@ class GoogleLargeLanguageModel(LargeLanguageModel):
         """
         Convert tool messages to google-genai's Tool Type.
 
+        Since google-genai 2.34 the SDK supports native JSON Schema through
+        ``FunctionDeclaration.parameters_json_schema`` (mutually exclusive with
+        ``parameters``). Passing the Dify tool's JSON Schema object through
+        preserves the original parameter types (integer/number/boolean/array/
+        object, nested ``items``/``properties``, ``required``, unions, ``$ref``)
+        instead of coercing every property to a string.
+
         :param tools: tool messages
         :return: Gemini tools
         """
         function_declarations = []
         for tool in tools:
-            properties = {}
-            for key, value in tool.parameters.get("properties", {}).items():
-                property_def = {
-                    "type": "STRING",
-                    "description": value.get("description", ""),
-                }
-                if "enum" in value:
-                    property_def["enum"] = value["enum"]
-                properties[key] = property_def
-
-            if properties:
-                parameters = types.Schema(
-                    type=types.Type.OBJECT,
-                    properties=properties,
-                    required=tool.parameters.get("required", []),
-                )
-            else:
-                parameters = None
-
-            functions = types.FunctionDeclaration(
-                name=tool.name, parameters=parameters, description=tool.description
+            parameters = tool.parameters or {}
+            # A schema that describes a bare object without properties is
+            # rejected by the API; omit it entirely, as the previous
+            # `parameters=None` path did.
+            parameters_json_schema = (
+                parameters if parameters.get("properties") else None
             )
-            function_declarations.append(functions)
+            function_declarations.append(
+                types.FunctionDeclaration(
+                    name=tool.name,
+                    # The REST API marks `description` as required.
+                    description=tool.description or tool.name or "",
+                    parameters_json_schema=parameters_json_schema,
+                )
+            )
 
         return types.Tool(function_declarations=function_declarations)
 
@@ -651,6 +683,7 @@ class GoogleLargeLanguageModel(LargeLanguageModel):
         config: types.GenerateContentConfig,
         file_server_url_prefix: str | None = None,
         model_parameters: Mapping[str, Any] | None = None,
+        api_key: str | None = None,
     ) -> List[types.Content]:
         """
         Build Gemini contents from prompt messages with proper role alternation
@@ -660,6 +693,7 @@ class GoogleLargeLanguageModel(LargeLanguageModel):
         :param config: GenerateContentConfig object
         :param file_server_url_prefix: optional file server URL prefix
         :param model_parameters: model parameters dictionary
+        :param api_key: API key used to isolate the file cache per credential
         :return: list of Gemini Content objects ready for use
         """
         message_contents = []
@@ -673,6 +707,7 @@ class GoogleLargeLanguageModel(LargeLanguageModel):
             file_server_url_prefix=file_server_url_prefix,
             cache=file_cache,
             mode=GeminiFileMode.from_parameters(model_parameters),
+            api_key=api_key,
         )
 
         local_call_ids = set()
@@ -713,6 +748,7 @@ class GoogleLargeLanguageModel(LargeLanguageModel):
                 file_server_url_prefix,
                 model_parameters,
                 file_part_factory,
+                api_key,
             )
             if not content:
                 continue
@@ -789,6 +825,7 @@ class GoogleLargeLanguageModel(LargeLanguageModel):
         file_server_url_prefix: str | None = None,
         model_parameters: Mapping[str, Any] | None = None,
         file_part_factory: GeminiFilePartFactory | None = None,
+        api_key: str | None = None,
     ) -> types.Content | None:
         """
         Format a single message into Contents for Google GenAI SDK
@@ -806,6 +843,7 @@ class GoogleLargeLanguageModel(LargeLanguageModel):
             file_server_url_prefix=file_server_url_prefix,
             cache=file_cache,
             mode=GeminiFileMode.from_parameters(model_parameters),
+            api_key=api_key,
         )
 
         def build_parts(
@@ -1438,6 +1476,7 @@ class GoogleLargeLanguageModel(LargeLanguageModel):
             config=config,
             file_server_url_prefix=file_server_url_prefix,
             model_parameters=model_parameters,
+            api_key=credentials.get("google_api_key"),
         )
 
         # == ImageConfig == #
@@ -1590,6 +1629,7 @@ class GoogleLargeLanguageModel(LargeLanguageModel):
             config=config,
             file_server_url_prefix=file_server_url_prefix,
             model_parameters=model_parameters,
+            api_key=credentials.get("google_api_key"),
         )
 
         # Extract system_instruction defensively (str or Content -> str)
@@ -1684,59 +1724,63 @@ class GoogleLargeLanguageModel(LargeLanguageModel):
                     _step_content.append({"type": "text", "text": _part.text})
                 elif hasattr(_part, "inline_data") and _part.inline_data:
                     _inline = _part.inline_data
-                    _mime = (_inline.mime_type or "").lower()
+                    _mime = (_inline.mime_type or "").split(";", maxsplit=1)[0].strip().lower()
                     _b64 = (
                         base64.b64encode(_inline.data).decode() if _inline.data else ""
                     )
-                    if _mime.startswith("image/"):
-                        _step_content.append(
-                            {"type": "image", "mime_type": _mime, "data": _b64}
+                    _block = _interactions_media_block(_mime)
+                    if _block is None:
+                        raise InvokeBadRequestError(
+                            f"Unsupported file type '{_mime}' for the Gemini "
+                            "Interactions API"
                         )
-                    elif _mime.startswith("audio/"):
-                        _step_content.append(
-                            {"type": "audio", "mime_type": _mime, "data": _b64}
-                        )
-                    elif _mime.startswith("video/"):
-                        _step_content.append(
-                            {"type": "video", "mime_type": _mime, "data": _b64}
-                        )
-                    elif _mime == "application/pdf":
-                        _step_content.append(
-                            {"type": "document", "mime_type": _mime, "data": _b64}
-                        )
-                    elif _mime.startswith("text/") and _inline.data:
-                        with suppress(Exception):
+                    if _block == "text":
+                        if _inline.data:
+                            # Never drop the user's file: replace undecodable
+                            # bytes instead of swallowing the error.
                             _step_content.append(
                                 {
                                     "type": "text",
-                                    "text": _inline.data.decode("utf-8"),
+                                    "text": _inline.data.decode(
+                                        "utf-8", errors="replace"
+                                    ),
                                 }
                             )
+                    else:
+                        _step_content.append(
+                            {
+                                "type": _block,
+                                "mime_type": _mime,
+                                "data": _b64,
+                            }
+                        )
                 elif hasattr(_part, "file_data") and _part.file_data:
                     # Files API uploads are referenced by URI, not embedded data
                     _fd = _part.file_data
                     _file_uri = getattr(_fd, "file_uri", None) or ""
-                    _fd_mime = (getattr(_fd, "mime_type", None) or "").lower()
-                    if _fd_mime.startswith("image/"):
-                        _step_content.append(
-                            {"type": "image", "mime_type": _fd_mime, "uri": _file_uri}
+                    _fd_mime = (getattr(_fd, "mime_type", None) or "").split(";", maxsplit=1)[0].strip().lower()
+                    _block = _interactions_media_block(_fd_mime)
+                    if _block is None:
+                        raise InvokeBadRequestError(
+                            f"Unsupported file type '{_fd_mime}' for the Gemini "
+                            "Interactions API"
                         )
-                    elif _fd_mime == "application/pdf":
-                        _step_content.append(
-                            {
-                                "type": "document",
-                                "mime_type": _fd_mime,
-                                "uri": _file_uri,
-                            }
+                    if _block == "text":
+                        # TextContent in the Interactions API only accepts
+                        # inline text, not a Files API URI. Silently dropping
+                        # the user's file would lose prompt data; fail loudly.
+                        raise InvokeBadRequestError(
+                            "Text files uploaded via the Files API cannot be "
+                            "referenced by URI on the Gemini Interactions API. "
+                            "Enable 'use_inline_file' to send text documents."
                         )
-                    elif _fd_mime.startswith("audio/"):
-                        _step_content.append(
-                            {"type": "audio", "mime_type": _fd_mime, "uri": _file_uri}
-                        )
-                    elif _fd_mime.startswith("video/"):
-                        _step_content.append(
-                            {"type": "video", "mime_type": _fd_mime, "uri": _file_uri}
-                        )
+                    _step_content.append(
+                        {
+                            "type": _block,
+                            "mime_type": _fd_mime,
+                            "uri": _file_uri,
+                        }
+                    )
             if media_resolution:
                 if any(part["type"] == "document" for part in _step_content):
                     raise InvokeError(
@@ -2023,10 +2067,17 @@ class GoogleLargeLanguageModel(LargeLanguageModel):
             )
             # Use generate_content instead of count_tokens to validate credentials
             # This ensures the credentials can actually be used for LLM generation
+            # Nano Banana image models do not support max_output_tokens (the API
+            # can reject the request), so it is omitted for those models.
+            config = (
+                types.GenerateContentConfig()
+                if model in IMAGE_GENERATION_MODELS
+                else types.GenerateContentConfig(max_output_tokens=20)
+            )
             genai_client.models.generate_content(
                 model=model,
                 contents="ping",
-                config=types.GenerateContentConfig(max_output_tokens=20),
+                config=config,
             )
         except Exception as ex:
             raise CredentialsValidateFailedError(str(ex))
