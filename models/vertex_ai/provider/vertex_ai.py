@@ -17,7 +17,9 @@ class VertexAiProvider(ModelProvider):
         """
         try:
             model_instance = self.get_model_instance(ModelType.LLM)
-            model_instance.validate_credentials(model="gemini-1.0-pro-002", credentials=credentials)
+            # gemini-3.5-flash-lite is GA and forced to the global endpoint by
+            # the LLM global-only list, so it validates with any location.
+            model_instance.validate_credentials(model="gemini-3.5-flash-lite", credentials=credentials)
         except CredentialsValidateFailedError as ex:
             raise ex
         except Exception as ex:

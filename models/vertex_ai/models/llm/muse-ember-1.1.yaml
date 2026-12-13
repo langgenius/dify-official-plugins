@@ -1,0 +1,46 @@
+# https://docs.cloud.google.com/gemini/platform/models/partner-models/meta/muse-ember-1-1
+# Served via the Responses API at publishers/meta/v1/responses (global endpoint).
+model: muse-ember-1.1
+label:
+  en_US: Muse Ember 1.1
+model_type: llm
+features:
+  - agent-thought
+  - tool-call
+  - multi-tool-call
+  - stream-tool-call
+  - vision
+  - structured-output
+model_properties:
+  mode: chat
+  context_size: 1048576
+parameter_rules:
+  - name: reasoning_effort
+    label:
+      en_US: Reasoning Effort
+    type: string
+    required: false
+    default: max
+    options:
+      - minimal
+      - low
+      - medium
+      - high
+      - xhigh
+      - max
+    help:
+      en_US: Controls reasoning effort on Vertex AI. max is the default for this model on Google Cloud, and reasoning cannot be disabled.
+  - name: max_output_tokens
+    use_template: max_tokens
+    default: 8192
+    min: 1
+    max: 524288
+  - name: json_schema
+    use_template: json_schema
+# https://cloud.google.com/model-garden/partner-models/pricing (Meta, global)
+# Introductory $0 pricing applies through 2026-12-15; standard pricing below.
+pricing:
+  input: '0.07'
+  output: '0.35'
+  unit: '0.000001'
+  currency: USD

@@ -1,0 +1,13 @@
+# https://cloud.google.com/model-garden/pricing (Gemini Embedding)
+# Vertex bills gemini-embedding-001 at $0.15 per 1M tokens; this plugin's
+# embedding usage quantity is billable characters, so the rate is expressed
+# per 1K characters at the ~4 chars/token conversion ($0.0375 per 1M chars).
+model: gemini-embedding-001
+model_type: text-embedding
+model_properties:
+  context_size: 2048
+  max_chunks: 100
+pricing:
+  input: '0.0000375'
+  unit: '0.001'
+  currency: USD
