@@ -427,7 +427,7 @@ wheels = [
 
 [[package]]
 name = "gemini-g9cie8"
-version = "0.1.0"
+version = "0.9.20"
 source = { virtual = "." }
 dependencies = [
     { name = "dify-plugin" },
