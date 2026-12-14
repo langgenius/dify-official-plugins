@@ -8,7 +8,7 @@ authors = [
 ]
 requires-python = ">=3.12"
 dependencies = [
-    "dify_plugin>=0.10.2",
+    "dify_plugin>=0.10.2,<0.11.0",
     "requests>=2.32.3",
 ]
 
@@ -18,5 +18,8 @@ dev = [
 ]
 
 [build-system]
-requires = ["uv_build>=0.12.10,<0.13.0"]
-build-backend = "uv_build"
+requires = ["hatchling>=1.27,<2"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+only-include = ["main.py", "manifest.yaml", "_assets", "provider", "tools"]
