@@ -6,10 +6,10 @@ from typing import Any
 import requests
 
 from dify_plugin import Tool
-from dify_plugin.entities.provider_config import CredentialType
 from dify_plugin.entities.tool import ToolInvokeMessage
 from dify_plugin.errors.model import InvokeError
 
+from .github_auth import resolve_access_token
 from .github_error_handler import handle_github_api_error
 
 
@@ -21,7 +21,6 @@ class GithubPullDetailTool(Tool):
         owner = tool_parameters.get("owner", "")
         repo = tool_parameters.get("repo", "")
         pull_number = tool_parameters.get("pull_number")
-        credential_type = self.runtime.credential_type
 
         if not owner:
             yield self.create_text_message("Please input owner")
@@ -33,16 +32,8 @@ class GithubPullDetailTool(Tool):
             yield self.create_text_message("Please input pull_number")
             return
 
-        if credential_type == CredentialType.API_KEY and "access_tokens" not in self.runtime.credentials:
-            yield self.create_text_message("GitHub API Access Tokens is required.")
-            return
-
-        if credential_type == CredentialType.OAUTH and "access_tokens" not in self.runtime.credentials:
-            yield self.create_text_message("GitHub OAuth Access Tokens is required.")
-            return
-
-        access_token = self.runtime.credentials.get("access_tokens")
         try:
+            access_token = resolve_access_token(self.runtime.credentials)
             headers = {
                 "Content-Type": "application/vnd.github+json",
                 "Authorization": f"Bearer {access_token}",

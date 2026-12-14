@@ -6,11 +6,61 @@ from typing import Any
 import requests
 
 from dify_plugin import Tool
-from dify_plugin.entities.provider_config import CredentialType
 from dify_plugin.entities.tool import ToolInvokeMessage
 from dify_plugin.errors.model import InvokeError
 
+from .github_auth import resolve_access_token
 from .github_error_handler import handle_github_api_error
+
+
+_COMMENT_FIELDS = ("path", "body", "line", "side", "start_line", "start_side")
+_SIDES = ("LEFT", "RIGHT")
+
+
+def parse_review_comments(value: Any) -> list[dict[str, Any]]:
+    """
+    Parse the inline comments of a review: a JSON array, or the list itself.
+
+    Raises:
+        InvokeError: If a comment is not one GitHub could place, naming which and why
+    """
+    if value is None or value == "":
+        return []
+    if isinstance(value, str):
+        if not value.strip():
+            return []
+        try:
+            value = json.loads(value)
+        except ValueError as e:
+            raise InvokeError(f"comments is not valid JSON: {e}") from e
+    if not isinstance(value, list):
+        raise InvokeError("comments must be a JSON array of objects.")
+    return [_parse_comment(i, comment) for i, comment in enumerate(value)]
+
+
+def _parse_comment(index: int, comment: Any) -> dict[str, Any]:
+    at = f"comments[{index}]"
+    if not isinstance(comment, dict):
+        raise InvokeError(f"{at} must be an object.")
+    unknown = sorted(set(comment) - set(_COMMENT_FIELDS))
+    if unknown:
+        raise InvokeError(f"{at} has unknown fields: {', '.join(unknown)}. Allowed: {', '.join(_COMMENT_FIELDS)}.")
+    out = {name: value for name, value in comment.items() if value is not None}
+    for name in ("path", "body"):
+        if not isinstance(out.get(name), str) or not out[name].strip():
+            raise InvokeError(f"{at}.{name} is required and must be text.")
+    if "line" not in out:
+        raise InvokeError(f"{at}.line is required.")
+    for name in ("line", "start_line"):
+        if name in out and (type(out[name]) is not int or out[name] < 1):
+            raise InvokeError(f"{at}.{name} must be a positive whole number.")
+    for name in ("side", "start_side"):
+        if name in out and out[name] not in _SIDES:
+            raise InvokeError(f"{at}.{name} must be LEFT or RIGHT.")
+    out.setdefault("side", "RIGHT")
+    if "start_line" in out:
+        out.setdefault("start_side", out["side"])
+    return out
 
 
 class GithubCreatePullReviewTool(Tool):
@@ -24,7 +74,6 @@ class GithubCreatePullReviewTool(Tool):
         event = tool_parameters.get("event", "").upper()
         body = tool_parameters.get("body", "")
         commit_id = tool_parameters.get("commit_id", "")
-        credential_type = self.runtime.credential_type
 
         if not owner:
             yield self.create_text_message("Please input owner")
@@ -50,16 +99,9 @@ class GithubCreatePullReviewTool(Tool):
             yield self.create_text_message(f"Body is required when event is {event}")
             return
 
-        if credential_type == CredentialType.API_KEY and "access_tokens" not in self.runtime.credentials:
-            yield self.create_text_message("GitHub API Access Tokens is required.")
-            return
-
-        if credential_type == CredentialType.OAUTH and "access_tokens" not in self.runtime.credentials:
-            yield self.create_text_message("GitHub OAuth Access Tokens is required.")
-            return
-
-        access_token = self.runtime.credentials.get("access_tokens")
         try:
+            comments = parse_review_comments(tool_parameters.get("comments"))
+            access_token = resolve_access_token(self.runtime.credentials)
             headers = {
                 "Content-Type": "application/vnd.github+json",
                 "Authorization": f"Bearer {access_token}",
@@ -69,11 +111,13 @@ class GithubCreatePullReviewTool(Tool):
             api_domain = "https://api.github.com"
             url = f"{api_domain}/repos/{owner}/{repo}/pulls/{int(pull_number)}/reviews"
 
-            payload = {"event": event}
+            payload: dict[str, Any] = {"event": event}
             if body:
                 payload["body"] = body
             if commit_id:
                 payload["commit_id"] = commit_id
+            if comments:
+                payload["comments"] = comments
 
             response = s.request(method="POST", headers=headers, url=url, json=payload)
 
@@ -98,6 +142,7 @@ class GithubCreatePullReviewTool(Tool):
                     if review.get("submitted_at")
                     else "",
                     "url": review.get("html_url", ""),
+                    "inline_comments": len(comments),
                 }
 
                 s.close()

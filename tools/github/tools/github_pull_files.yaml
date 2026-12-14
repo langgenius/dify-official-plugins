@@ -83,3 +83,17 @@ parameters:
     name: include_patch
     required: false
     type: boolean
+  - default: 1
+    form: llm
+    human_description:
+      en_US: The page of results to get, starting at 1. The result's next_page is the page after it, or null on the last one.
+      pt_BR: A página de resultados a obter, começando em 1. O next_page do resultado é a página seguinte, ou null na última.
+      zh_Hans: 要获取的页码，从 1 开始。结果中的 next_page 为下一页页码，最后一页时为 null。
+    label:
+      en_US: Page
+      pt_BR: Página
+      zh_Hans: 页码
+    llm_description: The page of results to get, starting at 1. If next_page in the result is not null, call again with it to get more files.
+    name: page
+    required: false
+    type: number

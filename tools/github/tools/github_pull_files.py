@@ -5,10 +5,10 @@ from typing import Any
 import requests
 
 from dify_plugin import Tool
-from dify_plugin.entities.provider_config import CredentialType
 from dify_plugin.entities.tool import ToolInvokeMessage
 from dify_plugin.errors.model import InvokeError
 
+from .github_auth import resolve_access_token
 from .github_error_handler import handle_github_api_error
 
 
@@ -20,9 +20,9 @@ class GithubPullFilesTool(Tool):
         owner = tool_parameters.get("owner", "")
         repo = tool_parameters.get("repo", "")
         pull_number = tool_parameters.get("pull_number")
-        per_page = tool_parameters.get("per_page", 30)
+        per_page = int(tool_parameters.get("per_page") or 30)
+        page = int(tool_parameters.get("page") or 1)
         include_patch = tool_parameters.get("include_patch", False)
-        credential_type = self.runtime.credential_type
 
         if not owner:
             yield self.create_text_message("Please input owner")
@@ -34,16 +34,8 @@ class GithubPullFilesTool(Tool):
             yield self.create_text_message("Please input pull_number")
             return
 
-        if credential_type == CredentialType.API_KEY and "access_tokens" not in self.runtime.credentials:
-            yield self.create_text_message("GitHub API Access Tokens is required.")
-            return
-
-        if credential_type == CredentialType.OAUTH and "access_tokens" not in self.runtime.credentials:
-            yield self.create_text_message("GitHub OAuth Access Tokens is required.")
-            return
-
-        access_token = self.runtime.credentials.get("access_tokens")
         try:
+            access_token = resolve_access_token(self.runtime.credentials)
             headers = {
                 "Content-Type": "application/vnd.github+json",
                 "Authorization": f"Bearer {access_token}",
@@ -53,7 +45,7 @@ class GithubPullFilesTool(Tool):
             api_domain = "https://api.github.com"
             url = f"{api_domain}/repos/{owner}/{repo}/pulls/{int(pull_number)}/files"
 
-            params = {"per_page": per_page}
+            params = {"per_page": per_page, "page": page}
             response = s.request(method="GET", headers=headers, url=url, params=params)
 
             if response.status_code == 200:
@@ -85,6 +77,8 @@ class GithubPullFilesTool(Tool):
 
                 result = {
                     "total_files": len(files),
+                    "page": page,
+                    "next_page": page + 1 if "next" in response.links else None,
                     "files": files,
                 }
 

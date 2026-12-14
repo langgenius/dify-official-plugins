@@ -20,6 +20,16 @@ On the Dify navigation page, click `Tools > GitHub > Authorize` and fill in the 
 
 ![](./_assets/github_1.PNG)
 
+#### Use a GitHub App instead
+
+To act as a GitHub App rather than a person, leave `Access Tokens` empty and fill in:
+
+- **GitHub App ID**: on the App's settings page.
+- **GitHub App Installation ID**: the number at the end of the installation's settings URL.
+- **GitHub App Private Key**: the whole content of the `.pem` file generated on the App's settings page.
+
+The App can only reach what its installation was granted: creating reviews needs `Pull requests: Read and write`, for example.
+
 ### 4. Using the tool
 
 You can use the GitHub tool in the following application types:
@@ -29,6 +39,20 @@ You can use the GitHub tool in the following application types:
 Both Chatflow and Workflow applications support adding a GitHub tool node.
 
 ![](./_assets/github_2.PNG)
+
+##### Inline review comments
+
+`Create Pull Request Review` takes `Inline Comments` as a JSON array; an `array[object]` variable can be used directly:
+
+```json
+[{ "path": "src/app.py", "line": 12, "body": "This can be `None`." }]
+```
+
+`path`, `line` and `body` are required. `side` is `RIGHT` by default; use `LEFT` for a deleted line. Set `start_line` to comment on a range. Every line must be part of the diff, or GitHub rejects the whole review. Set `Commit ID` to the commit you read, so line numbers still match if someone pushes meanwhile.
+
+##### Pull requests with many files
+
+`Get Pull Request Files` returns one page, at most 100 files. Pass the result's `next_page` as `Page` to get the next one; it is `null` on the last page.
 
 #### Agent applications
 

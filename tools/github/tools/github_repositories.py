@@ -7,8 +7,9 @@ from urllib.parse import quote
 import requests
 
 from dify_plugin import Tool
-from dify_plugin.entities.provider_config import CredentialType
 from dify_plugin.entities.tool import ToolInvokeMessage
+
+from .github_auth import resolve_access_token
 
 
 class GithubRepositoriesTool(Tool):
@@ -18,18 +19,11 @@ class GithubRepositoriesTool(Tool):
         """
         top_n = tool_parameters.get("top_n", 5)
         query = tool_parameters.get("query", "")
-        credential_type = self.runtime.credential_type
         if not query:
             yield self.create_text_message("Please input symbol")
 
-        if credential_type == CredentialType.API_KEY and "access_tokens" not in self.runtime.credentials:
-            yield self.create_text_message("GitHub API Access Tokens is required.")
-
-        if credential_type == CredentialType.OAUTH and "access_tokens" not in self.runtime.credentials:
-            yield self.create_text_message("GitHub OAuth Access Tokens is required.")
-
-        access_token = self.runtime.credentials.get("access_tokens")
         try:
+            access_token = resolve_access_token(self.runtime.credentials)
             headers = {
                 "Content-Type": "application/vnd.github+json",
                 "Authorization": f"Bearer {access_token}",

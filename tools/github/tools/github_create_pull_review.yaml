@@ -110,3 +110,16 @@ parameters:
   name: commit_id
   required: false
   type: string
+- form: llm
+  human_description:
+    en_US: "Inline comments, as a JSON array of objects. Each needs path, line and body; side (RIGHT by default, LEFT for deleted lines), start_line and start_side are optional. Every line must be part of the pull request's diff, or GitHub rejects the whole review."
+    pt_BR: "Comentários em linha, como um array JSON de objetos. Cada um precisa de path, line e body; side (RIGHT por padrão, LEFT para linhas removidas), start_line e start_side são opcionais. Cada linha deve fazer parte do diff do pull request, ou o GitHub rejeita toda a revisão."
+    zh_Hans: "行内评论，格式为 JSON 对象数组。每条必须包含 path、line 和 body；side（默认 RIGHT，已删除的行用 LEFT）、start_line 和 start_side 可选。每一行都必须在 PR 的 diff 内，否则 GitHub 会拒绝整个 Review。"
+  label:
+    en_US: Inline Comments
+    pt_BR: Comentários em Linha
+    zh_Hans: 行内评论
+  llm_description: 'Inline comments as a JSON array, for example [{"path": "src/app.py", "line": 12, "body": "This can be None."}]. path, line and body are required. line is the line number in the new version of the file; for a deleted line, set side to "LEFT" and use the old line number. For a range, also set start_line. Every line must be part of the diff, or the whole review is rejected.'
+  name: comments
+  required: false
+  type: string

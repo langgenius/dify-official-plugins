@@ -10,6 +10,7 @@ from werkzeug import Request
 from dify_plugin import ToolProvider
 from dify_plugin.entities.oauth import ToolOAuthCredentials
 from dify_plugin.errors.tool import ToolProviderCredentialValidationError, ToolProviderOAuthError
+from tools.github_auth import is_github_app, resolve_access_token
 
 
 class GithubProvider(ToolProvider):
@@ -160,10 +161,12 @@ class GithubProvider(ToolProvider):
 
     def _validate_credentials(self, credentials: dict) -> None:
         try:
-            if "access_tokens" not in credentials or not credentials.get("access_tokens"):
-                raise ToolProviderCredentialValidationError("GitHub API Access Token is required.")
+            access_token = resolve_access_token(credentials)
+            if is_github_app(credentials):
+                # Getting the token proved the App; an installation has no user to look up.
+                return
             headers = {
-                "Authorization": f"Bearer {credentials['access_tokens']}",
+                "Authorization": f"Bearer {access_token}",
                 "Accept": "application/vnd.github+json",
             }
             response = requests.get(self._API_USER_URL, headers=headers, timeout=10)
