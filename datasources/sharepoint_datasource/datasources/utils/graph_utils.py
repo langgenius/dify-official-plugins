@@ -43,6 +43,46 @@ def parse_path(prefix: str, access_token: str) -> tuple[str, str]:
     return resource_id, item_id
 
 
+def _validate_next_link(next_link: str, base_url: str) -> None:
+    """
+    Make sure a continuation URL points at the configured Graph API before it is requested.
+
+    next_page_parameters come back from the client, and the request carries the user's
+    bearer token, so only an HTTPS URL on the Graph host and API version is followed.
+    """
+    parsed = urllib.parse.urlsplit(next_link) if isinstance(next_link, str) else None
+    base = urllib.parse.urlsplit(base_url)
+    if (
+        parsed is None
+        or parsed.scheme != "https"
+        or parsed.netloc.lower() != base.netloc.lower()
+        or not parsed.path.startswith(base.path.rstrip("/") + "/")
+    ):
+        raise ValueError("Invalid pagination continuation link. Please reload the file list.")
+
+
+def _get_page(url: str, headers: dict, params: dict, next_page_parameters: dict, base_url: str):
+    """
+    Request the first page, or the page an earlier response's @odata.nextLink points at.
+
+    Graph pages these collections with an opaque $skiptoken, so the nextLink is requested
+    exactly as returned. A legacy {"skip": N} continuation is ignored: listing restarts.
+    """
+    next_link = (next_page_parameters or {}).get("next_link")
+    if next_link:
+        _validate_next_link(next_link, base_url)
+        return requests.get(next_link, headers=headers, timeout=30)
+    return requests.get(url, headers=headers, params=params, timeout=30)
+
+
+def _next_page_parameters(results: dict) -> tuple[bool, dict]:
+    """Keep the whole @odata.nextLink so the next request continues where this one stopped."""
+    odata_next_link = results.get("@odata.nextLink")
+    if not odata_next_link:
+        return False, {}
+    return True, {"next_link": odata_next_link}
+
+
 def list_all_resources(
     base_url: str, resource: str, headers: dict, max_keys: int, next_page_parameters: dict, bucket_name: str
 ) -> OnlineDriveBrowseFilesResponse:
@@ -54,13 +94,9 @@ def list_all_resources(
     if resource == "sites":
         params["search"] = "*"
 
-    # If pagination parameters exist, add skip parameter
-    if next_page_parameters and next_page_parameters.get("skip"):
-        params["$skip"] = next_page_parameters.get("skip")
-
     # Send HTTP request to Graph API
     url = f"{base_url}/{resource}"
-    response = requests.get(url, headers=headers, params=params, timeout=30)
+    response = _get_page(url, headers, params, next_page_parameters, base_url)
 
     # Check authentication errors
     if response.status_code == 401:
@@ -89,17 +125,8 @@ def list_all_resources(
             )
         )
 
-    # Handle pagination - Graph API uses skip-based pagination
-    odata_next_link = results.get("@odata.nextLink")
-    is_truncated = bool(odata_next_link)
-    next_page_parameters = {}
-
-    if is_truncated and odata_next_link:
-        # Extract skip parameter from next link
-        parsed_url = urllib.parse.urlparse(odata_next_link)
-        query_params = urllib.parse.parse_qs(parsed_url.query)
-        if "$skip" in query_params:
-            next_page_parameters = {"skip": int(query_params["$skip"][0])}
+    # Handle pagination - Graph API returns the next page as @odata.nextLink
+    is_truncated, next_page_parameters = _next_page_parameters(results)
 
     return OnlineDriveBrowseFilesResponse(
         result=[
@@ -134,11 +161,7 @@ def browse_drive(
     # Build query parameters
     params = {"$top": max_keys, "$select": "id,name,size,folder,file,lastModifiedDateTime"}
 
-    # If pagination parameters exist, add skip parameter
-    if next_page_parameters and next_page_parameters.get("skip"):
-        params["$skip"] = next_page_parameters.get("skip")
-
-    response = requests.get(url, headers=headers, params=params, timeout=30)
+    response = _get_page(url, headers, params, next_page_parameters, base_url)
 
     # Check authentication errors
     if response.status_code == 401:
@@ -168,17 +191,8 @@ def browse_drive(
             )
         )
 
-    # Handle pagination - Graph API uses skip-based pagination
-    odata_next_link = results.get("@odata.nextLink")
-    is_truncated = bool(odata_next_link)
-    next_page_parameters = {}
-
-    if is_truncated and odata_next_link:
-        # Extract skip parameter from next link
-        parsed_url = urllib.parse.urlparse(odata_next_link)
-        query_params = urllib.parse.parse_qs(parsed_url.query)
-        if "$skip" in query_params:
-            next_page_parameters = {"skip": int(query_params["$skip"][0])}
+    # Handle pagination - Graph API returns the next page as @odata.nextLink
+    is_truncated, next_page_parameters = _next_page_parameters(results)
     return OnlineDriveBrowseFilesResponse(
         result=[
             OnlineDriveFileBucket(

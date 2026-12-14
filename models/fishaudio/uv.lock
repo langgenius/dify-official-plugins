@@ -229,7 +229,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
-    { name = "dify-plugin", specifier = ">=0.10.2" },
+    { name = "dify-plugin", specifier = ">=0.10.2,<0.11.0" },
     { name = "fish-audio-sdk", specifier = ">=1.3.0" },
     { name = "httpx", specifier = ">=0.28.1" },
 ]
