@@ -1,0 +1,59 @@
+identity:
+  author: langgenius
+  name: typesafe_ai
+  label:
+    en_US: TypeSafe AI Jev
+    zh_Hans: TypeSafe AI Jev
+    ja_JP: TypeSafe AI Jev
+    pt_BR: TypeSafe AI Jev
+  description:
+    en_US: Ask Jev typed questions about any content and get every answer with its probability
+    zh_Hans: 就任意内容向 Jev 提出类型化问题，得到每个问题的答案及其概率
+    ja_JP: 任意の内容について Jev に型付きの質問をし、すべての回答を確率付きで取得します
+    pt_BR: Faça perguntas tipadas ao Jev sobre qualquer conteúdo e receba cada resposta com sua probabilidade
+  icon: icon.svg
+  tags:
+  - utilities
+credentials_for_provider:
+  api_key:
+    type: secret-input
+    required: true
+    label:
+      en_US: API key
+      zh_Hans: API 密钥
+      ja_JP: API キー
+      pt_BR: Chave de API
+    placeholder:
+      en_US: Enter your API key
+      zh_Hans: 输入你的 API 密钥
+      ja_JP: API キーを入力してください
+      pt_BR: Insira sua chave de API
+    help:
+      en_US: A TypeSafe AI key, or the key of the service set as API base URL. Saving asks Jev one short question to check it.
+      zh_Hans: TypeSafe AI 的密钥，或下方 API 基础 URL 所指服务的密钥。保存时会向 Jev 提一个很短的问题来验证。
+      ja_JP: TypeSafe AI のキー、または API ベース URL に設定したサービスのキーです。保存時に Jev へ短い質問を 1 つ送って確認します。
+      pt_BR: Uma chave da TypeSafe AI ou do serviço definido como URL base da API. Ao salvar, uma pergunta curta é enviada ao Jev para verificá-la.
+    url: https://docs.typesafe.ai
+  base_url:
+    type: text-input
+    required: false
+    label:
+      en_US: API base URL
+      zh_Hans: API 基础 URL
+      ja_JP: API ベース URL
+      pt_BR: URL base da API
+    placeholder:
+      en_US: https://api.typesafe.ai/v1
+      zh_Hans: https://api.typesafe.ai/v1
+      ja_JP: https://api.typesafe.ai/v1
+      pt_BR: https://api.typesafe.ai/v1
+    help:
+      en_US: Leave empty for TypeSafe AI. For a gateway, enter its address up to the version, for example https://api.tokener.ai/typesafe/v1.
+      zh_Hans: 留空则使用 TypeSafe AI。使用网关时，填写到版本号为止的地址，例如 https://api.tokener.ai/typesafe/v1。
+      ja_JP: TypeSafe AI を使う場合は空のままにします。ゲートウェイの場合はバージョンまでのアドレスを入力します（例：https://api.tokener.ai/typesafe/v1）。
+      pt_BR: Deixe vazio para a TypeSafe AI. Para um gateway, informe o endereço até a versão, por exemplo https://api.tokener.ai/typesafe/v1.
+tools:
+- tools/ask_jev.yaml
+extra:
+  python:
+    source: provider/typesafe_ai.py
