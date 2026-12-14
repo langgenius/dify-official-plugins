@@ -51,7 +51,7 @@ def test_review_sends_inline_comments(as_json):
 
 
 # An empty array variable reaches a text parameter as "".
-@pytest.mark.parametrize("comments", [None, "", " ", "[]"])
+@pytest.mark.parametrize("comments", [None, "", " ", "[]", [], [""], [None]])
 def test_review_without_comments_is_sent_as_before(comments):
     _, request = run(GithubCreatePullReviewTool, {**REVIEW, "comments": comments}, response(200, {"id": 1}))
     assert "comments" not in request.call_args.kwargs["json"]
@@ -61,6 +61,7 @@ def test_review_without_comments_is_sent_as_before(comments):
     ("comments", "message"),
     [
         ("[{", "not valid JSON"),
+        (["[{"], "not valid JSON"),
         ('{"path": "a.py"}', "must be a JSON array"),
         ('["x"]', "comments[0] must be an object"),
         ('[{"line": 1, "body": "x"}]', "comments[0].path is required"),

@@ -19,11 +19,16 @@ _SIDES = ("LEFT", "RIGHT")
 
 def parse_review_comments(value: Any) -> list[dict[str, Any]]:
     """
-    Parse the inline comments of a review: a JSON array, or the list itself.
+    Parse the inline comments of a review: a list, or the same list as JSON.
+
+    Dify wraps text it cannot read as an array in a list of one, so an empty field
+    arrives as [""]. Unwrap it to report the text itself.
 
     Raises:
         InvokeError: If a comment is not one GitHub could place, naming which and why
     """
+    if isinstance(value, list) and len(value) == 1 and (value[0] is None or isinstance(value[0], str)):
+        value = value[0]
     if value is None or value == "":
         return []
     if isinstance(value, str):

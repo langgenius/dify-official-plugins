@@ -42,7 +42,7 @@ Both Chatflow and Workflow applications support adding a GitHub tool node.
 
 ##### Inline review comments
 
-`Create Pull Request Review` takes `Inline Comments` as a JSON array; an `array[object]` variable can be used directly:
+`Create Pull Request Review` takes `Inline Comments` as an array. Write it as JSON, or switch the field to a variable and pick an `array[object]` one:
 
 ```json
 [{ "path": "src/app.py", "line": 12, "body": "This can be `None`." }]
