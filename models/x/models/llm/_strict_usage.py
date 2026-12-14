@@ -165,9 +165,12 @@ def invoke(
         if counts is None:
             raise InvokeBadRequestError(MISSING_USAGE_MESSAGE)
         reply = data["choices"][0]["message"]
+        tool_calls = reply.get("tool_calls") or []
+        if any(not isinstance(call.get("id"), str) for call in tool_calls):
+            raise InvokeBadRequestError("Invalid tool call ID")
         message = AssistantPromptMessage(
             content=reply.get("content") or "",
-            tool_calls=llm._extract_response_tool_calls(reply.get("tool_calls") or []),
+            tool_calls=llm._extract_response_tool_calls(tool_calls),
         )
         return LLMResult(
             model=data.get("model") or model,

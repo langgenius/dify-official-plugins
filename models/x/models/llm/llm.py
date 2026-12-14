@@ -41,8 +41,8 @@ class XAILargeLanguageModel(OAICompatLargeLanguageModel):
         strict, credentials, model_parameters = _strict_usage.prepare_invocation(
             credentials, model_parameters
         )
-        if strict:
-            credentials.setdefault("endpoint_url", "")
+        if strict and not credentials.get("endpoint_url"):
+            credentials["endpoint_url"] = ""
         self._add_custom_parameters(credentials)
         self._validate_search_parameters(model_parameters)
         if self._is_reasoning_model(model):
