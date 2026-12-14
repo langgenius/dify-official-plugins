@@ -69,7 +69,7 @@ def test_only_reads_are_sent_again(name):
 
     with broken() as connect:
         try:
-            said = "".join(m.message.text for m in tool._invoke(PARAMETERS))
+            said = next(iter(tool._invoke(PARAMETERS))).message.text
         except Exception as e:
             said = str(e)
 

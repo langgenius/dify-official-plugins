@@ -50,9 +50,11 @@ Both Chatflow and Workflow applications support adding a GitHub tool node.
 
 `path`, `line` and `body` are required. `side` is `RIGHT` by default; use `LEFT` for a deleted line. Set `start_line` to comment on a range. Every line must be part of the diff, or GitHub rejects the whole review. Set `Commit ID` to the commit you read, so line numbers still match if someone pushes meanwhile.
 
+The node succeeds even when GitHub refuses the review. Its variables tell: `success`, the review's `url`, and the `error`.
+
 ##### Pull requests with many files
 
-`Get Pull Request Files` returns one page, at most 100 files. Pass the result's `next_page` as `Page` to get the next one; it is `null` on the last page.
+`Get Pull Request Files` returns one page, at most 100 files. Pass the result's `next_page` as `Page` to get the next one; it is `null` on the last page. Or turn on `All Pages` to get every file at once, up to the 3000 that GitHub lists.
 
 #### Agent applications
 

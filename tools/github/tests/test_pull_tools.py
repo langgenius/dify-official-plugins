@@ -20,12 +20,14 @@ def response(status, body, links=None):
 
 
 def run(tool_class, parameters, reply):
-    """The tool's text output and the request it sent, if any."""
+    """The tool's text output and the request it sent, if any. A list of replies is given one by one."""
     tool = tool_class.__new__(tool_class)
     tool.runtime = SimpleNamespace(credentials={"access_tokens": "t"})
     tool.response_type = ToolInvokeMessage
-    with patch.object(requests.Session, "request", return_value=reply) as request:
-        (message,) = tool._invoke(parameters)
+    replies = {"side_effect": reply} if isinstance(reply, list) else {"return_value": reply}
+    with patch.object(requests.Session, "request", **replies) as request:
+        message, *variables = tool._invoke(parameters)
+    request.variables = {v.message.variable_name: v.message.variable_value for v in variables}
     return message.message.text, request
 
 
@@ -75,14 +77,21 @@ def test_review_without_comments_is_sent_as_before(comments):
 def test_review_with_a_bad_comment_is_not_sent(comments, message):
     text, request = run(GithubCreatePullReviewTool, {**REVIEW, "comments": comments}, None)
     assert message in text
+    assert request.variables == {"success": False, "url": "", "error": text}
     request.assert_not_called()
 
 
 def test_review_says_why_github_refused_a_line():
     reply = response(422, {"message": "Unprocessable Entity", "errors": ["Line could not be resolved"]})
     comments = [{"path": "a.py", "line": 999, "body": "x"}]
-    text, _ = run(GithubCreatePullReviewTool, {**REVIEW, "comments": comments}, reply)
+    text, request = run(GithubCreatePullReviewTool, {**REVIEW, "comments": comments}, reply)
     assert "Line could not be resolved" in text
+    assert request.variables == {"success": False, "url": "", "error": text}
+
+
+def test_review_gives_its_url():
+    _, request = run(GithubCreatePullReviewTool, REVIEW, response(200, {"id": 1, "html_url": "https://x/1"}))
+    assert request.variables == {"success": True, "url": "https://x/1", "error": ""}
 
 
 @pytest.mark.parametrize(
@@ -98,3 +107,31 @@ def test_files_paging(parameters, links, sent, next_page):
     result = json.loads(text)
     assert request.call_args.kwargs["params"] == sent
     assert (result["total_files"], result["page"], result["next_page"]) == (1, sent["page"], next_page)
+
+
+MORE = {"next": {"url": "x"}}
+
+
+def test_all_files():
+    replies = [response(200, [{"filename": "a.py"}], MORE), response(200, [{"filename": "b.py"}])]
+    text, request = run(GithubPullFilesTool, {**PULL, "all_pages": True, "per_page": 5, "page": 9}, replies)
+    result = json.loads(text)
+    assert [c.kwargs["params"] for c in request.call_args_list] == [
+        {"per_page": 100, "page": 1},
+        {"per_page": 100, "page": 2},
+    ]
+    assert [f["filename"] for f in result["files"]] == ["a.py", "b.py"]
+    assert (result["total_files"], result["page"], result["next_page"]) == (2, 1, None)
+
+
+def test_all_files_stops_at_githubs_limit():
+    text, request = run(GithubPullFilesTool, {**PULL, "all_pages": True}, response(200, [{"filename": "a.py"}], MORE))
+    assert request.call_count == 30
+    assert json.loads(text)["next_page"] == 31
+
+
+def test_all_files_fails_whole_when_a_page_fails():
+    replies = [response(200, [{"filename": "a.py"}], MORE), response(500, {"message": "oops"})]
+    text, _ = run(GithubPullFilesTool, {**PULL, "all_pages": True}, replies)
+    assert "oops" in text
+    assert "a.py" not in text

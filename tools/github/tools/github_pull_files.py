@@ -11,6 +11,10 @@ from .github_error_handler import handle_github_api_error
 from .github_session import retrying_session
 
 
+# GitHub lists at most 3000 files of a pull request, 100 to a page.
+MAX_PAGES = 30
+
+
 class GithubPullFilesTool(Tool):
     def _invoke(self, tool_parameters: dict[str, Any]) -> Generator[ToolInvokeMessage, None, None]:
         """
@@ -22,6 +26,9 @@ class GithubPullFilesTool(Tool):
         per_page = int(tool_parameters.get("per_page") or 30)
         page = int(tool_parameters.get("page") or 1)
         include_patch = tool_parameters.get("include_patch", False)
+        all_pages = tool_parameters.get("all_pages", False)
+        if all_pages:
+            per_page, page = 100, 1
 
         if not owner:
             yield self.create_text_message("Please input owner")
@@ -47,9 +54,15 @@ class GithubPullFilesTool(Tool):
             params = {"per_page": per_page, "page": page}
             response = s.request(method="GET", headers=headers, url=url, params=params)
 
-            if response.status_code == 200:
-                files_data = response.json()
+            files_data = []
+            while response.status_code == 200:
+                files_data += response.json()
+                if not all_pages or "next" not in response.links or params["page"] == MAX_PAGES:
+                    break
+                params = {**params, "page": params["page"] + 1}
+                response = s.request(method="GET", headers=headers, url=url, params=params)
 
+            if response.status_code == 200:
                 files = []
                 for file in files_data:
                     file_info = {
@@ -77,7 +90,7 @@ class GithubPullFilesTool(Tool):
                 result = {
                     "total_files": len(files),
                     "page": page,
-                    "next_page": page + 1 if "next" in response.links else None,
+                    "next_page": params["page"] + 1 if "next" in response.links else None,
                     "files": files,
                 }
 

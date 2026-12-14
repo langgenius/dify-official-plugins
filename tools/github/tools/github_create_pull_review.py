@@ -69,6 +69,16 @@ def _parse_comment(index: int, comment: Any) -> dict[str, Any]:
 
 
 class GithubCreatePullReviewTool(Tool):
+    def _report(self, text: str, url: str = "", error: str = "") -> Generator[ToolInvokeMessage, None, None]:
+        """The result as text, and as variables a workflow can branch on."""
+        yield self.create_text_message(text)
+        yield self.create_variable_message("success", not error)
+        yield self.create_variable_message("url", url)
+        yield self.create_variable_message("error", error)
+
+    def _fail(self, error: str) -> Generator[ToolInvokeMessage, None, None]:
+        yield from self._report(error, error=error)
+
     def _invoke(self, tool_parameters: dict[str, Any]) -> Generator[ToolInvokeMessage, None, None]:
         """
         Create a review on a pull request
@@ -81,27 +91,27 @@ class GithubCreatePullReviewTool(Tool):
         commit_id = tool_parameters.get("commit_id", "")
 
         if not owner:
-            yield self.create_text_message("Please input owner")
+            yield from self._fail("Please input owner")
             return
         if not repo:
-            yield self.create_text_message("Please input repo")
+            yield from self._fail("Please input repo")
             return
         if not pull_number:
-            yield self.create_text_message("Please input pull_number")
+            yield from self._fail("Please input pull_number")
             return
         if not event:
-            yield self.create_text_message("Please input event (APPROVE, REQUEST_CHANGES, or COMMENT)")
+            yield from self._fail("Please input event (APPROVE, REQUEST_CHANGES, or COMMENT)")
             return
 
         # Validate event
         valid_events = ["APPROVE", "REQUEST_CHANGES", "COMMENT"]
         if event not in valid_events:
-            yield self.create_text_message(f"Invalid event. Must be one of: {', '.join(valid_events)}")
+            yield from self._fail(f"Invalid event. Must be one of: {', '.join(valid_events)}")
             return
 
         # Body is required for REQUEST_CHANGES and COMMENT
         if event in ["REQUEST_CHANGES", "COMMENT"] and not body:
-            yield self.create_text_message(f"Body is required when event is {event}")
+            yield from self._fail(f"Body is required when event is {event}")
             return
 
         try:
@@ -151,11 +161,11 @@ class GithubCreatePullReviewTool(Tool):
                 }
 
                 s.close()
-                yield self.create_text_message(json.dumps(result, ensure_ascii=False, indent=2))
+                yield from self._report(json.dumps(result, ensure_ascii=False, indent=2), url=result["url"])
             else:
                 s.close()
                 handle_github_api_error(response, f"create review for pull request {owner}/{repo}#{pull_number}")
         except InvokeError as e:
-            yield self.create_text_message(f"❌ {str(e)}")
+            yield from self._fail(f"❌ {str(e)}")
         except Exception as e:
-            yield self.create_text_message(f"❌ GitHub API request failed: {e}")
+            yield from self._fail(f"❌ GitHub API request failed: {e}")

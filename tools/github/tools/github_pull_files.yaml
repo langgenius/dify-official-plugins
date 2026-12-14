@@ -97,3 +97,17 @@ parameters:
     name: page
     required: false
     type: number
+  - default: false
+    form: llm
+    human_description:
+      en_US: Get the files of every page at once (GitHub lists at most 3000). Per Page and Page are then ignored.
+      pt_BR: Obter de uma vez os arquivos de todas as páginas (o GitHub lista no máximo 3000). Por Página e Página são então ignorados.
+      zh_Hans: 一次获取所有页的文件（GitHub 最多列出 3000 个）。此时忽略每页数量和页码。
+    label:
+      en_US: All Pages
+      pt_BR: Todas as Páginas
+      zh_Hans: 全部页
+    llm_description: Set to true to get the files of every page at once. per_page and page are then ignored. With include_patch the result can be very long.
+    name: all_pages
+    required: false
+    type: boolean

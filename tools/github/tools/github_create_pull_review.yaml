@@ -150,3 +150,15 @@ parameters:
   name: comments
   required: false
   type: array
+output_schema:
+  type: object
+  properties:
+    success:
+      type: boolean
+      description: Whether the review was created
+    url:
+      type: string
+      description: The review's address, empty when it was not created
+    error:
+      type: string
+      description: Why the review was not created, empty on success
