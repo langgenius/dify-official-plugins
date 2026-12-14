@@ -1,4 +1,5 @@
 import json
+import re
 from collections.abc import Generator
 from datetime import datetime
 from typing import Any
@@ -11,6 +12,7 @@ from dify_plugin.errors.model import InvokeError
 
 from .github_auth import resolve_access_token
 from .github_error_handler import handle_github_api_error
+from .github_session import retrying_session
 
 
 _COMMENT_FIELDS = ("path", "body", "line", "side", "start_line", "start_side")
@@ -66,6 +68,60 @@ def _parse_comment(index: int, comment: Any) -> dict[str, Any]:
     if "start_line" in out:
         out.setdefault("start_side", out["side"])
     return out
+
+
+_HUNK = re.compile(r"^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@")
+
+
+def diff_lines(patch: str) -> dict[tuple[str, int], int]:
+    """The lines of a file's patch that GitHub takes a comment on, by side and number, with the hunk each is in."""
+    lines: dict[tuple[str, int], int] = {}
+    hunk = left = right = 0
+    for text in patch.split("\n"):
+        if match := _HUNK.match(text):
+            hunk += 1
+            left, right = int(match[1]), int(match[2])
+        elif text.startswith("+"):
+            lines["RIGHT", right] = hunk
+            right += 1
+        elif text.startswith("-"):
+            lines["LEFT", left] = hunk
+            left += 1
+        elif text.startswith(" "):
+            lines["LEFT", left] = lines["RIGHT", right] = hunk
+            left += 1
+            right += 1
+    return lines
+
+
+def _in_diff(comment: dict[str, Any], lines: dict[tuple[str, int], int]) -> bool:
+    hunk = lines.get((comment["side"], comment["line"]))
+    if hunk is None or "start_line" not in comment:
+        return hunk is not None
+    return lines.get((comment["start_side"], comment["start_line"])) == hunk
+
+
+def _as_text(comment: dict[str, Any]) -> str:
+    start = f"{comment['start_line']}-" if "start_line" in comment else ""
+    body = comment["body"].strip().replace("\n", "\n  ")
+    return f"- `{comment['path']}:{start}{comment['line']}`\n\n  {body}"
+
+
+def pull_patches(pull_url: str, headers: dict[str, str]) -> dict[str, str]:
+    """The patch of every file of a pull request that has one."""
+    patches: dict[str, str] = {}
+    with retrying_session() as session:
+        # GitHub lists at most 3000 files, 100 to a page.
+        for page in range(1, 31):
+            response = session.request(
+                method="GET", headers=headers, url=f"{pull_url}/files", params={"per_page": 100, "page": page}
+            )
+            if response.status_code != 200:
+                handle_github_api_error(response, "get the pull request's diff")
+            patches.update({f["filename"]: f["patch"] for f in response.json() if f.get("patch")})
+            if "next" not in response.links:
+                break
+    return patches
 
 
 class GithubCreatePullReviewTool(Tool):
@@ -124,7 +180,14 @@ class GithubCreatePullReviewTool(Tool):
             }
             s = requests.session()
             api_domain = "https://api.github.com"
-            url = f"{api_domain}/repos/{owner}/{repo}/pulls/{int(pull_number)}/reviews"
+            pull_url = f"{api_domain}/repos/{owner}/{repo}/pulls/{int(pull_number)}"
+            url = f"{pull_url}/reviews"
+
+            if comments and tool_parameters.get("move_outside_diff"):
+                lines = {path: diff_lines(patch) for path, patch in pull_patches(pull_url, headers).items()}
+                outside = [c for c in comments if not _in_diff(c, lines.get(c["path"], {}))]
+                comments = [c for c in comments if c not in outside]
+                body = "\n\n".join(filter(None, [body, *map(_as_text, outside)]))
 
             payload: dict[str, Any] = {"event": event}
             if body:

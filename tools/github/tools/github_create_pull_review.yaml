@@ -150,6 +150,20 @@ parameters:
   name: comments
   required: false
   type: array
+- default: false
+  form: llm
+  human_description:
+    en_US: Put inline comments on lines outside the pull request's diff into the review body. Otherwise one such comment makes GitHub reject the whole review.
+    pt_BR: Colocar no corpo da revisão os comentários em linhas fora do diff do pull request. Caso contrário, um único comentário assim faz o GitHub rejeitar toda a revisão.
+    zh_Hans: 将位于 PR diff 之外的行内评论放入 Review 正文。否则只要有一条这样的评论，GitHub 就会拒绝整个 Review。
+  label:
+    en_US: Move Comments Outside the Diff to the Body
+    pt_BR: Mover Comentários Fora do Diff para o Corpo
+    zh_Hans: 将 diff 之外的评论移入正文
+  llm_description: Set to true to put comments on lines outside the pull request's diff into the review body, instead of having the whole review rejected.
+  name: move_outside_diff
+  required: false
+  type: boolean
 output_schema:
   type: object
   properties:

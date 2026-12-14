@@ -135,3 +135,56 @@ def test_all_files_fails_whole_when_a_page_fails():
     text, _ = run(GithubPullFilesTool, {**PULL, "all_pages": True}, replies)
     assert "oops" in text
     assert "a.py" not in text
+
+
+PATCH = """@@ -1,3 +1,3 @@ def f():
+ a
+-b
++B
+ c
+@@ -10 +10,2 @@
+ x
++y
+\\ No newline at end of file"""
+
+
+def test_review_moves_comments_outside_the_diff_to_the_body():
+    inside = [
+        {"path": "a.py", "line": 2, "body": "added"},
+        {"path": "a.py", "line": 2, "side": "LEFT", "body": "deleted"},
+        {"path": "a.py", "line": 11, "start_line": 10, "body": "a range"},
+        {"path": "b.py", "line": 1, "body": "on the second page"},
+    ]
+    outside = [
+        {"path": "a.py", "line": 5, "body": "between\nhunks"},
+        {"path": "a.py", "line": 10, "start_line": 3, "body": "across hunks"},
+        {"path": "big.bin", "line": 1, "body": "no patch"},
+        {"path": "c.py", "line": 1, "body": "not changed"},
+    ]
+    replies = [
+        response(200, [{"filename": "a.py", "patch": PATCH}, {"filename": "big.bin"}], MORE),
+        response(200, [{"filename": "b.py", "patch": "@@ -0,0 +1 @@\n+z"}]),
+        response(200, {"id": 1}),
+    ]
+    parameters = {**REVIEW, "comments": [*inside, *outside], "move_outside_diff": True}
+    text, request = run(GithubCreatePullReviewTool, parameters, replies)
+
+    sent = request.call_args.kwargs["json"]
+    assert [c["body"] for c in sent["comments"]] == [c["body"] for c in inside]
+    assert sent["body"] == (
+        "Summary\n\n- `a.py:5`\n\n  between\n  hunks\n\n- `a.py:3-10`\n\n  across hunks"
+        "\n\n- `big.bin:1`\n\n  no patch\n\n- `c.py:1`\n\n  not changed"
+    )
+    assert json.loads(text)["inline_comments"] == 4
+
+
+def test_review_is_not_sent_when_the_diff_cannot_be_read():
+    parameters = {**REVIEW, "comments": [{"path": "a.py", "line": 1, "body": "x"}], "move_outside_diff": True}
+    text, request = run(GithubCreatePullReviewTool, parameters, response(500, {"message": "oops"}))
+    assert "oops" in text
+    assert [c.kwargs["method"] for c in request.call_args_list] == ["GET"]
+
+
+def test_review_without_comments_does_not_read_the_diff():
+    _, request = run(GithubCreatePullReviewTool, {**REVIEW, "move_outside_diff": True}, response(200, {"id": 1}))
+    assert [c.kwargs["method"] for c in request.call_args_list] == ["POST"]

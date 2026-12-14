@@ -48,7 +48,7 @@ Both Chatflow and Workflow applications support adding a GitHub tool node.
 [{ "path": "src/app.py", "line": 12, "body": "This can be `None`." }]
 ```
 
-`path`, `line` and `body` are required. `side` is `RIGHT` by default; use `LEFT` for a deleted line. Set `start_line` to comment on a range. Every line must be part of the diff, or GitHub rejects the whole review. Set `Commit ID` to the commit you read, so line numbers still match if someone pushes meanwhile.
+`path`, `line` and `body` are required. `side` is `RIGHT` by default; use `LEFT` for a deleted line. Set `start_line` to comment on a range. Every line must be part of the diff, or GitHub rejects the whole review; turn on `Move Comments Outside the Diff to the Body` when you cannot be sure of that, for example when a model wrote the comments. Set `Commit ID` to the commit you read, so line numbers still match if someone pushes meanwhile.
 
 The node succeeds even when GitHub refuses the review. Its variables tell: `success`, the review's `url`, and the `error`.
 
