@@ -4,8 +4,11 @@ from collections.abc import Generator
 from typing import Optional, Union
 from dify_plugin.entities.model.llm import LLMMode, LLMResult
 from dify_plugin.entities.model.message import PromptMessage, PromptMessageTool
+from dify_plugin.errors.model import InvokeError
 from yarl import URL
 from dify_plugin import OAICompatLargeLanguageModel
+
+from . import _strict_usage
 
 REASONING_MODELS = {
     "grok-3-mini",
@@ -35,12 +38,35 @@ class XAILargeLanguageModel(OAICompatLargeLanguageModel):
         stream: bool = True,
         user: Optional[str] = None,
     ) -> Union[LLMResult, Generator]:
+        strict, credentials, model_parameters = _strict_usage.prepare_invocation(
+            credentials, model_parameters
+        )
+        if strict:
+            credentials.setdefault("endpoint_url", "")
         self._add_custom_parameters(credentials)
         self._validate_search_parameters(model_parameters)
         if self._is_reasoning_model(model):
             stop = None
             self._remove_reasoning_unsupported_parameters(model_parameters)
-        return super()._invoke(model, credentials, prompt_messages, model_parameters, tools, stop, stream)
+        if strict:
+            return _strict_usage.invoke(
+                self,
+                model,
+                credentials,
+                prompt_messages,
+                model_parameters,
+                tools,
+                stop,
+                stream,
+            )
+        return super()._invoke(
+            model, credentials, prompt_messages, model_parameters, tools, stop, stream
+        )
+
+    def _transform_invoke_error(self, error: Exception) -> InvokeError:
+        if isinstance(error, InvokeError) and type(error) is not InvokeError:
+            return error
+        return super()._transform_invoke_error(error)
 
     def validate_credentials(self, model: str, credentials: dict) -> None:
         self._add_custom_parameters(credentials)
@@ -48,7 +74,9 @@ class XAILargeLanguageModel(OAICompatLargeLanguageModel):
 
     @staticmethod
     def _add_custom_parameters(credentials) -> None:
-        credentials["endpoint_url"] = str(URL(credentials["endpoint_url"])) or "https://api.x.ai/v1"
+        credentials["endpoint_url"] = (
+            str(URL(credentials["endpoint_url"])) or "https://api.x.ai/v1"
+        )
         credentials["mode"] = LLMMode.CHAT.value
         credentials["function_calling_type"] = "tool_call"
         credentials["stream_function_calling"] = "support"
