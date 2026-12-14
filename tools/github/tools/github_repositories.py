@@ -4,12 +4,11 @@ from datetime import datetime
 from typing import Any
 from urllib.parse import quote
 
-import requests
-
 from dify_plugin import Tool
 from dify_plugin.entities.tool import ToolInvokeMessage
 
 from .github_auth import resolve_access_token
+from .github_session import retrying_session
 
 
 class GithubRepositoriesTool(Tool):
@@ -30,7 +29,7 @@ class GithubRepositoriesTool(Tool):
                 # fixed api version
                 "X-GitHub-Api-Version": "2022-11-28",
             }
-            s = requests.session()
+            s = retrying_session()
             api_domain = "https://api.github.com"
             response = s.request(
                 method="GET",

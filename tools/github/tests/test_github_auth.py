@@ -6,6 +6,7 @@ from unittest.mock import patch
 
 import jwt
 import pytest
+import requests
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 
@@ -54,7 +55,7 @@ def test_access_token_is_used_as_is():
     ],
 )
 def test_unusable_credentials_are_refused_before_any_request(credentials, message):
-    with patch.object(github_auth.requests, "post") as post, pytest.raises(InvokeError, match=message):
+    with patch.object(requests.Session, "post") as post, pytest.raises(InvokeError, match=message):
         resolve_access_token(credentials)
     post.assert_not_called()
 
@@ -65,7 +66,7 @@ def test_unusable_credentials_are_refused_before_any_request(credentials, messag
     ids=["file", "line breaks dropped", "spaces", "escaped", "crlf"],
 )
 def test_app_mints_an_installation_token_however_the_key_was_pasted(pasted):
-    with patch.object(github_auth.requests, "post", return_value=minted()) as post:
+    with patch.object(requests.Session, "post", return_value=minted()) as post:
         assert resolve_access_token({**APP, "app_private_key": pasted}) == "ghs_1"
 
     assert post.call_args.args == ("https://api.github.com/app/installations/456/access_tokens",)
@@ -76,14 +77,14 @@ def test_app_mints_an_installation_token_however_the_key_was_pasted(pasted):
 
 
 def test_installation_token_is_reused_until_it_is_about_to_expire():
-    with patch.object(github_auth.requests, "post", side_effect=[minted("a"), minted("b", lasts=60), minted("c")]):
+    with patch.object(requests.Session, "post", side_effect=[minted("a"), minted("b", lasts=60), minted("c")]):
         assert [resolve_access_token(APP), resolve_access_token(APP)] == ["a", "a"]
         other = {**APP, "app_installation_id": "789"}
         assert [resolve_access_token(other), resolve_access_token(other)] == ["b", "c"]
 
 
 def test_github_refusing_the_app_says_why():
-    with patch.object(github_auth.requests, "post", return_value=minted(status=401)):
+    with patch.object(requests.Session, "post", return_value=minted(status=401)):
         with pytest.raises(InvokeError, match="401 Bad credentials"):
             resolve_access_token(APP)
 
@@ -91,13 +92,13 @@ def test_github_refusing_the_app_says_why():
 def test_provider_validates_an_app_without_looking_up_a_user():
     provider = GithubProvider.__new__(GithubProvider)
     with (
-        patch.object(github_auth.requests, "post", return_value=minted()),
-        patch.object(github_auth.requests, "get") as get,
+        patch.object(requests.Session, "post", return_value=minted()),
+        patch.object(requests, "get") as get,
     ):
         provider._validate_credentials(dict(APP))
     get.assert_not_called()
 
-    with patch.object(github_auth.requests, "post", return_value=minted(status=401)):
+    with patch.object(requests.Session, "post", return_value=minted(status=401)):
         github_auth._installation_tokens.clear()
         with pytest.raises(ToolProviderCredentialValidationError, match="Bad credentials"):
             provider._validate_credentials(dict(APP))
@@ -105,6 +106,6 @@ def test_provider_validates_an_app_without_looking_up_a_user():
 
 def test_provider_still_validates_an_access_token_against_the_user():
     provider = GithubProvider.__new__(GithubProvider)
-    with patch.object(github_auth.requests, "get", return_value=SimpleNamespace(status_code=200)) as get:
+    with patch.object(requests, "get", return_value=SimpleNamespace(status_code=200)) as get:
         provider._validate_credentials({"access_tokens": "ghp_x"})
     assert get.call_args.kwargs["headers"]["Authorization"] == "Bearer ghp_x"

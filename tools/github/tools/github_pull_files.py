@@ -2,14 +2,13 @@ import json
 from collections.abc import Generator
 from typing import Any
 
-import requests
-
 from dify_plugin import Tool
 from dify_plugin.entities.tool import ToolInvokeMessage
 from dify_plugin.errors.model import InvokeError
 
 from .github_auth import resolve_access_token
 from .github_error_handler import handle_github_api_error
+from .github_session import retrying_session
 
 
 class GithubPullFilesTool(Tool):
@@ -41,7 +40,7 @@ class GithubPullFilesTool(Tool):
                 "Authorization": f"Bearer {access_token}",
                 "X-GitHub-Api-Version": "2022-11-28",
             }
-            s = requests.session()
+            s = retrying_session()
             api_domain = "https://api.github.com"
             url = f"{api_domain}/repos/{owner}/{repo}/pulls/{int(pull_number)}/files"
 

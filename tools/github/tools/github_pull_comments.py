@@ -3,14 +3,13 @@ from collections.abc import Generator
 from datetime import datetime
 from typing import Any
 
-import requests
-
 from dify_plugin import Tool
 from dify_plugin.entities.tool import ToolInvokeMessage
 from dify_plugin.errors.model import InvokeError
 
 from .github_auth import resolve_access_token
 from .github_error_handler import handle_github_api_error
+from .github_session import retrying_session
 
 
 class GithubPullCommentsTool(Tool):
@@ -42,7 +41,7 @@ class GithubPullCommentsTool(Tool):
                 "X-GitHub-Api-Version": "2022-11-28",
             }
             api_domain = "https://api.github.com"
-            s = requests.session()
+            s = retrying_session()
             result = {"issue_comments": [], "review_comments": []}
 
             # Get issue comments (general comments on the PR)

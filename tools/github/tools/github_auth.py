@@ -11,9 +11,10 @@ from datetime import datetime
 from typing import Any
 
 import jwt
-import requests
 
 from dify_plugin.errors.model import InvokeError
+
+from .github_session import retrying_session
 
 _API_DOMAIN = "https://api.github.com"
 _APP_FIELDS = ("app_id", "app_installation_id", "app_private_key")
@@ -64,7 +65,8 @@ def _installation_token(app_id: str, installation_id: str, private_key: str) -> 
     if cached and cached[1] - _EXPIRY_MARGIN_SECONDS > time.time():
         return cached[0]
 
-    response = requests.post(
+    # Minting twice is harmless: each token stands on its own.
+    response = retrying_session().post(
         f"{_API_DOMAIN}/app/installations/{installation_id}/access_tokens",
         headers={
             "Accept": "application/vnd.github+json",

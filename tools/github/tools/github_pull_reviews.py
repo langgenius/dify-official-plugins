@@ -3,13 +3,12 @@ from collections.abc import Generator
 from datetime import datetime
 from typing import Any
 
-import requests
-
 from dify_plugin import Tool
 from dify_plugin.entities.tool import ToolInvokeMessage
 from dify_plugin.errors.model import InvokeError
 
 from .github_auth import resolve_access_token
+from .github_session import retrying_session
 
 
 class GithubPullReviewsTool(Tool):
@@ -50,7 +49,7 @@ class GithubPullReviewsTool(Tool):
 
             # First, verify PR exists and get its info
             pr_url = f"{api_domain}/repos/{owner}/{repo}/pulls/{pull_number_int}"
-            with requests.session() as s:
+            with retrying_session() as s:
                 pr_response = s.request(method="GET", headers=headers, url=pr_url)
 
                 # Check for authentication issues
