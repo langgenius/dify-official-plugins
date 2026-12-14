@@ -50,15 +50,27 @@ Both Chatflow and Workflow applications support adding a GitHub tool node.
 
 `path`, `line` and `body` are required. `side` is `RIGHT` by default; use `LEFT` for a deleted line. Set `start_line` to comment on a range. Every line must be part of the diff, or GitHub rejects the whole review; turn on `Move Comments Outside the Diff to the Body` when you cannot be sure of that, for example when a model wrote the comments. Set `Commit ID` to the commit you read, so line numbers still match if someone pushes meanwhile.
 
-The node succeeds even when GitHub refuses the review. Its variables tell: `success`, the review's `url`, and the `error`.
+Its variables have the review's `url`. See [when GitHub refuses](#when-github-refuses) for what happens if it was not created.
 
 ##### Pull requests with many files
 
 `Get Pull Request Files` returns one page, at most 100 files. Pass the result's `next_page` as `Page` to get the next one; it is `null` on the last page. Or turn on `All Pages` to get every file at once, up to the 3000 that GitHub lists.
 
-`Get Pull Request Hunks` returns the same changes split into hunks, each with its file, its diff and the lines it spans. Put an Iteration node over `hunks` to look at one change at a time.
+`Get Pull Request Hunks` returns the same changes split into hunks, each with its file, its diff and the lines it spans. Put an Iteration node over `hunks` to look at one change at a time. `Exclude Files` leaves out files nobody wrote, and `Only Hunks That Add Lines` leaves out pure deletions:
 
-`Get Pull Request Detail`, `Get Pull Request Files`, `Get Pull Request Hunks` and `Get Pull Request Comments` also return their result as variables, so a workflow can use, for example, `pull.head.sha` without parsing text. These nodes succeed even when GitHub refuses the request: check `success`, and `error` has the reason.
+```
+*.lock
+*-lock.json
+__snapshots__
+```
+
+##### Results as variables
+
+`Get Pull Request Detail`, `Get Pull Request Files`, `Get Pull Request Hunks` and `Get Pull Request Comments` also return their result as variables, so a workflow can use, for example, `pull.head.sha` without parsing text.
+
+##### When GitHub refuses
+
+`Get Pull Request Hunks` fails its node when GitHub refuses the request or cannot be reached, so the node's retries and error handling apply. The other three and `Create Pull Request Review` succeed all the same, and their variables `success` and `error` tell; turn on `Fail on Error` to fail the node instead.
 
 #### Agent applications
 

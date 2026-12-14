@@ -109,8 +109,8 @@ def _as_text(comment: dict[str, Any]) -> str:
 
 
 class GithubCreatePullReviewTool(Tool):
-    def _fail(self, error: str) -> Generator[ToolInvokeMessage, None, None]:
-        yield from report_failure(self, error, url="")
+    def _fail(self, parameters: dict[str, Any], error: str) -> Generator[ToolInvokeMessage, None, None]:
+        yield from report_failure(self, parameters, error, url="")
 
     def _invoke(self, tool_parameters: dict[str, Any]) -> Generator[ToolInvokeMessage, None, None]:
         """
@@ -124,27 +124,27 @@ class GithubCreatePullReviewTool(Tool):
         commit_id = tool_parameters.get("commit_id", "")
 
         if not owner:
-            yield from self._fail("Please input owner")
+            yield from self._fail(tool_parameters, "Please input owner")
             return
         if not repo:
-            yield from self._fail("Please input repo")
+            yield from self._fail(tool_parameters, "Please input repo")
             return
         if not pull_number:
-            yield from self._fail("Please input pull_number")
+            yield from self._fail(tool_parameters, "Please input pull_number")
             return
         if not event:
-            yield from self._fail("Please input event (APPROVE, REQUEST_CHANGES, or COMMENT)")
+            yield from self._fail(tool_parameters, "Please input event (APPROVE, REQUEST_CHANGES, or COMMENT)")
             return
 
         # Validate event
         valid_events = ["APPROVE", "REQUEST_CHANGES", "COMMENT"]
         if event not in valid_events:
-            yield from self._fail(f"Invalid event. Must be one of: {', '.join(valid_events)}")
+            yield from self._fail(tool_parameters, f"Invalid event. Must be one of: {', '.join(valid_events)}")
             return
 
         # Body is required for REQUEST_CHANGES and COMMENT
         if event in ["REQUEST_CHANGES", "COMMENT"] and not body:
-            yield from self._fail(f"Body is required when event is {event}")
+            yield from self._fail(tool_parameters, f"Body is required when event is {event}")
             return
 
         try:
@@ -207,6 +207,6 @@ class GithubCreatePullReviewTool(Tool):
                 s.close()
                 handle_github_api_error(response, f"create review for pull request {owner}/{repo}#{pull_number}")
         except InvokeError as e:
-            yield from self._fail(f"❌ {str(e)}")
+            yield from self._fail(tool_parameters, f"❌ {str(e)}")
         except Exception as e:
-            yield from self._fail(f"❌ GitHub API request failed: {e}")
+            yield from self._fail(tool_parameters, f"❌ GitHub API request failed: {e}")

@@ -8,6 +8,7 @@ import pytest
 import requests
 
 from dify_plugin.entities.tool import ToolInvokeMessage
+from dify_plugin.errors.model import InvokeError
 from tools.github_create_pull_review import GithubCreatePullReviewTool
 from tools.github_pull_comments import GithubPullCommentsTool
 from tools.github_pull_detail import GithubPullDetailTool
@@ -196,7 +197,6 @@ def test_review_without_comments_does_not_read_the_diff():
 READ_TOOLS = [
     (GithubPullDetailTool, {"pull": {}}),
     (GithubPullFilesTool, {"files": [], "next_page": 0}),
-    (GithubPullHunksTool, {"hunks": [], "files_without_patch": []}),
     (GithubPullCommentsTool, {"issue_comments": [], "review_comments": []}),
 ]
 
@@ -209,6 +209,21 @@ def test_read_tools_report_a_failure_as_variables(tool_class, empty):
 
     text, request = run(tool_class, {**PULL, "repo": ""}, None)
     assert request.variables == {"success": False, "error": "Please input repo", **empty}
+
+
+@pytest.mark.parametrize(
+    ("tool_class", "parameters"),
+    [
+        *[(tool_class, {**PULL, "fail_on_error": True}) for tool_class, _ in READ_TOOLS],
+        (GithubCreatePullReviewTool, {**REVIEW, "fail_on_error": True}),
+        (GithubPullHunksTool, PULL),
+    ],
+)
+def test_a_failure_can_fail_the_node(tool_class, parameters):
+    with pytest.raises(InvokeError, match="^Resource not found: Not Found"):
+        run(tool_class, parameters, response(404, {"message": "Not Found"}))
+    with pytest.raises(InvokeError, match="^Please input repo"):
+        run(tool_class, {**parameters, "repo": ""}, None)
 
 
 def test_detail_gives_the_pull_request_as_a_variable():
@@ -266,3 +281,30 @@ def test_hunks():
     assert hunks[2]["patch"] == tricky
     assert request.variables["files_without_patch"] == ["big.bin"]
     assert json.loads(text)["hunks"] == hunks
+
+
+@pytest.mark.parametrize(
+    ("exclude", "kept"),
+    [
+        ("", ["uv.lock", "web/pnpm-lock.yaml", "web/__snapshots__/a.txt", "web/src/b.ts", "old/c.py"]),
+        ("*.lock\n*-lock.yaml\n\n __snapshots__ ", ["web/src/b.ts", "old/c.py"]),
+        # With a slash, a pattern is matched against the whole path.
+        ("web/*", ["uv.lock", "old/c.py"]),
+        ("src/*", ["uv.lock", "web/pnpm-lock.yaml", "web/__snapshots__/a.txt", "web/src/b.ts", "old/c.py"]),
+    ],
+)
+def test_hunks_without_excluded_files(exclude, kept):
+    paths = ["uv.lock", "web/pnpm-lock.yaml", "web/__snapshots__/a.txt", "web/src/b.ts", "old/c.py"]
+    files = [{"filename": path, "patch": "@@ -1 +1 @@\n-a\n+b"} for path in paths]
+    _, request = run(GithubPullHunksTool, {**PULL, "exclude": exclude}, response(200, files))
+    assert [h["path"] for h in request.variables["hunks"]] == kept
+
+
+def test_hunks_that_add_lines():
+    deletion = "@@ -20,3 +21,2 @@\n a\n-b\n c"
+    files = [
+        {"filename": "a.py", "status": "modified", "patch": f"{PATCH}\n{deletion}"},
+        {"filename": "b.py", "status": "removed", "patch": "@@ -1,2 +0,0 @@\n-x\n-y"},
+    ]
+    _, request = run(GithubPullHunksTool, {**PULL, "added_only": True}, response(200, files))
+    assert [(h["path"], h["start_line"]) for h in request.variables["hunks"]] == [("a.py", 1), ("a.py", 10)]

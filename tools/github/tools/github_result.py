@@ -3,6 +3,7 @@ from typing import Any
 
 from dify_plugin import Tool
 from dify_plugin.entities.tool import ToolInvokeMessage
+from dify_plugin.errors.model import InvokeError
 
 
 def report(tool: Tool, text: str, error: str = "", **variables: Any) -> Generator[ToolInvokeMessage, None, None]:
@@ -14,6 +15,10 @@ def report(tool: Tool, text: str, error: str = "", **variables: Any) -> Generato
     yield tool.create_variable_message("error", error)
 
 
-def report_failure(tool: Tool, error: str, **variables: Any) -> Generator[ToolInvokeMessage, None, None]:
-    """What went wrong, with the empty values its variables have then."""
+def report_failure(
+    tool: Tool, parameters: dict[str, Any], error: str, **variables: Any
+) -> Generator[ToolInvokeMessage, None, None]:
+    """What went wrong: with the empty values its variables have then, or by failing the node with `fail_on_error`."""
+    if parameters.get("fail_on_error"):
+        raise InvokeError(error.removeprefix("❌ "))
     yield from report(tool, error, error, **variables)

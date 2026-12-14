@@ -32,13 +32,13 @@ class GithubPullFilesTool(Tool):
             per_page, page = 100, 1
 
         if not owner:
-            yield from report_failure(self, "Please input owner", files=[], next_page=0)
+            yield from report_failure(self, tool_parameters, "Please input owner", files=[], next_page=0)
             return
         if not repo:
-            yield from report_failure(self, "Please input repo", files=[], next_page=0)
+            yield from report_failure(self, tool_parameters, "Please input repo", files=[], next_page=0)
             return
         if not pull_number:
-            yield from report_failure(self, "Please input pull_number", files=[], next_page=0)
+            yield from report_failure(self, tool_parameters, "Please input pull_number", files=[], next_page=0)
             return
 
         try:
@@ -100,6 +100,6 @@ class GithubPullFilesTool(Tool):
             else:
                 handle_github_api_error(response, f"get files for pull request {owner}/{repo}#{pull_number}")
         except InvokeError as e:
-            yield from report_failure(self, f"❌ {str(e)}", files=[], next_page=0)
+            yield from report_failure(self, tool_parameters, f"❌ {str(e)}", files=[], next_page=0)
         except Exception as e:
-            yield from report_failure(self, f"❌ GitHub API request failed: {e}", files=[], next_page=0)
+            yield from report_failure(self, tool_parameters, f"❌ GitHub API request failed: {e}", files=[], next_page=0)

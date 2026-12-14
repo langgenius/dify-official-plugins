@@ -1,6 +1,7 @@
 import json
 import re
 from collections.abc import Generator
+from fnmatch import fnmatchcase
 from typing import Any
 
 from dify_plugin import Tool
@@ -9,7 +10,6 @@ from dify_plugin.errors.model import InvokeError
 
 from .github_auth import resolve_access_token
 from .github_error_handler import handle_github_api_error
-from .github_result import report, report_failure
 from .github_session import retrying_session
 
 # GitHub lists at most 3000 files of a pull request, 100 to a page.
@@ -48,20 +48,32 @@ def split_hunks(patch: str) -> list[dict[str, Any]]:
     return hunks
 
 
+def excluded(path: str, patterns: list[str]) -> bool:
+    """Whether a pattern matches the path or, if it has no slash, one of the path's parts."""
+    return any(
+        fnmatchcase(path, pattern) if "/" in pattern else any(fnmatchcase(part, pattern) for part in path.split("/"))
+        for pattern in patterns
+    )
+
+
+def adds_lines(patch: str) -> bool:
+    return any(line.startswith("+") for line in patch.split("\n"))
+
+
 class GithubPullHunksTool(Tool):
     def _invoke(self, tool_parameters: dict[str, Any]) -> Generator[ToolInvokeMessage, None, None]:
         """
-        Get the changes of a pull request hunk by hunk
+        Get the changes of a pull request hunk by hunk. A failure fails the node.
         """
         owner = tool_parameters.get("owner", "")
         repo = tool_parameters.get("repo", "")
         pull_number = tool_parameters.get("pull_number")
-        nothing: dict[str, Any] = {"hunks": [], "files_without_patch": []}
+        patterns = [p.strip() for p in (tool_parameters.get("exclude") or "").splitlines() if p.strip()]
+        added_only = tool_parameters.get("added_only", False)
 
         for name, value in (("owner", owner), ("repo", repo), ("pull_number", pull_number)):
             if not value:
-                yield from report_failure(self, f"Please input {name}", **nothing)
-                return
+                raise InvokeError(f"Please input {name}")
 
         try:
             access_token = resolve_access_token(self.runtime.credentials)
@@ -71,16 +83,21 @@ class GithubPullHunksTool(Tool):
                 "X-GitHub-Api-Version": "2022-11-28",
             }
             files = pull_files(f"https://api.github.com/repos/{owner}/{repo}/pulls/{int(pull_number)}", headers)
-            result = {
-                "hunks": [
-                    {"path": file["filename"], "status": file.get("status", ""), **hunk}
-                    for file in files
-                    for hunk in split_hunks(file.get("patch") or "")
-                ],
-                "files_without_patch": [file["filename"] for file in files if not file.get("patch")],
-            }
-            yield from report(self, json.dumps(result, ensure_ascii=False, indent=2), **result)
-        except InvokeError as e:
-            yield from report_failure(self, f"❌ {str(e)}", **nothing)
+        except InvokeError:
+            raise
         except Exception as e:
-            yield from report_failure(self, f"❌ GitHub API request failed: {e}", **nothing)
+            raise InvokeError(f"GitHub API request failed: {e}") from e
+
+        files = [file for file in files if not excluded(file["filename"], patterns)]
+        result = {
+            "hunks": [
+                {"path": file["filename"], "status": file.get("status", ""), **hunk}
+                for file in files
+                for hunk in split_hunks(file.get("patch") or "")
+                if not added_only or adds_lines(hunk["patch"])
+            ],
+            "files_without_patch": [file["filename"] for file in files if not file.get("patch")],
+        }
+        yield self.create_text_message(json.dumps(result, ensure_ascii=False, indent=2))
+        for name, value in result.items():
+            yield self.create_variable_message(name, value)

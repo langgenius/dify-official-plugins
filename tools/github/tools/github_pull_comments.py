@@ -29,13 +29,13 @@ class GithubPullCommentsTool(Tool):
             per_page = 100
 
         if not owner:
-            yield from report_failure(self, "Please input owner", issue_comments=[], review_comments=[])
+            yield from report_failure(self, tool_parameters, "Please input owner", issue_comments=[], review_comments=[])
             return
         if not repo:
-            yield from report_failure(self, "Please input repo", issue_comments=[], review_comments=[])
+            yield from report_failure(self, tool_parameters, "Please input repo", issue_comments=[], review_comments=[])
             return
         if not pull_number:
-            yield from report_failure(self, "Please input pull_number", issue_comments=[], review_comments=[])
+            yield from report_failure(self, tool_parameters, "Please input pull_number", issue_comments=[], review_comments=[])
             return
 
         try:
@@ -126,6 +126,6 @@ class GithubPullCommentsTool(Tool):
             )
 
         except InvokeError as e:
-            yield from report_failure(self, f"❌ {str(e)}", issue_comments=[], review_comments=[])
+            yield from report_failure(self, tool_parameters, f"❌ {str(e)}", issue_comments=[], review_comments=[])
         except Exception as e:
-            yield from report_failure(self, f"❌ GitHub API request failed: {e}", issue_comments=[], review_comments=[])
+            yield from report_failure(self, tool_parameters, f"❌ GitHub API request failed: {e}", issue_comments=[], review_comments=[])

@@ -111,6 +111,20 @@ parameters:
     name: all_pages
     required: false
     type: boolean
+  - default: false
+    form: llm
+    human_description:
+      en_US: Fail the node when GitHub refuses or cannot be reached, so its error handling applies. Otherwise the node succeeds and `success` and `error` tell.
+      pt_BR: Fazer o nó falhar quando o GitHub recusar ou não puder ser alcançado, para que o tratamento de erros dele se aplique. Caso contrário, o nó é concluído com sucesso, e `success` e `error` informam o resultado.
+      zh_Hans: GitHub 拒绝请求或无法访问时让节点失败，从而使用节点的异常处理。否则节点仍然成功，由 `success` 和 `error` 说明结果。
+    label:
+      en_US: Fail on Error
+      pt_BR: Falhar em Caso de Erro
+      zh_Hans: 出错时节点失败
+    llm_description: Set to true to raise an error when GitHub refuses the request or cannot be reached, instead of returning the error as text.
+    name: fail_on_error
+    required: false
+    type: boolean
 output_schema:
   type: object
   properties:

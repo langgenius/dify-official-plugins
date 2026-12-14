@@ -23,13 +23,13 @@ class GithubPullDetailTool(Tool):
         pull_number = tool_parameters.get("pull_number")
 
         if not owner:
-            yield from report_failure(self, "Please input owner", pull={})
+            yield from report_failure(self, tool_parameters, "Please input owner", pull={})
             return
         if not repo:
-            yield from report_failure(self, "Please input repo", pull={})
+            yield from report_failure(self, tool_parameters, "Please input repo", pull={})
             return
         if not pull_number:
-            yield from report_failure(self, "Please input pull_number", pull={})
+            yield from report_failure(self, tool_parameters, "Please input pull_number", pull={})
             return
 
         try:
@@ -102,6 +102,6 @@ class GithubPullDetailTool(Tool):
             else:
                 handle_github_api_error(response, f"get pull request {owner}/{repo}#{pull_number}")
         except InvokeError as e:
-            yield from report_failure(self, f"❌ {str(e)}", pull={})
+            yield from report_failure(self, tool_parameters, f"❌ {str(e)}", pull={})
         except Exception as e:
-            yield from report_failure(self, f"❌ GitHub API request failed: {e}", pull={})
+            yield from report_failure(self, tool_parameters, f"❌ GitHub API request failed: {e}", pull={})
