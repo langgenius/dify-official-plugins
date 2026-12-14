@@ -24,6 +24,7 @@ from anthropic.types import (
 )
 
 from ._metadata import apply_dify_metadata_if_enabled
+from . import _strict_usage
 from dify_plugin.entities.model import (
     AIModelEntity,
     FetchFrom,
@@ -113,23 +114,24 @@ class PromptCachingHandler:
         system_content_str = "\n".join(raw_system_content_parts)
 
         if self.enable_system_cache and "<cache>" in system_content_str:
-            parts = re.split(r'(<cache>.*?</cache>)', system_content_str, flags=re.DOTALL)
+            parts = re.split(
+                r"(<cache>.*?</cache>)", system_content_str, flags=re.DOTALL
+            )
             for part in parts:
                 if not part:
                     continue
-                if part.startswith('<cache>') and part.endswith('</cache>'):
-                    cached_content = part[len('<cache>'):-len('</cache>')]
+                if part.startswith("<cache>") and part.endswith("</cache>"):
+                    cached_content = part[len("<cache>") : -len("</cache>")]
                     if cached_content:
-                        system_components.append({
-                            "type": "text",
-                            "text": cached_content,
-                            "cache_control": self.get_cache_control(),
-                        })
+                        system_components.append(
+                            {
+                                "type": "text",
+                                "text": cached_content,
+                                "cache_control": self.get_cache_control(),
+                            }
+                        )
                 elif part:
-                    system_components.append({
-                        "type": "text",
-                        "text": part
-                    })
+                    system_components.append({"type": "text", "text": part})
         elif system_content_str:
             system_components.append({"type": "text", "text": system_content_str})
 
@@ -138,8 +140,10 @@ class PromptCachingHandler:
             if any("cache_control" in comp for comp in system_components):
                 system = system_components
             else:
-                system = "\n".join(comp["text"] for comp in system_components if comp.get("text"))
-        
+                system = "\n".join(
+                    comp["text"] for comp in system_components if comp.get("text")
+                )
+
         return system
 
     # --- Pricing Helpers -------------------------------------------------
@@ -174,10 +178,16 @@ class PromptCachingHandler:
         adjusted = base_prompt_tokens
 
         if cache_creation_5m_input_tokens > 0 or cache_creation_1h_input_tokens > 0:
-            adjusted += int(cache_creation_5m_input_tokens * cls.CACHE_WRITE_5M_MULTIPLIER)
-            adjusted += int(cache_creation_1h_input_tokens * cls.CACHE_WRITE_1H_MULTIPLIER)
+            adjusted += int(
+                cache_creation_5m_input_tokens * cls.CACHE_WRITE_5M_MULTIPLIER
+            )
+            adjusted += int(
+                cache_creation_1h_input_tokens * cls.CACHE_WRITE_1H_MULTIPLIER
+            )
         elif cache_creation_input_tokens > 0:
-            adjusted += int(cache_creation_input_tokens * cache_creation_fallback_multiplier)
+            adjusted += int(
+                cache_creation_input_tokens * cache_creation_fallback_multiplier
+            )
 
         if cache_read_input_tokens > 0:
             adjusted += int(cache_read_input_tokens * cache_read_multiplier)
@@ -259,9 +269,7 @@ class AnthropicLargeLanguageModel(LargeLanguageModel):
     # instead of "disabled" (which returns a 400 naming between_tools). between_tools
     # takes no other field and is accepted only at effort low/medium/high, so these
     # models also sit in DISABLED_THINKING_EFFORT_CAP_MODELS for the clamp.
-    BETWEEN_TOOLS_THINKING_OFF_MODELS: tuple[str, ...] = (
-        "claude-sonnet-5-5",
-    )
+    BETWEEN_TOOLS_THINKING_OFF_MODELS: tuple[str, ...] = ("claude-sonnet-5-5",)
 
     def __init__(self, model_schemas=None):
         super().__init__(model_schemas or [])
@@ -276,7 +284,9 @@ class AnthropicLargeLanguageModel(LargeLanguageModel):
 
     def _uses_adaptive_thinking(self, model: str) -> bool:
         model_id = (model or "").lower()
-        return any(model_id.startswith(prefix) for prefix in self.ADAPTIVE_THINKING_MODELS)
+        return any(
+            model_id.startswith(prefix) for prefix in self.ADAPTIVE_THINKING_MODELS
+        )
 
     def _has_always_on_adaptive_thinking(self, model: str) -> bool:
         model_id = (model or "").lower()
@@ -294,7 +304,9 @@ class AnthropicLargeLanguageModel(LargeLanguageModel):
 
     def _supports_task_budget(self, model: str) -> bool:
         model_id = (model or "").lower()
-        return any(model_id.startswith(prefix) for prefix in self.TASK_BUDGET_SUPPORTED_MODELS)
+        return any(
+            model_id.startswith(prefix) for prefix in self.TASK_BUDGET_SUPPORTED_MODELS
+        )
 
     def _uses_between_tools_thinking_off(self, model: str) -> bool:
         model_id = (model or "").lower()
@@ -314,7 +326,9 @@ class AnthropicLargeLanguageModel(LargeLanguageModel):
         for model_schema in self.model_schemas:
             if model_schema.model != model:
                 continue
-            return any(rule.name == parameter_name for rule in model_schema.parameter_rules)
+            return any(
+                rule.name == parameter_name for rule in model_schema.parameter_rules
+            )
         return False
 
     def _resolve_prompt_cache_ttl(
@@ -323,7 +337,9 @@ class AnthropicLargeLanguageModel(LargeLanguageModel):
         model_parameters: dict[str, Any],
     ) -> Optional[str]:
         ttl = model_parameters.pop(self.PROMPT_CACHING_TTL_PARAMETER, None)
-        if not self._predefined_model_has_parameter(model, self.PROMPT_CACHING_TTL_PARAMETER):
+        if not self._predefined_model_has_parameter(
+            model, self.PROMPT_CACHING_TTL_PARAMETER
+        ):
             return None
         if isinstance(ttl, str) and ttl in self.VALID_PROMPT_CACHING_TTLS:
             return ttl
@@ -398,33 +414,44 @@ class AnthropicLargeLanguageModel(LargeLanguageModel):
         if model == "claude-haiku-5-5" and input_tokens > 100_000:
             multiplier *= 5
 
+        adjusted = PromptCachingHandler.calc_adjusted_prompt_tokens(
+            reported.input_tokens,
+            writes,
+            reads,
+            writes_5m,
+            writes_1h,
+            self._cache_write_fallback_multiplier(),
+            self._cache_read_multiplier(model),
+        )
         if (
             model in {"claude-fable-5-2", "claude-mythos-5-2", "claude-mythos-5-1"}
             or multiplier != 1
         ):
+            # Hosted billing consumes the cache-weighted count even when
+            # the price below needs more precision or a model-specific rate.
             usage = super()._calc_response_usage(
-                model, credentials, input_tokens, reported.output_tokens
+                model,
+                credentials,
+                adjusted
+                if _strict_usage.strict_actual_usage(credentials)
+                else input_tokens,
+                reported.output_tokens,
             )
             if writes_5m or writes_1h:
                 write_cost = writes_5m * Decimal("1.25") + writes_1h * 2
             else:
-                write_cost = writes * Decimal(str(self._cache_write_fallback_multiplier()))
+                write_cost = writes * Decimal(
+                    str(self._cache_write_fallback_multiplier())
+                )
             billable = (
                 reported.input_tokens
                 + write_cost
                 + reads * Decimal(str(self._cache_read_multiplier(model)))
             )
-            usage.prompt_price = billable * usage.prompt_unit_price * usage.prompt_price_unit
-        else:
-            adjusted = PromptCachingHandler.calc_adjusted_prompt_tokens(
-                reported.input_tokens,
-                writes,
-                reads,
-                writes_5m,
-                writes_1h,
-                self._cache_write_fallback_multiplier(),
-                self._cache_read_multiplier(model),
+            usage.prompt_price = (
+                billable * usage.prompt_unit_price * usage.prompt_price_unit
             )
+        else:
             usage = super()._calc_response_usage(
                 model, credentials, adjusted, reported.output_tokens
             )
@@ -451,7 +478,9 @@ class AnthropicLargeLanguageModel(LargeLanguageModel):
             int(getattr(cache_creation, "ephemeral_1h_input_tokens", 0) or 0),
         )
 
-    def get_customizable_model_schema(self, model: str, credentials: dict) -> Optional[AIModelEntity]:
+    def get_customizable_model_schema(
+        self, model: str, credentials: dict
+    ) -> Optional[AIModelEntity]:
         """
         Return schema for a custom model name entered by the user.
         This allows users to use any Anthropic-compatible model name
@@ -485,63 +514,71 @@ class AnthropicLargeLanguageModel(LargeLanguageModel):
         if uses_adaptive_thinking:
             # These models use adaptive thinking + output_config(effort/task_budget).
             # temperature/top_p/top_k/thinking_budget are rejected with 400.
-            parameter_rules.extend([
-                ParameterRule(
-                    name="thinking_display",
-                    label=I18nObject(en_us="Thinking Display", zh_hans="推理内容展示"),
-                    type=ParameterType.STRING,
-                    default="summarized",
-                    options=["omitted", "summarized"],
-                ),
-                ParameterRule(
-                    name="effort",
-                    label=I18nObject(en_us="Effort", zh_hans="推理投入等级"),
-                    type=ParameterType.STRING,
-                    default=(
-                        "medium"
-                        if model.lower() == "claude-opus-5-5"
-                        or model.lower().startswith("claude-haiku-5")
-                        else "high"
+            parameter_rules.extend(
+                [
+                    ParameterRule(
+                        name="thinking_display",
+                        label=I18nObject(
+                            en_us="Thinking Display", zh_hans="推理内容展示"
+                        ),
+                        type=ParameterType.STRING,
+                        default="summarized",
+                        options=["omitted", "summarized"],
                     ),
-                    options=["low", "medium", "high", "xhigh", "max"],
-                ),
-                ParameterRule(
-                    name="task_budget",
-                    label=I18nObject(en_us="Task Budget (beta)", zh_hans="任务预算 (beta)"),
-                    type=ParameterType.INT,
-                    default=0,
-                    min=0,
-                    max=1000000,
-                ),
-            ])
+                    ParameterRule(
+                        name="effort",
+                        label=I18nObject(en_us="Effort", zh_hans="推理投入等级"),
+                        type=ParameterType.STRING,
+                        default=(
+                            "medium"
+                            if model.lower() == "claude-opus-5-5"
+                            or model.lower().startswith("claude-haiku-5")
+                            else "high"
+                        ),
+                        options=["low", "medium", "high", "xhigh", "max"],
+                    ),
+                    ParameterRule(
+                        name="task_budget",
+                        label=I18nObject(
+                            en_us="Task Budget (beta)", zh_hans="任务预算 (beta)"
+                        ),
+                        type=ParameterType.INT,
+                        default=0,
+                        min=0,
+                        max=1000000,
+                    ),
+                ]
+            )
         else:
-            parameter_rules.extend([
-                ParameterRule(
-                    name="temperature",
-                    use_template="temperature",
-                    label=I18nObject(en_us="Temperature", zh_hans="温度"),
-                    type=ParameterType.FLOAT,
-                ),
-                ParameterRule(
-                    name="top_p",
-                    use_template="top_p",
-                    label=I18nObject(en_us="Top P", zh_hans="Top P"),
-                    type=ParameterType.FLOAT,
-                ),
-                ParameterRule(
-                    name="top_k",
-                    label=I18nObject(en_us="Top K", zh_hans="取样数量"),
-                    type=ParameterType.INT,
-                ),
-                ParameterRule(
-                    name="thinking_budget",
-                    label=I18nObject(en_us="Thinking Budget", zh_hans="推理预算"),
-                    type=ParameterType.INT,
-                    default=1024,
-                    min=1024,
-                    max=128000,
-                ),
-            ])
+            parameter_rules.extend(
+                [
+                    ParameterRule(
+                        name="temperature",
+                        use_template="temperature",
+                        label=I18nObject(en_us="Temperature", zh_hans="温度"),
+                        type=ParameterType.FLOAT,
+                    ),
+                    ParameterRule(
+                        name="top_p",
+                        use_template="top_p",
+                        label=I18nObject(en_us="Top P", zh_hans="Top P"),
+                        type=ParameterType.FLOAT,
+                    ),
+                    ParameterRule(
+                        name="top_k",
+                        label=I18nObject(en_us="Top K", zh_hans="取样数量"),
+                        type=ParameterType.INT,
+                    ),
+                    ParameterRule(
+                        name="thinking_budget",
+                        label=I18nObject(en_us="Thinking Budget", zh_hans="推理预算"),
+                        type=ParameterType.INT,
+                        default=1024,
+                        min=1024,
+                        max=128000,
+                    ),
+                ]
+            )
 
         return AIModelEntity(
             model=model,
@@ -555,7 +592,9 @@ class AnthropicLargeLanguageModel(LargeLanguageModel):
             ],
             fetch_from=FetchFrom.CUSTOMIZABLE_MODEL,
             model_properties={
-                ModelPropertyKey.CONTEXT_SIZE: int(credentials.get("context_size", 200000)),
+                ModelPropertyKey.CONTEXT_SIZE: int(
+                    credentials.get("context_size", 200000)
+                ),
                 ModelPropertyKey.MODE: LLMMode.CHAT.value,
             },
             parameter_rules=parameter_rules,
@@ -583,6 +622,11 @@ class AnthropicLargeLanguageModel(LargeLanguageModel):
             user=user,
         )
 
+    def _transform_invoke_error(self, error: Exception) -> InvokeError:
+        if isinstance(error, InvokeError):
+            return error
+        return super()._transform_invoke_error(error)
+
     def _chat_generate(
         self,
         *,
@@ -595,6 +639,17 @@ class AnthropicLargeLanguageModel(LargeLanguageModel):
         stream: bool = True,
         user: Optional[str] = None,
     ) -> Union[LLMResult, Generator]:
+        strict = _strict_usage.strict_actual_usage(credentials)
+        model_parameters.pop(_strict_usage.STRICT_ACTUAL_USAGE_KEY, None)
+        if strict:
+            model_parameters.pop("extra_headers", None)
+            model_parameters.pop("api_key", None)
+        if isinstance(model_parameters.get("extra_body"), dict):
+            model_parameters["extra_body"] = {
+                k: v
+                for k, v in model_parameters["extra_body"].items()
+                if k != _strict_usage.STRICT_ACTUAL_USAGE_KEY
+            }
         extra_model_kwargs: dict[str, Any] = {}
         extra_headers = {}
 
@@ -657,7 +712,9 @@ class AnthropicLargeLanguageModel(LargeLanguageModel):
             # or max. Preserve the user's "thinking off" intent by clamping effort to
             # high (the maximum allowed with thinking disabled) so the request still
             # succeeds. See whats-new-opus-5 / migration-guide.
-            if disabling_thinking and self._enforces_disabled_thinking_effort_cap(model):
+            if disabling_thinking and self._enforces_disabled_thinking_effort_cap(
+                model
+            ):
                 if effort in ("xhigh", "max"):
                     logging.warning(
                         f"Model {model} rejects thinking=disabled with "
@@ -757,8 +814,6 @@ class AnthropicLargeLanguageModel(LargeLanguageModel):
             else:
                 extra_headers["anthropic-beta"] = "output-128k-2025-02-19"
 
-
-
         if stop:
             extra_model_kwargs["stop_sequences"] = stop
         if user:
@@ -771,12 +826,22 @@ class AnthropicLargeLanguageModel(LargeLanguageModel):
         apply_dify_metadata_if_enabled(extra_model_kwargs, credentials)
         # Extract caching flags early so _convert_prompt_messages can use them
         self._prompt_cache_ttl = self._resolve_prompt_cache_ttl(model, model_parameters)
-        self._tool_cache_enabled = model_parameters.pop("prompt_caching_tool_definitions", False)
-        self._system_cache_enabled = model_parameters.pop("prompt_caching_system_message", False)
+        self._tool_cache_enabled = model_parameters.pop(
+            "prompt_caching_tool_definitions", False
+        )
+        self._system_cache_enabled = model_parameters.pop(
+            "prompt_caching_system_message", False
+        )
         self._image_cache_enabled = model_parameters.pop("prompt_caching_images", False)
-        self._document_cache_enabled = model_parameters.pop("prompt_caching_documents", False)
-        self._tool_results_cache_enabled = model_parameters.pop("prompt_caching_tool_results", False)
-        self._message_flow_cache_threshold = int(model_parameters.pop("prompt_caching_message_flow", 0) or 0)
+        self._document_cache_enabled = model_parameters.pop(
+            "prompt_caching_documents", False
+        )
+        self._tool_results_cache_enabled = model_parameters.pop(
+            "prompt_caching_tool_results", False
+        )
+        self._message_flow_cache_threshold = int(
+            model_parameters.pop("prompt_caching_message_flow", 0) or 0
+        )
 
         (system, prompt_message_dicts) = self._convert_prompt_messages(prompt_messages)
         if system:
@@ -833,7 +898,7 @@ class AnthropicLargeLanguageModel(LargeLanguageModel):
             # late in the request also covers everything before it
             blocks.sort(key=lambda x: (x[0], x[1], x[2]))
 
-            if _debug_logging_enabled():
+            if not strict and _debug_logging_enabled():
                 logging.debug(f"Blocks: {blocks}")
 
             # Keep first 4
@@ -846,7 +911,7 @@ class AnthropicLargeLanguageModel(LargeLanguageModel):
             if isinstance(data_structure, dict):
                 loggable_data = copy.deepcopy(data_structure)
                 for key, value in loggable_data.items():
-                    if key == 'data' and isinstance(value, str) and len(value) > 50:
+                    if key == "data" and isinstance(value, str) and len(value) > 50:
                         loggable_data[key] = f"{value[:50]}...[truncated]"
                     else:
                         loggable_data[key] = _sanitize_for_logging(value)
@@ -879,50 +944,36 @@ class AnthropicLargeLanguageModel(LargeLanguageModel):
             extra_model_kwargs["tools"] = [
                 self._transform_tool_prompt(tool) for tool in tools
             ]
-            
+
             # Log the transformed tools to verify cache_control is added
-            if _debug_logging_enabled():
-                logging.debug(f"Anthropic API Tools: {json.dumps(extra_model_kwargs['tools'], indent=2)}")
-            
+            if not strict and _debug_logging_enabled():
+                logging.debug(
+                    f"Anthropic API Tools: {json.dumps(extra_model_kwargs['tools'], indent=2)}"
+                )
+
             request_payload["tools"] = extra_model_kwargs["tools"]
 
-            # Now prune cache blocks to respect Anthropic limit
-            _prune_cache_blocks(request_payload)
+        _prune_cache_blocks(request_payload)
 
-            if _debug_logging_enabled():
-                loggable_request = _sanitize_for_logging(request_payload)
-                logging.debug(f"Anthropic API Request: {json.dumps(loggable_request, indent=2)}")
-            response = client.messages.create( # type: ignore[call-overload]
-                model=model,
-                messages=prompt_message_dicts,
-                stream=stream,
-                extra_headers=extra_headers,
-                tools=extra_model_kwargs["tools"],
-                **model_parameters,
-                **{k: v for k, v in extra_model_kwargs.items() if k != "tools"},
+        if not strict and _debug_logging_enabled():
+            loggable_request = _sanitize_for_logging(request_payload)
+            logging.debug(
+                f"Anthropic API Request: {json.dumps(loggable_request, indent=2)}"
             )
+        if strict:
+            response = _strict_usage.create_response(client, request_payload)
         else:
-            _prune_cache_blocks(request_payload)
-
-            if _debug_logging_enabled():
-                loggable_request = _sanitize_for_logging(request_payload)
-                logging.debug(f"Anthropic API Request: {json.dumps(loggable_request, indent=2)}")
-            response = client.messages.create( # type: ignore[call-overload]
-                model=model,
-                messages=prompt_message_dicts,
-                stream=stream,
-                extra_headers=extra_headers,
-                **model_parameters,
-                **extra_model_kwargs,
-            )
+            response = client.messages.create(**request_payload)
 
         if stream:
             return self._handle_chat_generate_stream_response(
                 model, credentials, _message_events(response), prompt_messages
             )
-        
-        if _debug_logging_enabled():
-            logging.debug(f"Anthropic API Response: {response.model_dump_json(indent=2)}")
+
+        if not strict and _debug_logging_enabled():
+            logging.debug(
+                f"Anthropic API Response: {response.model_dump_json(indent=2)}"
+            )
         return self._handle_chat_generate_response(
             model, credentials, response, prompt_messages
         )
@@ -990,12 +1041,8 @@ class AnthropicLargeLanguageModel(LargeLanguageModel):
             raw_json_schema = model_parameters.get("json_schema")
             # Any non-string value counts as provided (only blank strings mean
             # "no schema"), so invalid values always reach _parse_json_schema.
-            has_json_schema = (
-                raw_json_schema is not None
-                and (
-                    not isinstance(raw_json_schema, str)
-                    or bool(raw_json_schema.strip())
-                )
+            has_json_schema = raw_json_schema is not None and (
+                not isinstance(raw_json_schema, str) or bool(raw_json_schema.strip())
             )
             if not (response_format == "JSON" and has_json_schema):
                 stop = stop or []
@@ -1029,49 +1076,56 @@ class AnthropicLargeLanguageModel(LargeLanguageModel):
     def _transform_tool_prompt(self, tool: PromptMessageTool) -> dict:
         """
         Transform tool prompt to Anthropic-compatible format, ensuring it matches JSON Schema draft 2020-12
-        
+
         This method handles:
         1. Converting custom types to JSON Schema standard types
         2. Mapping options arrays to enum arrays
         3. Ensuring schema validity for Anthropic API requirements
-        
+
         Args:
             tool: The tool prompt message with parameters to transform
-            
+
         Returns:
             dict: A tool definition compatible with Anthropic API
         """
         # Make a deep copy to avoid modifying the original
         input_schema = json.loads(json.dumps(tool.parameters))
-        
+
         # Fix any non-standard types in properties
-        if 'properties' in input_schema:
-            for _, prop_config in input_schema['properties'].items():
+        if "properties" in input_schema:
+            for _, prop_config in input_schema["properties"].items():
                 # Handle 'select' type conversion
-                if prop_config.get('type') == 'select':
-                    prop_config['type'] = 'string'
-                    
+                if prop_config.get("type") == "select":
+                    prop_config["type"] = "string"
+
                     # Convert 'options' to 'enum' if needed
-                    if 'options' in prop_config and 'enum' not in prop_config:
-                        enum_values = [option.get('value') for option in prop_config['options'] 
-                                      if 'value' in option]
-                        prop_config['enum'] = enum_values
-                    
+                    if "options" in prop_config and "enum" not in prop_config:
+                        enum_values = [
+                            option.get("value")
+                            for option in prop_config["options"]
+                            if "value" in option
+                        ]
+                        prop_config["enum"] = enum_values
+
                     # Handle case with neither options nor enum
-                    if 'enum' not in prop_config:
-                        if 'default' in prop_config:
-                            default_value = prop_config['default']
-                            prop_config['enum'] = [default_value]
+                    if "enum" not in prop_config:
+                        if "default" in prop_config:
+                            default_value = prop_config["default"]
+                            prop_config["enum"] = [default_value]
                         else:
                             # Rather than creating an empty enum that will fail validation,
                             # set a more appropriate default
-                            prop_config['enum'] = [""]
-        
+                            prop_config["enum"] = [""]
+
         return {
             "name": tool.name,
             "description": tool.description,
             "input_schema": input_schema,
-            **({"cache_control": self._cache_control()} if getattr(self, "_tool_cache_enabled", False) else {}),
+            **(
+                {"cache_control": self._cache_control()}
+                if getattr(self, "_tool_cache_enabled", False)
+                else {}
+            ),
         }
 
     def _transform_chat_json_prompts(
@@ -1142,45 +1196,48 @@ class AnthropicLargeLanguageModel(LargeLanguageModel):
         """
         credentials_kwargs = self._to_credential_kwargs(credentials)
         client = Anthropic(**credentials_kwargs)
-        
+
         (system, prompt_message_dicts) = self._convert_prompt_messages(prompt_messages)
-        
+
         if not prompt_message_dicts:
             prompt_message_dicts.append({"role": "user", "content": "Hello"})
-        
+
         count_tokens_args: dict[str, Any] = {
             "model": model,
-            "messages": prompt_message_dicts
+            "messages": prompt_message_dicts,
         }
-        
+
         has_thinking_blocks = False
         for msg in prompt_message_dicts:
             if msg.get("role") == "assistant" and isinstance(msg.get("content"), list):
                 for content_item in msg.get("content", []):
-                    if isinstance(content_item, dict) and content_item.get("type") in ["thinking", "redacted_thinking"]:
+                    if isinstance(content_item, dict) and content_item.get("type") in [
+                        "thinking",
+                        "redacted_thinking",
+                    ]:
                         has_thinking_blocks = True
                         break
             if has_thinking_blocks:
                 break
-        
+
         if has_thinking_blocks:
             if self._uses_adaptive_thinking(model):
                 count_tokens_args["thinking"] = {"type": "adaptive"}
             else:
                 count_tokens_args["thinking"] = {
                     "type": "enabled",
-                    "budget_tokens": 4096
+                    "budget_tokens": 4096,
                 }
-        
+
         if system:
             count_tokens_args["system"] = system
-        
+
         if tools:
             count_tokens_args["tools"] = [
                 self._transform_tool_prompt(tool) for tool in tools
             ]
-            
-        response = client.messages.count_tokens(**count_tokens_args) # type: ignore[bad-argument-type]
+
+        response = client.messages.count_tokens(**count_tokens_args)  # type: ignore[bad-argument-type]
         return response.input_tokens
 
     def validate_credentials(self, model: str, credentials: Mapping) -> None:
@@ -1239,15 +1296,23 @@ class AnthropicLargeLanguageModel(LargeLanguageModel):
                 )
                 assistant_prompt_message.tool_calls.append(tool_call)
         assistant_prompt_message.content = "".join(visible_content)
-        
-        reported = response.usage or Usage(
-            input_tokens=self.get_num_tokens(
-                model=model, credentials=credentials, prompt_messages=prompt_messages
-            ),
-            output_tokens=self.get_num_tokens(
-                model=model, credentials=credentials, prompt_messages=[assistant_prompt_message]
-            ),
-        )
+
+        reported = getattr(response, "usage", None)
+        if not reported:
+            if _strict_usage.strict_actual_usage(credentials):
+                raise InvokeBadRequestError(_strict_usage.MISSING_USAGE_MESSAGE)
+            reported = Usage(
+                input_tokens=self.get_num_tokens(
+                    model=model,
+                    credentials=credentials,
+                    prompt_messages=prompt_messages,
+                ),
+                output_tokens=self.get_num_tokens(
+                    model=model,
+                    credentials=credentials,
+                    prompt_messages=[assistant_prompt_message],
+                ),
+            )
         usage = self._usage_with_cache(
             model,
             credentials,
@@ -1265,8 +1330,6 @@ class AnthropicLargeLanguageModel(LargeLanguageModel):
         )
         return result
 
-
-
     def _handle_chat_generate_stream_response(
         self,
         model: str,
@@ -1277,8 +1340,10 @@ class AnthropicLargeLanguageModel(LargeLanguageModel):
         """
         Handle llm chat stream response with token adjustments for caching
         """
-        return_model = ""
-        reported = Usage(input_tokens=0, output_tokens=0)
+        strict = _strict_usage.strict_actual_usage(credentials)
+        return_model = model if strict else ""
+        reported = None if strict else Usage(input_tokens=0, output_tokens=0)
+        received_final_output = False
         finish_reason = None
         stop_details = None
         has_content = False
@@ -1288,35 +1353,40 @@ class AnthropicLargeLanguageModel(LargeLanguageModel):
         # The think tag opens on the first non-empty thinking text, not at block start:
         # with display "omitted" the only thinking_delta is empty.
         think_open = False
-        
+
         current_tool_name = None
         current_tool_id = None
         tool_params_by_id: dict[str, str] = {}
-        
-            
-        
+
         for chunk in response:
-            if _debug_logging_enabled():
+            if not strict and _debug_logging_enabled():
                 # SDK stop events include the entire completed block or message.
-                include = {"type", "index"} if chunk.type in {"content_block_stop", "message_stop"} else None
+                include = (
+                    {"type", "index"}
+                    if chunk.type in {"content_block_stop", "message_stop"}
+                    else None
+                )
                 logging.debug(
                     "Anthropic API Stream Response Chunk: %s",
                     chunk.model_dump_json(include=include),
                 )
             if isinstance(chunk, MessageStartEvent):
                 if chunk.message:
-                    return_model = chunk.message.model
+                    return_model = chunk.message.model or return_model
                     reported = chunk.message.usage
+                    received_final_output = False
+                    if strict and (reported is None or reported.input_tokens is None):
+                        reported = None
                     has_content = bool(chunk.message.content)
             elif hasattr(chunk, "type") and chunk.type == "content_block_start":
                 has_content = True
                 if hasattr(chunk, "content_block"):
                     content_block = chunk.content_block
-                    
-                    if getattr(content_block, 'type', None) == "tool_use":
-                        current_tool_name = getattr(content_block, 'name', None)
-                        current_tool_id = getattr(content_block, 'id', None)
-                        
+
+                    if getattr(content_block, "type", None) == "tool_use":
+                        current_tool_name = getattr(content_block, "name", None)
+                        current_tool_id = getattr(content_block, "id", None)
+
                         if current_tool_name and current_tool_id:
                             tool_params_by_id[current_tool_id] = ""
                             tool_call = AssistantPromptMessage.ToolCall(
@@ -1326,36 +1396,53 @@ class AnthropicLargeLanguageModel(LargeLanguageModel):
                                     name=current_tool_name, arguments=""
                                 ),
                             )
-                            
+
                             tool_calls.append(tool_call)
             elif isinstance(chunk, ContentBlockDeltaEvent):
-                if hasattr(chunk.delta, "type") and chunk.delta.type == "input_json_delta":
+                if (
+                    hasattr(chunk.delta, "type")
+                    and chunk.delta.type == "input_json_delta"
+                ):
                     if hasattr(chunk.delta, "partial_json"):
                         partial_json = chunk.delta.partial_json
-                        if partial_json and current_tool_id and current_tool_id in tool_params_by_id:
+                        if (
+                            partial_json
+                            and current_tool_id
+                            and current_tool_id in tool_params_by_id
+                        ):
                             tool_params_by_id[current_tool_id] += partial_json
-                            
+
                             for tc in tool_calls:
                                 if tc.id == current_tool_id:
-                                    tc.function.arguments = tool_params_by_id[current_tool_id]
+                                    tc.function.arguments = tool_params_by_id[
+                                        current_tool_id
+                                    ]
                                     break
-                
+
                 if chunk.index != current_block_index:
                     if think_open:
                         think_open = False
-                        assistant_prompt_message = AssistantPromptMessage(content=THINK_END)
+                        assistant_prompt_message = AssistantPromptMessage(
+                            content=THINK_END
+                        )
                         yield LLMResultChunk(
                             model=return_model,
                             prompt_messages=prompt_messages,
                             delta=LLMResultChunkDelta(
-                                index=current_block_index, message=assistant_prompt_message
+                                index=current_block_index,
+                                message=assistant_prompt_message,
                             ),
                         )
-                    
+
                     current_block_index = chunk.index
-                    if hasattr(chunk.delta, "type") and chunk.delta.type == "redacted_thinking":
+                    if (
+                        hasattr(chunk.delta, "type")
+                        and chunk.delta.type == "redacted_thinking"
+                    ):
                         think_open = True
-                        assistant_prompt_message = AssistantPromptMessage(content=THINK_START)
+                        assistant_prompt_message = AssistantPromptMessage(
+                            content=THINK_START
+                        )
                         yield LLMResultChunk(
                             model=return_model,
                             prompt_messages=prompt_messages,
@@ -1363,7 +1450,7 @@ class AnthropicLargeLanguageModel(LargeLanguageModel):
                                 index=chunk.index, message=assistant_prompt_message
                             ),
                         )
-                
+
                 if hasattr(chunk.delta, "thinking"):
                     thinking_text = chunk.delta.thinking or ""
                     if thinking_text and not think_open:
@@ -1372,11 +1459,14 @@ class AnthropicLargeLanguageModel(LargeLanguageModel):
                             model=return_model,
                             prompt_messages=prompt_messages,
                             delta=LLMResultChunkDelta(
-                                index=chunk.index, message=AssistantPromptMessage(content=THINK_START)
+                                index=chunk.index,
+                                message=AssistantPromptMessage(content=THINK_START),
                             ),
                         )
 
-                    assistant_prompt_message = AssistantPromptMessage(content=thinking_text)
+                    assistant_prompt_message = AssistantPromptMessage(
+                        content=thinking_text
+                    )
                     index = chunk.index
                     yield LLMResultChunk(
                         model=return_model,
@@ -1385,9 +1475,14 @@ class AnthropicLargeLanguageModel(LargeLanguageModel):
                             index=chunk.index, message=assistant_prompt_message
                         ),
                     )
-                elif hasattr(chunk.delta, "type") and chunk.delta.type == "redacted_thinking":
+                elif (
+                    hasattr(chunk.delta, "type")
+                    and chunk.delta.type == "redacted_thinking"
+                ):
                     redacted_msg = "[Some of Claude's thinking was automatically encrypted for safety reasons]"
-                    assistant_prompt_message = AssistantPromptMessage(content=redacted_msg)
+                    assistant_prompt_message = AssistantPromptMessage(
+                        content=redacted_msg
+                    )
                     index = chunk.index
                     yield LLMResultChunk(
                         model=return_model,
@@ -1398,7 +1493,9 @@ class AnthropicLargeLanguageModel(LargeLanguageModel):
                     )
                 elif hasattr(chunk.delta, "text"):
                     chunk_text = chunk.delta.text or ""
-                    assistant_prompt_message = AssistantPromptMessage(content=chunk_text)
+                    assistant_prompt_message = AssistantPromptMessage(
+                        content=chunk_text
+                    )
                     index = chunk.index
                     yield LLMResultChunk(
                         model=return_model,
@@ -1409,7 +1506,13 @@ class AnthropicLargeLanguageModel(LargeLanguageModel):
                     )
             elif isinstance(chunk, MessageDeltaEvent):
                 # These counters replace earlier totals, including when a final value is zero.
-                reported = reported.model_copy(update=chunk.usage.model_dump(exclude_none=True))
+                received_final_output = (
+                    chunk.usage is not None and chunk.usage.output_tokens is not None
+                )
+                if reported is not None and (not strict or received_final_output):
+                    reported = reported.model_copy(
+                        update=chunk.usage.model_dump(exclude_none=True)
+                    )
                 finish_reason = chunk.delta.stop_reason
                 stop_details = chunk.delta.stop_details
             elif isinstance(chunk, MessageStopEvent):
@@ -1423,9 +1526,14 @@ class AnthropicLargeLanguageModel(LargeLanguageModel):
                             index=current_block_index, message=assistant_prompt_message
                         ),
                     )
-                
+
                 fallback_params = tool_params_by_id.get(current_tool_id or "", "")
-                if current_tool_name and current_tool_id and fallback_params and not tool_calls:
+                if (
+                    current_tool_name
+                    and current_tool_id
+                    and fallback_params
+                    and not tool_calls
+                ):
                     fallback_tool_call = AssistantPromptMessage.ToolCall(
                         id=current_tool_id,
                         type="function",
@@ -1435,14 +1543,18 @@ class AnthropicLargeLanguageModel(LargeLanguageModel):
                     )
                     tool_calls.append(fallback_tool_call)
 
-                usage = self._usage_with_cache(
-                    model,
-                    credentials,
-                    reported,
-                    stop_reason=finish_reason,
-                    stop_details=stop_details,
-                    has_content=has_content,
-                )
+                usage = None
+                if strict and not finish_reason:
+                    finish_reason = "stop"
+                if reported is not None and (not strict or received_final_output):
+                    usage = self._usage_with_cache(
+                        model,
+                        credentials,
+                        reported,
+                        stop_reason=finish_reason,
+                        stop_details=stop_details,
+                        has_content=has_content,
+                    )
                 for tool_call in tool_calls:
                     if not tool_call.function.arguments:
                         tool_call.function.arguments = "{}"
@@ -1498,48 +1610,44 @@ class AnthropicLargeLanguageModel(LargeLanguageModel):
         self, prompt_messages: Sequence[PromptMessage]
     ) -> tuple[Union[str, list[dict]], list[dict]]:
         """Convert prompt messages to dict list and system.
-        
+
         This method processes different message types using a dispatch pattern,
         making the code more maintainable and following Fluent Python principles.
         """
         caching_handler = PromptCachingHandler(
-            prompt_messages, 
+            prompt_messages,
             enable_system_cache=self._system_cache_enabled,
             cache_control=self._cache_control(),
         )
         system = caching_handler.get_system_prompt()
-        
+
         # Find the last user message index
         last_user_msg_index = -1
         for i in range(len(prompt_messages) - 1, -1, -1):
             if isinstance(prompt_messages[i], UserPromptMessage):
                 last_user_msg_index = i
                 break
-        
-        
+
         # Process messages using list comprehension with dispatch
         prompt_message_dicts = []
         for i, message in enumerate(prompt_messages):
             if not isinstance(message, SystemPromptMessage):
                 is_last_user_message = (
-                    isinstance(message, UserPromptMessage) and 
-                    i == last_user_msg_index
+                    isinstance(message, UserPromptMessage) and i == last_user_msg_index
                 )
                 for message_dict in self._process_message(
                     message, is_last_user_message
                 ):
                     prompt_message_dicts.append(message_dict)
-        
+
         # Merge consecutive assistant messages
         return system, self._merge_consecutive_assistant_messages(prompt_message_dicts)
-    
+
     def _process_message(
-        self, 
-        message: PromptMessage, 
-        is_last_user_message: bool = False
+        self, message: PromptMessage, is_last_user_message: bool = False
     ) -> list[dict]:
         """Process a single message and return list of message dicts.
-        
+
         Uses single-dispatch pattern for extensibility.
         """
         # Dispatch based on message type
@@ -1551,73 +1659,78 @@ class AnthropicLargeLanguageModel(LargeLanguageModel):
             return [self._process_tool_message(message)]
         else:
             raise ValueError(f"Unknown message type: {type(message).__name__}")
-    
-    def _process_user_message(self, message: UserPromptMessage, is_last_user_message: bool = False) -> dict:
+
+    def _process_user_message(
+        self, message: UserPromptMessage, is_last_user_message: bool = False
+    ) -> dict:
         """Process user message into API format."""
         if isinstance(message.content, str):
             return self._create_user_text_message(message.content)
-        
+
         # Process content list
-        content_parts = self._process_user_content_list(message.content or [], is_last_user_message)
+        content_parts = self._process_user_content_list(
+            message.content or [], is_last_user_message
+        )
         return {"role": "user", "content": content_parts}
-    
+
     def _create_user_text_message(self, text: str) -> dict:
         """Create user message dict with optional caching."""
         if self._should_cache_text(text):
             return {
                 "role": "user",
-                "content": [{
-                    "type": "text",
-                    "text": text,
-                    "cache_control": self._cache_control()
-                }]
+                "content": [
+                    {
+                        "type": "text",
+                        "text": text,
+                        "cache_control": self._cache_control(),
+                    }
+                ],
             }
         return {"role": "user", "content": text}
-    
-    def _process_user_content_list(self, content_list: list, is_last_user_message: bool = False) -> list[dict]:
+
+    def _process_user_content_list(
+        self, content_list: list, is_last_user_message: bool = False
+    ) -> list[dict]:
         """Process list of content items, maintaining order."""
         # Group content by type for proper ordering
         content_groups: dict[str, list[dict[str, Any]]] = {
-            'document': [],
-            'image': [],
-            'text': []
+            "document": [],
+            "image": [],
+            "text": [],
         }
-        
+
         for content in content_list:
             if content.type == PromptMessageContentType.TEXT:
-                content_groups['text'].append(
+                content_groups["text"].append(
                     self._create_text_content(cast(TextPromptMessageContent, content))
                 )
             elif content.type == PromptMessageContentType.IMAGE:
-                content_groups['image'].append(
+                content_groups["image"].append(
                     self._create_image_content(cast(ImagePromptMessageContent, content))
                 )
             elif isinstance(content, DocumentPromptMessageContent):
-                content_groups['document'].append(
+                content_groups["document"].append(
                     self._create_document_content(content, is_last_user_message)
                 )
-        
+
         # Combine in the correct order: documents, images, text
         return (
-            content_groups['document'] + 
-            content_groups['image'] + 
-            content_groups['text']
+            content_groups["document"]
+            + content_groups["image"]
+            + content_groups["text"]
         )
-    
+
     def _create_text_content(self, content: TextPromptMessageContent) -> dict:
         """Create text content dict with optional caching."""
-        result: dict[str, Any] = {
-            "type": "text",
-            "text": content.data
-        }
+        result: dict[str, Any] = {"type": "text", "text": content.data}
         if self._should_cache_text(content.data):
             result["cache_control"] = self._cache_control()
         return result
-    
+
     def _create_image_content(self, content: ImagePromptMessageContent) -> dict:
         """Create image content dict with base64 encoding."""
         mime_type, base64_data = self._process_image_data(content.data)
-        
+
         # Validate mime type
         allowed_types = {"image/jpeg", "image/png", "image/gif", "image/webp"}
         if mime_type not in allowed_types:
@@ -1625,21 +1738,17 @@ class AnthropicLargeLanguageModel(LargeLanguageModel):
                 f"Unsupported image type {mime_type}. "
                 f"Allowed types: {', '.join(allowed_types)}"
             )
-        
+
         result = {
             "type": "image",
-            "source": {
-                "type": "base64",
-                "media_type": mime_type,
-                "data": base64_data
-            }
+            "source": {"type": "base64", "media_type": mime_type, "data": base64_data},
         }
-        
+
         if self._image_cache_enabled:
             result["cache_control"] = self._cache_control()
-        
+
         return result
-    
+
     # Cap for URL-fetched images: fail early with a clear error instead of
     # bloating the request payload (base64 inflates size ~33%).
     MAX_IMAGE_FETCH_BYTES = 10 * 1024 * 1024
@@ -1694,7 +1803,9 @@ class AnthropicLargeLanguageModel(LargeLanguageModel):
                 content = b"".join(chunks)
 
                 with Image.open(io.BytesIO(content)) as img:
-                    img_format = img.format or "jpeg"  # Default to jpeg if format is None
+                    img_format = (
+                        img.format or "jpeg"
+                    )  # Default to jpeg if format is None
                     mime_type = f"image/{img_format.lower()}"
 
             base64_data = base64.b64encode(content).decode("utf-8")
@@ -1702,8 +1813,10 @@ class AnthropicLargeLanguageModel(LargeLanguageModel):
 
         except Exception as ex:
             raise ValueError(f"Failed to fetch image from {data}: {ex}") from ex
-    
-    def _create_document_content(self, content: DocumentPromptMessageContent, is_last_user_message: bool = False) -> dict:
+
+    def _create_document_content(
+        self, content: DocumentPromptMessageContent, is_last_user_message: bool = False
+    ) -> dict:
         """Create document content dict."""
         if content.mime_type != "application/pdf":
             # If this is from the last user message, raise an error
@@ -1715,24 +1828,24 @@ class AnthropicLargeLanguageModel(LargeLanguageModel):
             # Otherwise, replace with a text description
             else:
                 # Extract filename if available from content metadata
-                filename = getattr(content, 'filename', 'document')
+                filename = getattr(content, "filename", "document")
                 return {
                     "type": "text",
-                    "text": f"[Unsupported document: {filename} ({content.mime_type})]"
+                    "text": f"[Unsupported document: {filename} ({content.mime_type})]",
                 }
-        
+
         result = {
             "type": "document",
             "source": {
                 "type": "base64",
                 "media_type": content.mime_type,
-                "data": content.base64_data
-            }
+                "data": content.base64_data,
+            },
         }
-        
+
         if self._document_cache_enabled:
             result["cache_control"] = self._cache_control()
-        
+
         return result
 
     def _process_assistant_message(self, message: AssistantPromptMessage) -> dict:
@@ -1747,7 +1860,10 @@ class AnthropicLargeLanguageModel(LargeLanguageModel):
                         block.get("type") == "text"
                         and isinstance(block.get("text"), str)
                         and self._should_cache_text(block["text"])
-                    ) or (block.get("type") == "tool_use" and self._tool_results_cache_enabled):
+                    ) or (
+                        block.get("type") == "tool_use"
+                        and self._tool_results_cache_enabled
+                    ):
                         block["cache_control"] = self._cache_control()
                 return {"role": "assistant", "content": content}
         content = []
@@ -1761,10 +1877,12 @@ class AnthropicLargeLanguageModel(LargeLanguageModel):
                 self._create_tool_use_content(tool_call)
                 for tool_call in message.tool_calls
             )
-        
+
         return {"role": "assistant", "content": content}
 
-    def _create_assistant_text_contents(self, message: AssistantPromptMessage) -> list[dict]:
+    def _create_assistant_text_contents(
+        self, message: AssistantPromptMessage
+    ) -> list[dict]:
         if not message.content:
             return []
 
@@ -1776,71 +1894,70 @@ class AnthropicLargeLanguageModel(LargeLanguageModel):
             for content in message.content
             if isinstance(content, TextPromptMessageContent)
         ]
-    
-    def _create_tool_use_content(self, tool_call: AssistantPromptMessage.ToolCall) -> dict:
+
+    def _create_tool_use_content(
+        self, tool_call: AssistantPromptMessage.ToolCall
+    ) -> dict:
         """Create tool use content dict."""
         result = {
             "type": "tool_use",
             "id": tool_call.id,
             "name": tool_call.function.name,
-            "input": json.loads(tool_call.function.arguments)
+            "input": json.loads(tool_call.function.arguments),
         }
-        
+
         if self._tool_results_cache_enabled:
             result["cache_control"] = self._cache_control()
-        
+
         return result
-    
+
     def _create_assistant_text_content(self, text: str) -> dict:
         """Create assistant text content with optional caching."""
         if self._should_cache_text(text):
             return {
                 "type": "text",
                 "text": text,
-                "cache_control": self._cache_control()
+                "cache_control": self._cache_control(),
             }
         return {"type": "text", "text": text}
-    
+
     def _process_tool_message(self, message: ToolPromptMessage) -> dict:
         """Process tool result message."""
         tool_result_content: dict[str, Any] = {
             "type": "tool_result",
             "tool_use_id": message.tool_call_id,
-            "content": message.content
+            "content": message.content,
         }
-        
+
         if self._tool_results_cache_enabled:
             tool_result_content["cache_control"] = self._cache_control()
-        
-        return {
-            "role": "user",
-            "content": [tool_result_content]
-        }
-    
+
+        return {"role": "user", "content": [tool_result_content]}
+
     def _should_cache_text(self, text: str) -> bool:
         """Determine if text should be cached based on word count."""
         return (
-            self._message_flow_cache_threshold > 0 and
-            len(text.split()) >= self._message_flow_cache_threshold
+            self._message_flow_cache_threshold > 0
+            and len(text.split()) >= self._message_flow_cache_threshold
         )
-    
+
     def _merge_consecutive_assistant_messages(self, messages: list[dict]) -> list[dict]:
         """Merge consecutive assistant messages to avoid API errors."""
         if not messages:
             return messages
-        
+
         merged: list[dict] = []
         for message in messages:
             if (
-                merged and 
-                merged[-1]["role"] == "assistant" and 
-                message["role"] == "assistant"
+                merged
+                and merged[-1]["role"] == "assistant"
+                and message["role"] == "assistant"
             ):
                 # Merge content
                 merged[-1]["content"].extend(message["content"])
             else:
                 merged.append(message)
-        
+
         return merged
 
     def _convert_one_message_to_text(self, message: PromptMessage) -> str:
