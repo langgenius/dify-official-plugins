@@ -55,3 +55,60 @@ parameters:
     name: pull_number
     required: true
     type: number
+output_schema:
+  type: object
+  properties:
+    success:
+      type: boolean
+      description: Whether GitHub answered
+    pull:
+      type: object
+      properties:
+        number:
+          type: number
+        title:
+          type: string
+        body:
+          type: string
+        state:
+          type: string
+        draft:
+          type: boolean
+        merged:
+          type: boolean
+        url:
+          type: string
+        user:
+          type: string
+        comments:
+          type: number
+        review_comments:
+          type: number
+        changed_files:
+          type: number
+        additions:
+          type: number
+        deletions:
+          type: number
+        head:
+          type: object
+          properties:
+            ref:
+              type: string
+            sha:
+              type: string
+            repo:
+              type: string
+        base:
+          type: object
+          properties:
+            ref:
+              type: string
+            sha:
+              type: string
+            repo:
+              type: string
+      description: The pull request, empty when it could not be read
+    error:
+      type: string
+      description: What went wrong, empty on success

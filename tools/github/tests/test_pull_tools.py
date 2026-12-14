@@ -9,7 +9,10 @@ import requests
 
 from dify_plugin.entities.tool import ToolInvokeMessage
 from tools.github_create_pull_review import GithubCreatePullReviewTool
+from tools.github_pull_comments import GithubPullCommentsTool
+from tools.github_pull_detail import GithubPullDetailTool
 from tools.github_pull_files import GithubPullFilesTool
+from tools.github_pull_hunks import GithubPullHunksTool
 
 PULL = {"owner": "o", "repo": "r", "pull_number": 7}
 REVIEW = {**PULL, "event": "COMMENT", "body": "Summary", "commit_id": "abc"}
@@ -188,3 +191,78 @@ def test_review_is_not_sent_when_the_diff_cannot_be_read():
 def test_review_without_comments_does_not_read_the_diff():
     _, request = run(GithubCreatePullReviewTool, {**REVIEW, "move_outside_diff": True}, response(200, {"id": 1}))
     assert [c.kwargs["method"] for c in request.call_args_list] == ["POST"]
+
+
+READ_TOOLS = [
+    (GithubPullDetailTool, {"pull": {}}),
+    (GithubPullFilesTool, {"files": [], "next_page": 0}),
+    (GithubPullHunksTool, {"hunks": [], "files_without_patch": []}),
+    (GithubPullCommentsTool, {"issue_comments": [], "review_comments": []}),
+]
+
+
+@pytest.mark.parametrize(("tool_class", "empty"), READ_TOOLS)
+def test_read_tools_report_a_failure_as_variables(tool_class, empty):
+    text, request = run(tool_class, PULL, response(404, {"message": "Not Found"}))
+    assert "Not Found" in text
+    assert request.variables == {"success": False, "error": text, **empty}
+
+    text, request = run(tool_class, {**PULL, "repo": ""}, None)
+    assert request.variables == {"success": False, "error": "Please input repo", **empty}
+
+
+def test_detail_gives_the_pull_request_as_a_variable():
+    pull = {"number": 7, "title": "T", "head": {"sha": "abc"}, "base": {"sha": "def"}}
+    text, request = run(GithubPullDetailTool, PULL, response(200, pull))
+    assert request.variables == {"success": True, "pull": json.loads(text), "error": ""}
+    assert request.variables["pull"]["head"]["sha"] == "abc"
+
+
+def test_files_are_a_variable():
+    text, request = run(GithubPullFilesTool, PULL, response(200, [{"filename": "a.py"}], MORE))
+    assert request.variables == {"success": True, "files": json.loads(text)["files"], "next_page": 2, "error": ""}
+
+
+def test_comments_of_every_page():
+    pages = [response(200, [{"id": 1, "body": "a"}], MORE), response(200, [{"id": 2, "body": "b"}])]
+    parameters = {**PULL, "comment_type": "review", "all_pages": True, "per_page": 5}
+    text, request = run(GithubPullCommentsTool, parameters, pages)
+    assert [c.kwargs["params"] for c in request.call_args_list] == [{"per_page": 100}, {"per_page": 100, "page": 2}]
+    assert [c["id"] for c in request.variables["review_comments"]] == [1, 2]
+    assert json.loads(text)["total_review_comments"] == 2
+
+    _, request = run(GithubPullCommentsTool, {**PULL, "comment_type": "review"}, pages[0])
+    assert request.call_count == 1
+
+
+def test_comments_fail_whole_when_a_page_fails():
+    pages = [response(200, [{"id": 1, "body": "a"}], MORE), response(500, {"message": "oops"})]
+    _, request = run(GithubPullCommentsTool, {**PULL, "comment_type": "review", "all_pages": True}, pages)
+    assert (request.variables["success"], request.variables["review_comments"]) == (False, [])
+
+
+def test_hunks():
+    # A changed line may look like a header after its "+" or "-".
+    tricky = "@@ -1 +1 @@\n-@@ -5 +5 @@\n+@@ -6 +6 @@"
+    pages = [
+        response(200, [{"filename": "a.py", "status": "modified", "patch": PATCH}, {"filename": "big.bin"}], MORE),
+        response(
+            200,
+            [
+                {"filename": "b.diff", "status": "modified", "patch": tricky},
+                {"filename": "c.py", "status": "removed", "patch": "@@ -1,2 +0,0 @@\n-x\n-y"},
+            ],
+        ),
+    ]
+    text, request = run(GithubPullHunksTool, PULL, pages)
+    hunks = request.variables["hunks"]
+    assert [(h["path"], h["status"], h["start_line"], h["end_line"]) for h in hunks] == [
+        ("a.py", "modified", 1, 3),
+        ("a.py", "modified", 10, 11),
+        ("b.diff", "modified", 1, 1),
+        ("c.py", "removed", 0, 0),
+    ]
+    assert "\n".join(h["patch"] for h in hunks[:2]) == PATCH
+    assert hunks[2]["patch"] == tricky
+    assert request.variables["files_without_patch"] == ["big.bin"]
+    assert json.loads(text)["hunks"] == hunks

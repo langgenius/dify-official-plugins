@@ -9,6 +9,7 @@ from dify_plugin.errors.model import InvokeError
 
 from .github_auth import resolve_access_token
 from .github_error_handler import handle_github_api_error
+from .github_result import report, report_failure
 from .github_session import retrying_session
 
 
@@ -22,13 +23,13 @@ class GithubPullDetailTool(Tool):
         pull_number = tool_parameters.get("pull_number")
 
         if not owner:
-            yield self.create_text_message("Please input owner")
+            yield from report_failure(self, "Please input owner", pull={})
             return
         if not repo:
-            yield self.create_text_message("Please input repo")
+            yield from report_failure(self, "Please input repo", pull={})
             return
         if not pull_number:
-            yield self.create_text_message("Please input pull_number")
+            yield from report_failure(self, "Please input pull_number", pull={})
             return
 
         try:
@@ -97,10 +98,10 @@ class GithubPullDetailTool(Tool):
                 }
 
                 s.close()
-                yield self.create_text_message(json.dumps(pull_info, ensure_ascii=False, indent=2))
+                yield from report(self, json.dumps(pull_info, ensure_ascii=False, indent=2), pull=pull_info)
             else:
                 handle_github_api_error(response, f"get pull request {owner}/{repo}#{pull_number}")
         except InvokeError as e:
-            yield self.create_text_message(f"❌ {str(e)}")
+            yield from report_failure(self, f"❌ {str(e)}", pull={})
         except Exception as e:
-            yield self.create_text_message(f"❌ GitHub API request failed: {e}")
+            yield from report_failure(self, f"❌ GitHub API request failed: {e}", pull={})

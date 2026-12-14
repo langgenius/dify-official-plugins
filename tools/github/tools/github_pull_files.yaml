@@ -111,3 +111,35 @@ parameters:
     name: all_pages
     required: false
     type: boolean
+output_schema:
+  type: object
+  properties:
+    success:
+      type: boolean
+      description: Whether GitHub answered
+    files:
+      type: array
+      items:
+        type: object
+        properties:
+          filename:
+            type: string
+          status:
+            type: string
+          additions:
+            type: number
+          deletions:
+            type: number
+          changes:
+            type: number
+          patch:
+            type: string
+          previous_filename:
+            type: string
+      description: The changed files
+    next_page:
+      type: number
+      description: The page after this one, 0 on the last
+    error:
+      type: string
+      description: What went wrong, empty on success

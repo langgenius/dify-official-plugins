@@ -8,6 +8,7 @@ from dify_plugin.errors.model import InvokeError
 
 from .github_auth import resolve_access_token
 from .github_error_handler import handle_github_api_error
+from .github_result import report, report_failure
 from .github_session import retrying_session
 
 
@@ -31,13 +32,13 @@ class GithubPullFilesTool(Tool):
             per_page, page = 100, 1
 
         if not owner:
-            yield self.create_text_message("Please input owner")
+            yield from report_failure(self, "Please input owner", files=[], next_page=0)
             return
         if not repo:
-            yield self.create_text_message("Please input repo")
+            yield from report_failure(self, "Please input repo", files=[], next_page=0)
             return
         if not pull_number:
-            yield self.create_text_message("Please input pull_number")
+            yield from report_failure(self, "Please input pull_number", files=[], next_page=0)
             return
 
         try:
@@ -94,10 +95,11 @@ class GithubPullFilesTool(Tool):
                     "files": files,
                 }
 
-                yield self.create_text_message(json.dumps(result, ensure_ascii=False, indent=2))
+                text = json.dumps(result, ensure_ascii=False, indent=2)
+                yield from report(self, text, files=files, next_page=result["next_page"] or 0)
             else:
                 handle_github_api_error(response, f"get files for pull request {owner}/{repo}#{pull_number}")
         except InvokeError as e:
-            yield self.create_text_message(f"❌ {str(e)}")
+            yield from report_failure(self, f"❌ {str(e)}", files=[], next_page=0)
         except Exception as e:
-            yield self.create_text_message(f"❌ GitHub API request failed: {e}")
+            yield from report_failure(self, f"❌ GitHub API request failed: {e}", files=[], next_page=0)

@@ -56,6 +56,10 @@ The node succeeds even when GitHub refuses the review. Its variables tell: `succ
 
 `Get Pull Request Files` returns one page, at most 100 files. Pass the result's `next_page` as `Page` to get the next one; it is `null` on the last page. Or turn on `All Pages` to get every file at once, up to the 3000 that GitHub lists.
 
+`Get Pull Request Hunks` returns the same changes split into hunks, each with its file, its diff and the lines it spans. Put an Iteration node over `hunks` to look at one change at a time.
+
+`Get Pull Request Detail`, `Get Pull Request Files`, `Get Pull Request Hunks` and `Get Pull Request Comments` also return their result as variables, so a workflow can use, for example, `pull.head.sha` without parsing text. These nodes succeed even when GitHub refuses the request: check `success`, and `error` has the reason.
+
 #### Agent applications
 
 Add the GitHub tool in the Agent application, then enter repository search instructions to call this tool.

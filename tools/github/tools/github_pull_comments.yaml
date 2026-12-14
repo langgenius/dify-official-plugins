@@ -83,3 +83,64 @@ parameters:
     name: per_page
     required: false
     type: number
+  - default: false
+    form: llm
+    human_description:
+      en_US: Get the comments of every page at once. Per Page is then ignored.
+      pt_BR: Obter de uma vez os comentários de todas as páginas. Por Página é então ignorado.
+      zh_Hans: 一次获取所有页的评论。此时忽略每页数量。
+    label:
+      en_US: All Pages
+      pt_BR: Todas as Páginas
+      zh_Hans: 全部页
+    llm_description: Set to true to get the comments of every page at once. per_page is then ignored.
+    name: all_pages
+    required: false
+    type: boolean
+output_schema:
+  type: object
+  properties:
+    success:
+      type: boolean
+      description: Whether GitHub answered
+    issue_comments:
+      type: array
+      items:
+        type: object
+        properties:
+          id:
+            type: number
+          user:
+            type: string
+          body:
+            type: string
+          created_at:
+            type: string
+          url:
+            type: string
+      description: General comments on the pull request
+    review_comments:
+      type: array
+      items:
+        type: object
+        properties:
+          id:
+            type: number
+          user:
+            type: string
+          body:
+            type: string
+          created_at:
+            type: string
+          url:
+            type: string
+          path:
+            type: string
+          line:
+            type: number
+          side:
+            type: string
+      description: Comments on lines of code
+    error:
+      type: string
+      description: What went wrong, empty on success

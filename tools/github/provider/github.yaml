@@ -131,6 +131,7 @@ tools:
 # Pull Request tools
 - tools/github_pull_detail.yaml
 - tools/github_pull_files.yaml
+- tools/github_pull_hunks.yaml
 - tools/github_pull_comments.yaml
 - tools/github_pull_reviews.yaml
 - tools/github_create_pull.yaml

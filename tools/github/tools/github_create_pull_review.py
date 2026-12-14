@@ -12,7 +12,8 @@ from dify_plugin.errors.model import InvokeError
 
 from .github_auth import resolve_access_token
 from .github_error_handler import handle_github_api_error
-from .github_session import retrying_session
+from .github_pull_hunks import pull_files
+from .github_result import report, report_failure
 
 
 _COMMENT_FIELDS = ("path", "body", "line", "side", "start_line", "start_side")
@@ -107,33 +108,9 @@ def _as_text(comment: dict[str, Any]) -> str:
     return f"- `{comment['path']}:{start}{comment['line']}`\n\n  {body}"
 
 
-def pull_patches(pull_url: str, headers: dict[str, str]) -> dict[str, str]:
-    """The patch of every file of a pull request that has one."""
-    patches: dict[str, str] = {}
-    with retrying_session() as session:
-        # GitHub lists at most 3000 files, 100 to a page.
-        for page in range(1, 31):
-            response = session.request(
-                method="GET", headers=headers, url=f"{pull_url}/files", params={"per_page": 100, "page": page}
-            )
-            if response.status_code != 200:
-                handle_github_api_error(response, "get the pull request's diff")
-            patches.update({f["filename"]: f["patch"] for f in response.json() if f.get("patch")})
-            if "next" not in response.links:
-                break
-    return patches
-
-
 class GithubCreatePullReviewTool(Tool):
-    def _report(self, text: str, url: str = "", error: str = "") -> Generator[ToolInvokeMessage, None, None]:
-        """The result as text, and as variables a workflow can branch on."""
-        yield self.create_text_message(text)
-        yield self.create_variable_message("success", not error)
-        yield self.create_variable_message("url", url)
-        yield self.create_variable_message("error", error)
-
     def _fail(self, error: str) -> Generator[ToolInvokeMessage, None, None]:
-        yield from self._report(error, error=error)
+        yield from report_failure(self, error, url="")
 
     def _invoke(self, tool_parameters: dict[str, Any]) -> Generator[ToolInvokeMessage, None, None]:
         """
@@ -184,7 +161,8 @@ class GithubCreatePullReviewTool(Tool):
             url = f"{pull_url}/reviews"
 
             if comments and tool_parameters.get("move_outside_diff"):
-                lines = {path: diff_lines(patch) for path, patch in pull_patches(pull_url, headers).items()}
+                files = pull_files(pull_url, headers)
+                lines = {file["filename"]: diff_lines(file.get("patch") or "") for file in files}
                 outside = [c for c in comments if not _in_diff(c, lines.get(c["path"], {}))]
                 comments = [c for c in comments if c not in outside]
                 body = "\n\n".join(filter(None, [body, *map(_as_text, outside)]))
@@ -224,7 +202,7 @@ class GithubCreatePullReviewTool(Tool):
                 }
 
                 s.close()
-                yield from self._report(json.dumps(result, ensure_ascii=False, indent=2), url=result["url"])
+                yield from report(self, json.dumps(result, ensure_ascii=False, indent=2), url=result["url"])
             else:
                 s.close()
                 handle_github_api_error(response, f"create review for pull request {owner}/{repo}#{pull_number}")
