@@ -314,6 +314,27 @@ def test_parameters_cannot_enable_strict_billing(model):
         assert STRICT_ACTUAL_USAGE_KEY not in legacy.call_args.args[3]
 
 
+@pytest.mark.parametrize("call_id", [None, 5, {"echo": SECRET}, "call-1"])
+def test_blocking_tool_ids_are_strings(model, wire, no_estimates, call_id):
+    body = payload(USAGE, False)
+    body["choices"][0]["message"]["tool_calls"] = [
+        {
+            "id": call_id,
+            "type": "function",
+            "function": {"name": "lookup", "arguments": "{}"},
+        }
+    ]
+    wire[0](body)
+    if isinstance(call_id, str):
+        final = list(invoke(model, False))[-1].delta
+        assert final.message.tool_calls[0].id == call_id
+    else:
+        with pytest.raises(InvokeBadRequestError, match="Invalid tool call ID") as exc:
+            list(invoke(model, False))
+        assert SECRET not in str(exc.value)
+    wire[2].close.assert_called_once()
+
+
 def test_tool_fragments_are_reassembled_by_index(model, wire, no_estimates):
     def fragment(index, args, **fields):
         return {
