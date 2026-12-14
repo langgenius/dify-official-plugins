@@ -63,6 +63,22 @@ def events(start=VALID, delta=None):
     ]
 
 
+class EventStream(httpx2.SyncByteStream):
+    def __init__(self, frames):
+        self.frames = frames
+        self.closed = False
+
+    def __iter__(self):
+        for frame in self.frames:
+            if isinstance(frame, Exception):
+                raise frame
+            kind = frame["type"] if isinstance(frame, dict) else "message_delta"
+            yield f"event: {kind}\ndata: {json.dumps(frame)}\n\n".encode()
+
+    def close(self):
+        self.closed = True
+
+
 @pytest.fixture
 def wire(monkeypatch):
     requests = []
@@ -71,12 +87,11 @@ def wire(monkeypatch):
     def handle(request):
         requests.append(request)
         if "events" in reply:
-            body = "".join(
-                f"event: {event['type']}\ndata: {json.dumps(event)}\n\n"
-                for event in reply["events"]
-            )
+            reply["stream"] = EventStream(reply["events"])
             return httpx2.Response(
-                200, headers={"content-type": "text/event-stream"}, content=body
+                200,
+                headers={"content-type": "text/event-stream"},
+                stream=reply["stream"],
             )
         return httpx2.Response(reply.get("status", 200), json=reply["body"])
 
@@ -170,7 +185,7 @@ def test_actual_usage_and_request_boundary(
 
 
 @pytest.mark.parametrize("stream", [False, True])
-@pytest.mark.parametrize("bad", [None, -1, 0.0, True, False, "0", [], {}])
+@pytest.mark.parametrize("bad", [-1, 0.0, True, False, "0", [], {}])
 @pytest.mark.parametrize(
     "field",
     [
@@ -199,7 +214,48 @@ def test_invalid_wire_count_is_never_coerced_or_estimated(wire, stream, bad, fie
 
 
 @pytest.mark.parametrize(
-    "usage", [ABSENT, None, {}, [], {"input_tokens": 2}, {"output_tokens": 1}]
+    "field",
+    ["cache_creation_input_tokens", "cache_read_input_tokens", "cache_creation"],
+)
+def test_nullable_cache_fields_are_unreported(wire, field):
+    final = invoke(wire, message({**VALID, field: None}))[-1].delta
+    assert (final.usage.prompt_tokens, final.usage.completion_tokens) == (10, 7)
+
+
+def test_nullable_delta_preserves_start_counts_and_cache_breakdown(wire):
+    start = {
+        **VALID,
+        "cache_creation_input_tokens": 12,
+        "cache_read_input_tokens": 30,
+        "cache_creation": {
+            "ephemeral_5m_input_tokens": 8,
+            "ephemeral_1h_input_tokens": 4,
+        },
+    }
+    delta = {
+        "input_tokens": None,
+        "cache_creation_input_tokens": None,
+        "cache_read_input_tokens": None,
+        "output_tokens": 15,
+    }
+    final = invoke(wire, events(start, delta))[-1].delta
+    assert (final.usage.prompt_tokens, final.usage.completion_tokens) == (31, 15)
+
+
+@pytest.mark.parametrize(
+    "usage",
+    [
+        ABSENT,
+        None,
+        {},
+        [],
+        {"input_tokens": 2},
+        {"output_tokens": 1},
+        {**VALID, "input_tokens": None},
+        {**VALID, "output_tokens": None},
+        {**VALID, "cache_creation": {"ephemeral_5m_input_tokens": None}},
+        {**VALID, "cache_creation": {"ephemeral_1h_input_tokens": None}},
+    ],
 )
 def test_incomplete_blocking_usage(wire, usage):
     with pytest.raises(InvokeBadRequestError, match=MISSING_USAGE_MESSAGE):
@@ -216,6 +272,8 @@ def test_incomplete_blocking_usage(wire, usage):
         events(start=None),
         events(start={}),
         events(start={"output_tokens": 10}),
+        events(start={**VALID, "input_tokens": None}),
+        events(delta={"output_tokens": None}),
         events(delta=ABSENT),
         events(delta={}),
         events(delta={"input_tokens": 10}),
@@ -289,6 +347,83 @@ def test_one_hour_writes_without_breakdown_use_requested_ttl(wire, stream):
 def test_interrupted_stream_is_not_a_completion(wire):
     with pytest.raises(InvokeConnectionError):
         invoke(wire, events()[:-1])
+
+
+@pytest.mark.parametrize(
+    "error", [httpx2.ReadError, httpx2.ReadTimeout, httpx2.RemoteProtocolError]
+)
+def test_private_http_error_at_stream_creation(wire, monkeypatch, error):
+    client = wire[3].return_value
+    monkeypatch.setattr(
+        client.messages.with_raw_response,
+        "create",
+        Mock(side_effect=error(f"{SECRET} {STRICT_ACTUAL_USAGE_KEY}")),
+    )
+    with pytest.raises(InvokeConnectionError) as exc:
+        invoke(wire, events())
+    assert SECRET not in str(exc.value)
+    assert STRICT_ACTUAL_USAGE_KEY not in str(exc.value)
+    assert exc.value.__suppress_context__
+
+
+@pytest.mark.parametrize(
+    "frames",
+    [
+        *[
+            events()[:3] + [error(f"{SECRET} {STRICT_ACTUAL_USAGE_KEY}")]
+            for error in (
+                httpx2.ReadError,
+                httpx2.ReadTimeout,
+                httpx2.RemoteProtocolError,
+            )
+        ],
+        [[]],
+        [{"type": "message_start", "message": "bad"}],
+        [events()[0], {"type": "message_delta", "usage": {"output_tokens": 5}}],
+        [*events()[:2], {"type": "content_block_delta", "index": 0}],
+        [*events()[:2], {**events()[2], "index": 9}],
+        [
+            events()[0],
+            {
+                "type": "content_block_start",
+                "index": 0,
+                "content_block": {
+                    "type": "tool_use",
+                    "id": "tool-1",
+                    "name": "lookup",
+                    "input": {},
+                },
+            },
+            {
+                "type": "content_block_delta",
+                "index": 0,
+                "delta": {
+                    "type": "input_json_delta",
+                    "partial_json": f"!{SECRET} {STRICT_ACTUAL_USAGE_KEY}",
+                },
+            },
+        ],
+    ],
+    ids=[
+        "read",
+        "timeout",
+        "protocol",
+        "array",
+        "message",
+        "missing_message_delta",
+        "missing_block_delta",
+        "index",
+        "tool_json",
+    ],
+)
+def test_stream_failures_are_sanitized_and_closed(wire, caplog, frames):
+    with caplog.at_level(logging.DEBUG), pytest.raises(InvokeConnectionError) as exc:
+        invoke(wire, frames)
+    assert str(exc.value) == "Anthropic stream failed"
+    assert exc.value.__suppress_context__
+    assert wire[0]["stream"].closed
+    for private in (SECRET, STRICT_ACTUAL_USAGE_KEY):
+        assert private not in str(exc.value) + caplog.text
 
 
 @pytest.mark.parametrize("flag", [ABSENT, False, "false", 1, "True", None])

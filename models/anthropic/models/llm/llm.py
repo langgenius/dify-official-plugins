@@ -966,8 +966,12 @@ class AnthropicLargeLanguageModel(LargeLanguageModel):
             response = client.messages.create(**request_payload)
 
         if stream:
+            events = _message_events(response)
             return self._handle_chat_generate_stream_response(
-                model, credentials, _message_events(response), prompt_messages
+                model,
+                credentials,
+                _strict_usage.guard_stream(events) if strict else events,
+                prompt_messages,
             )
 
         if not strict and _debug_logging_enabled():

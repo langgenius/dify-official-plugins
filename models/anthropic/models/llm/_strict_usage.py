@@ -4,6 +4,7 @@ from collections.abc import Iterator
 from typing import Any
 
 import anthropic
+import httpx2
 from anthropic import Stream
 from anthropic.types import (
     ContentBlockDeltaEvent,
@@ -13,6 +14,7 @@ from anthropic.types import (
     MessageDeltaEvent,
     MessageStartEvent,
     MessageStopEvent,
+    MessageStreamEvent,
     RawMessageStreamEvent,
 )
 from dify_plugin.errors.model import (
@@ -45,11 +47,13 @@ def _valid(usage: Any, *required: str) -> bool:
         "cache_creation_input_tokens",
         "cache_read_input_tokens",
     ):
-        if key in usage and not _count(usage[key]):
+        # A null optional cumulative count leaves the previous value untouched.
+        if usage.get(key) is not None and not _count(usage[key]):
             return False
     cache = usage.get("cache_creation")
     if cache is None:
         return True
+    # CacheCreation can be null. Both TTL counters are integers when supplied.
     return isinstance(cache, dict) and all(
         _count(cache[k])
         for k in ("ephemeral_5m_input_tokens", "ephemeral_1h_input_tokens")
@@ -74,7 +78,7 @@ def create_response(client: anthropic.Anthropic, payload: dict) -> Message | Ite
         raise InvokeRateLimitError() from None
     except (anthropic.InternalServerError, anthropic.OverloadedError):
         raise InvokeServerUnavailableError() from None
-    except anthropic.APIConnectionError:
+    except (anthropic.APIConnectionError, httpx2.HTTPError):
         raise InvokeConnectionError() from None
     except (anthropic.APIError, ValueError):
         # Proxies can echo request headers and bodies in their errors.
@@ -95,24 +99,46 @@ def _events(stream: Stream[dict[str, Any]]) -> Iterator[RawMessageStreamEvent]:
     An empty object leaves their fields unset, so the billing handler can
     distinguish a missing count from an explicitly reported zero.
     """
-    try:
-        with stream:
-            for event in stream:
-                kind = event.get("type")
-                if kind == "message_start":
-                    message = event.get("message") or {}
-                    if not _valid(message.get("usage"), "input_tokens"):
-                        message = {**message, "usage": {}}
-                    yield MessageStartEvent.model_construct(type=kind, message=message)
-                elif kind == "message_delta":
-                    if not _valid(event.get("usage"), "output_tokens"):
-                        event = {**event, "usage": {}}
-                    yield MessageDeltaEvent.model_construct(**event)
-                elif kind == "message_stop":
-                    yield MessageStopEvent(type=kind)
-                    return
-                elif kind in _BLOCK_EVENTS:
-                    yield _BLOCK_EVENTS[kind].model_construct(**event)
-    except (anthropic.APIError, ValueError):
-        raise InvokeConnectionError("Anthropic stream failed") from None
+    with stream:
+        for event in stream:
+            if not isinstance(event, dict):
+                raise ValueError("Invalid stream event")
+            kind = event.get("type")
+            if kind in ("message_delta", "content_block_delta") and not isinstance(
+                event.get("delta"), dict
+            ):
+                raise ValueError("Invalid stream delta")
+            if kind == "message_start":
+                message = event.get("message")
+                if not isinstance(message, dict):
+                    raise ValueError("Invalid start message")
+                if not _valid(message.get("usage"), "input_tokens"):
+                    message = {**message, "usage": {}}
+                yield MessageStartEvent.model_construct(type=kind, message=message)
+            elif kind == "message_delta":
+                if not _valid(event.get("usage"), "output_tokens"):
+                    event = {**event, "usage": {}}
+                yield MessageDeltaEvent.model_construct(**event)
+            elif kind == "message_stop":
+                yield MessageStopEvent(type=kind)
+                return
+            elif kind in _BLOCK_EVENTS:
+                yield _BLOCK_EVENTS[kind].model_construct(**event)
     raise InvokeConnectionError("Anthropic stream ended without message_stop")
+
+
+def guard_stream(events: Iterator[MessageStreamEvent]) -> Iterator[MessageStreamEvent]:
+    """Guard lazy reads and MessageStream assembly, which can echo raw tool JSON."""
+    try:
+        yield from events
+    except (
+        anthropic.APIError,
+        httpx2.HTTPError,
+        ValueError,
+        TypeError,
+        KeyError,
+        IndexError,
+        AttributeError,
+        RuntimeError,
+    ):
+        raise InvokeConnectionError("Anthropic stream failed") from None
