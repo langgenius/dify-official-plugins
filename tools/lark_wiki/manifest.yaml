@@ -1,40 +1,47 @@
+version: 1.0.0
+type: plugin
 author: langgenius
-created_at: '2024-09-20T08:03:44.658609186Z'
-description:
-  en_US: 'Lark Wiki, requires the following permissions: wiki:wiki:readonly.
-
-    '
-  zh_Hans: 'Lark 知识库，需要开通以下权限: wiki:wiki:readonly。
-
-    '
-icon: icon.svg
-icon_dark: icon-dark.svg
+name: lark_wiki
 label:
   en_US: Lark Wiki
   zh_Hans: Lark 知识库
+  ja_JP: Lark Wiki
+  ko_KR: Lark 위키
+description:
+  en_US: Browse the nodes of a Lark wiki space. Works as the app, as each chat user (per-user sign-in) or via OAuth.
+  zh_Hans: 浏览Lark 知识空间的节点。支持以应用身份、每个聊天用户本人身份（各自登录）或 OAuth 授权使用。
+  ja_JP: Lark Wiki スペースのノードを参照します。アプリとして、チャットユーザー本人として（各自サインイン）、または OAuth で利用できます。
+  ko_KR: Lark 위키 스페이스의 노드를 탐색합니다. 앱으로, 각 채팅 사용자 본인으로(사용자별 로그인), 또는 OAuth로 사용할 수 있습니다.
+icon: icon.svg
+icon_dark: icon-dark.svg
+resource:
+  memory: 268435456
+  permission:
+    tool:
+      enabled: true
+    endpoint:
+      enabled: true
+    storage:
+      enabled: true
+      size: 10485760
+plugins:
+  tools:
+  - provider/lark_wiki.yaml
+  endpoints:
+  - group/lark_signin.yaml
 meta:
+  version: 0.0.1
   arch:
   - amd64
   - arm64
   runner:
-    entrypoint: main
     language: python
     version: '3.12'
-  version: 0.0.1
-name: lark_wiki
-plugins:
-  tools:
-  - provider/lark_wiki.yaml
-resource:
-  memory: 1048576
-  permission:
-    model:
-      enabled: true
-      llm: true
-    tool:
-      enabled: true
+    entrypoint: main
+  minimum_dify_version: 1.7.1
+created_at: '2024-09-20T08:03:44.658609186Z'
+privacy: PRIVACY.md
+verified: false
 tags:
 - social
 - productivity
-type: plugin
-version: 0.0.9

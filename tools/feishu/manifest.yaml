@@ -1,38 +1,40 @@
+version: 1.0.0
+type: plugin
 author: langgenius
-created_at: "2024-09-20T08:03:44.658609186Z"
-description:
-  en_US: Feishu group bot
-  pt_BR: Feishu group bot
-  zh_Hans: 飞书群机器人
-icon: icon.svg
-icon_dark: icon-dark.svg
+name: feishu
 label:
   en_US: Feishu
-  pt_BR: Feishu
   zh_Hans: 飞书
-meta:
-  arch:
-    - amd64
-    - arm64
-  runner:
-    entrypoint: main
-    language: python
-    version: "3.12"
-  version: 0.0.1
-name: feishu
-plugins:
-  tools:
-    - provider/feishu.yaml
+  ja_JP: Feishu
+  ko_KR: Feishu
+description:
+  en_US: Feishu group bot
+  zh_Hans: 飞书群机器人
+  ja_JP: Feishu グループボット
+  ko_KR: Feishu 그룹 봇
+icon: icon.svg
+icon_dark: icon-dark.svg
 resource:
-  memory: 1048576
+  memory: 268435456
   permission:
-    model:
-      enabled: true
-      llm: true
     tool:
       enabled: true
+plugins:
+  tools:
+  - provider/feishu.yaml
+meta:
+  version: 0.0.1
+  arch:
+  - amd64
+  - arm64
+  runner:
+    language: python
+    version: '3.12'
+    entrypoint: main
+  minimum_dify_version: 1.7.1
+created_at: '2024-09-20T08:03:44.658609186Z'
+privacy: PRIVACY.md
+verified: false
 tags:
-  - social
-  - productivity
-type: plugin
-version: 0.0.9
+- social
+- productivity

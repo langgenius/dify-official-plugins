@@ -66,7 +66,9 @@ class FixedRecursiveCharacterTextSplitter(EnhanceRecursiveCharacterTextSplitter)
             else:
                 final_chunks.append(chunk)
 
-        return final_chunks
+        # Consecutive (or leading/trailing) separators yield empty chunks, which
+        # embedding models reject. Drop them here so indexing does not fail.
+        return [chunk for chunk in final_chunks if chunk and chunk.strip()]
 
     def recursive_split_text(self, text: str) -> list[str]:
         """Split incoming text and return chunks."""

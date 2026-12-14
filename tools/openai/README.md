@@ -27,8 +27,8 @@ GPT Image access may require [OpenAI organization verification](https://develope
 | --- | --- | --- |
 | GPT Image 2 / 2.5 / 2.6 Generate | GPT Image 2 and both Flare and Sunburst variants of 2.5 and 2.6 | Generate images from a prompt. |
 | GPT Image 2 / 2.5 / 2.6 Edit | GPT Image 2 and both Flare and Sunburst variants of 2.5 and 2.6 | Edit or combine reference images, optionally using a mask. |
-| GPT Image Generate | GPT Image 2.5 and 2.6 Flare and Sunburst | Generate images from a prompt. |
-| GPT Image Edit | GPT Image 2.5 and 2.6 Flare and Sunburst | Edit reference images. |
+| GPT Image Generate | `gpt-image-2.5-sunburst`, `gpt-image-2.5-flare`, `gpt-image-2.6-sunburst`, `gpt-image-2.6-flare` | Generate images with GPT Image models. |
+| GPT Image Edit | `gpt-image-2.5-sunburst`, `gpt-image-2.5-flare`, `gpt-image-2.6-sunburst`, `gpt-image-2.6-flare` | Edit reference images with GPT Image models. |
 | Deep Research | `gpt-5.6-sol` | Start, retrieve, or cancel a research task. |
 | DALL-E 2 | `dall-e-2` | Legacy image generation on compatible endpoints. |
 | DALL-E 3 | `dall-e-3` | Legacy image generation on compatible endpoints. |
@@ -144,7 +144,8 @@ Check [OpenAI pricing](https://developers.openai.com/api/docs/pricing) for curre
 
 ## GPT Image Generate and Edit
 
-Both tools default to `gpt-image-2.5-sunburst` and offer GPT Image 2.5 and 2.6 Flare and Sunburst.
+**GPT Image Generate** and **GPT Image Edit** default to `gpt-image-2.5-sunburst` and also offer `gpt-image-2.5-flare`, `gpt-image-2.6-sunburst`, and `gpt-image-2.6-flare`.
+The 2.6 models default to high complexity.
 Both accept `auto`, `1024x1024`, `1536x1024`, or `1024x1536` sizes; `auto`, `low`, `medium`, or `high` quality; and 1–10 output images.
 Generate additionally exposes background, output format, JPEG/WebP compression, and moderation controls.
 Edit accepts reference image files and an optional mask, with output settings determined by the API beyond size and quality.

@@ -361,6 +361,12 @@ def test_signed_parallel_tools_round_trip(stream):
     llm = GoogleLargeLanguageModel([])
     parts = [
         types.Part(
+            text="Planning the tool calls.",
+            thought=True,
+            thought_signature=b"\x01thought",
+        ),
+        types.Part(text="I will use both tools.", thought_signature=b"\x02visible"),
+        types.Part(
             function_call=types.FunctionCall(name="first", args={}),
             thought_signature=b"\xffsignature",
         ),

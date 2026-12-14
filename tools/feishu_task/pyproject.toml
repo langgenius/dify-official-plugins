@@ -1,16 +1,14 @@
 [project]
 name = "feishu_task"
-version = "0.1.0"
-description = "Add your description here"
+version = "1.0.0"
+description = "Create, update and delete Feishu tasks and add task members. Works as the app, as each chat user (per-user sign-in) or via OAuth."
 readme = "README.md"
 requires-python = ">=3.12"
-
-# Managed with uv; refresh the lockfile with `uv lock`.
 dependencies = [
-    "dify_plugin>=0.10.2",
+    "dify-plugin>=0.11.1,<0.12.0",
     "httpx>=0.28.1",
+    "cryptography>=44.0.0",
 ]
 
-# uv run black . -C -l 100 && uv run ruff check --fix
 [dependency-groups]
-dev = []
+dev = ["pytest>=8"]

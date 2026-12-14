@@ -9,7 +9,13 @@ from werkzeug.wrappers import Request
 
 from endpoints.signin_callback import SignInCallbackEndpoint
 from tools import user_auth
-from tools.graph_client import GraphAuthError, is_per_user, is_service_principal, resolve_graph_context, user_sign_in
+from tools.graph_client import (
+    GraphAuthError,
+    is_per_user,
+    is_service_principal,
+    resolve_graph_context,
+    user_sign_in,
+)
 
 PER_USER = {
     "auth_mode": "per_user",
@@ -252,7 +258,7 @@ def run_sign_out(credentials, storage, user_id="user-1"):
     tool.session = SimpleNamespace(storage=storage)
     tool.create_text_message = lambda text: ("text", text)
     tool.create_variable_message = lambda n, v: ("var", n, v)
-    messages = list(tool._invoke({}))
+    messages = list(tool.invoke({}))
     return [m[1] for m in messages if m[0] == "text"], {m[1]: m[2] for m in messages if m[0] == "var"}
 
 
@@ -266,6 +272,37 @@ def test_sign_out_tool(token_endpoint):
 
     texts, out = run_sign_out({"access_token": "shared"}, storage)
     assert out["success"] is False and "Each user signs in" in texts[0]
+
+
+def test_sign_out_storage_failure_returns_typed_outputs(failing_storage):
+    texts, out = run_sign_out(PER_USER, failing_storage)
+    assert out["success"] is False and out["signed_out"] is False
+    assert "sign-in storage" in out["error"]
+    assert "private-storage-detail" not in str(texts)
+
+
+@pytest.mark.parametrize(
+    "operation,error_type",
+    [("exist", Exception), ("get", ValueError), ("set", Exception), ("delete", Exception)],
+)
+def test_storage_failure_preserves_saved_token(operation, error_type, monkeypatch):
+    storage = FakeStorage()
+    store = user_auth.UserTokenStore(storage, PER_USER, "user-1")
+    store.save("token", {"access_token": "cached", "expires_at": 0})
+    before = storage.data.copy()
+
+    def fail(*args):
+        raise error_type("private-storage-detail")
+
+    monkeypatch.setattr(storage, operation, fail)
+    with pytest.raises(user_auth.UserAuthError, match="sign-in storage"):
+        if operation == "set":
+            store.save("token", {"access_token": "replacement", "expires_at": 0})
+        elif operation == "delete":
+            store.delete("token")
+        else:
+            store.load("token")
+    assert storage.data == before
 
 
 def test_refresh_without_a_new_refresh_token_keeps_the_old_one(token_endpoint):

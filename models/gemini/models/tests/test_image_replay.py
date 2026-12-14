@@ -15,6 +15,7 @@ from dify_plugin.entities.model.message import (
 )
 from google import genai
 from google.genai import types
+from models.llm.file_parts import GeminiFilePartFactory
 from models.llm.llm import GoogleLargeLanguageModel
 
 
@@ -118,10 +119,15 @@ def test_generated_images_fit_in_one_frame_and_replay_in_order(stream):
             visible[1].url = "/files/second.png"
         with patch(
             "models.llm.file_parts.requests.get",
-            return_value=Mock(content=base64.b64decode(second)),
+            return_value=Mock(
+                content=base64.b64decode(second), status_code=200
+            ),
         ) as fetch:
             history = [prompt, assistant, UserPromptMessage(content="Edit both.")]
-            list(llm.invoke(MODEL, credentials, history, stream=False))
+            with patch.object(
+                GeminiFilePartFactory, "_validate_download_host"
+            ):
+                list(llm.invoke(MODEL, credentials, history, stream=False))
             assert fetch.call_count == int(stream)
     assert len(requests) == 2
 
