@@ -102,6 +102,8 @@ class TongyiTextEmbeddingModel(_CommonTongyi, TextEmbeddingModel):
         batched_embeddings = []
         text_tokens = 0
         image_tokens = 0
+        # Retrieval needs query texts embedded as "query" and stored chunks as "document".
+        text_type = "query" if input_type == EmbeddingInputType.QUERY else "document"
         _iter = range(0, len(inputs), max_chunks)
         for i in _iter:
             (embeddings_batch, embedding_used_tokens) = self.embed_documents(
@@ -109,6 +111,7 @@ class TongyiTextEmbeddingModel(_CommonTongyi, TextEmbeddingModel):
                 model=model,
                 texts=inputs[i : i + max_chunks],
                 base_address=http_base_address,
+                text_type=text_type,
             )
             if isinstance(embedding_used_tokens, dict):
                 used_tokens += embedding_used_tokens["total"]
@@ -168,6 +171,7 @@ class TongyiTextEmbeddingModel(_CommonTongyi, TextEmbeddingModel):
         model: str,
         texts: list[str],
         base_address: str,
+        text_type: str = "document",
     ) -> tuple[list[list[float]], int]:
         """Call out to Tongyi's embedding endpoint.
 
@@ -175,6 +179,7 @@ class TongyiTextEmbeddingModel(_CommonTongyi, TextEmbeddingModel):
             credentials_kwargs: The credentials to use for the call.
             model: The model to use for embedding.
             texts: The list of texts to embed.
+            text_type: "query" for search queries, "document" for stored texts.
 
         Returns:
             List of embeddings, one for each text, and tokens usage: an int for
@@ -209,7 +214,7 @@ class TongyiTextEmbeddingModel(_CommonTongyi, TextEmbeddingModel):
                     model=model,
                     input=text,
                     headers=BURY_POINT_HEADER,
-                    text_type="document",
+                    text_type=text_type,
                     base_address=base_address,
                 )
 
