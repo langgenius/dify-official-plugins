@@ -1,4 +1,5 @@
 import base64
+import os
 import re
 from typing import Any
 
@@ -6,9 +7,14 @@ from openai.types import ImagesResponse
 
 
 def build_image_args(
-    parameters: dict[str, Any], *, edit: bool = False
+    parameters: dict[str, Any], *, edit: bool = False, base_url: str | None = None
 ) -> dict[str, Any]:
-    model = parameters.get("model", "gpt-image-2")
+    model = parameters.get("model")
+    if model in (None, "", "auto"):
+        # The SDK consults OPENAI_BASE_URL only if no explicit URL was passed.
+        endpoint = base_url if base_url is not None else os.getenv("OPENAI_BASE_URL")
+        native = endpoint is None or endpoint.rstrip("/") == "https://api.openai.com/v1"
+        model = "gpt-image-2.6-flare" if native else "gpt-image-2"
     if not isinstance(model, str) or model not in {
         "gpt-image-2",
         "gpt-image-2.5-flare",
