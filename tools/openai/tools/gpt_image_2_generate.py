@@ -16,8 +16,9 @@ logger = logging.getLogger(__name__)
 
 class GPTImage2GenerateTool(Tool):
     def _invoke(self, tool_parameters: dict) -> Generator[ToolInvokeMessage, None, None]:
+        base_url = normalize_openai_base_url(self.runtime.credentials.get("openai_base_url"))
         try:
-            generation_args = build_image_args(tool_parameters)
+            generation_args = build_image_args(tool_parameters, base_url=base_url)
             moderation = tool_parameters.get("moderation", "auto")
             if moderation not in ("auto", "low"):
                 raise ValueError("Invalid moderation. Choose low or auto.")
@@ -32,7 +33,7 @@ class GPTImage2GenerateTool(Tool):
         try:
             client = OpenAI(
                 api_key=self.runtime.credentials["openai_api_key"],
-                base_url=normalize_openai_base_url(self.runtime.credentials.get("openai_base_url")),
+                base_url=base_url,
                 organization=self.runtime.credentials.get("openai_organization_id") or None,
             )
             logger.info(
