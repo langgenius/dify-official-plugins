@@ -315,7 +315,7 @@ def histories(*paths):
 
 
 def scores(request):
-    return [(p["login"], round(p["score"], 2), p["commits"]) for p in request.variables["people"]]
+    return [(p["login"], round(p["score"], 2)) for p in request.variables["people"]]
 
 
 def test_path_contributors():
@@ -328,7 +328,13 @@ def test_path_contributors():
     parameters = {**PATHS, "weights": "0.75\n0.25\n0.75", "ignore_titles": "CHORE"}
     _, request = run(GithubPathContributorsTool, parameters, reply)
     assert request.variables["success"] and request.variables["error"] == ""
-    assert scores(request) == [("bob", 0.25, 1), ("Cy", 0.19, 1), ("ann", 0.1, 1)]
+    assert scores(request) == [("bob", 0.25), ("Cy", 0.19), ("ann", 0.1)]
+    assert [(p["path"], p["weight"], p["read_at"]) for p in request.variables["paths"]] == [
+        ("a.py", 0.75, "a.py"),
+        ("b/", 0.25, "b/"),
+    ]
+    (person,) = request.variables["paths"][1]["people"]
+    assert (person["login"], round(person["score"], 2), person["commits"]) == ("ann", 0.1, 1)
     sent = request.call_args.kwargs["json"]
     assert sent["variables"] == {"owner": "o", "repo": "r", "ref": "HEAD", "limit": 30, "p0": "a.py", "p1": "b/"}
     assert "$p1: String!" in sent["query"] and "$p2" not in sent["query"]
@@ -342,7 +348,7 @@ def test_path_contributors_does_without_sizes_when_they_take_too_long(slow):
     plain = commit("1", "ann")
     del plain["changedFilesIfAvailable"]
     _, request = run(GithubPathContributorsTool, PATHS, [slow, histories([plain], [])])
-    assert scores(request) == [("ann", 1.0, 1)]
+    assert scores(request) == [("ann", 1.0)]
     queries = [call.kwargs["json"]["query"] for call in request.call_args_list]
     assert ["changedFilesIfAvailable" in q for q in queries] == [True, False]
 
@@ -360,12 +366,42 @@ def test_path_contributors_asks_for_many_paths_in_parts():
         ["0.py", "1.py", "2.py", "3.py", "4.py"],
         ["5.py", "6.py"],
     ]
-    assert scores(request) == [("ann", 3.0, 2)]
+    assert scores(request) == [("ann", 3.0)]
+
+
+def test_path_contributors_looks_at_the_folders_around():
+    parameters = {
+        **PATHS,
+        "paths": "w/a/b/c.py\nx/y/z/new.py\nx/y/q.py\ntop.py",
+        "logins": "Ann\nbob",
+        "look_around": True,
+    }
+    stranger = commit("9", "eve")
+    replies = [
+        histories([commit("1", "ann")], [stranger], [stranger], []),
+        # x/y/z and x/y; nothing is around top.py.
+        histories([commit("2", "bob", files=10_000)], [commit("3", "Bob", files=4)]),
+        # x/y again, for x/y/z/new.py.
+        histories([commit("3", "Bob", files=4)]),
+    ]
+    _, request = run(GithubPathContributorsTool, parameters, replies)
+    sent = [call.kwargs["json"]["variables"] for call in request.call_args_list]
+    assert [[v for k, v in s.items() if k.startswith("p")] for s in sent[1:]] == [["x/y/z", "x/y"], ["x/y"]]
+    found = [
+        (p["read_at"], [(who["login"], round(who["score"], 3)) for who in p["people"]])
+        for p in request.variables["paths"]
+    ]
+    assert found == [("w/a/b/c.py", [("ann", 1.0)]), ("x/y", [("Bob", 0.125)]), ("x/y", [("Bob", 0.25)]), ("top.py", [])]
+
+    # What the paths say holds when the folders cannot be read.
+    refused = response(200, {"data": None, "errors": [{"message": "Timeout"}]})
+    _, request = run(GithubPathContributorsTool, parameters, [replies[0], refused, refused])
+    assert request.variables["success"] and scores(request) == [("ann", 1.0)]
 
 
 def test_path_contributors_without_paths_asks_nothing():
     _, request = run(GithubPathContributorsTool, {**PATHS, "paths": " \n"}, [])
-    assert request.variables == {"success": True, "people": [], "error": ""}
+    assert request.variables == {"success": True, "people": [], "paths": [], "error": ""}
     assert not request.called
 
 
@@ -383,7 +419,7 @@ def test_path_contributors_without_paths_asks_nothing():
 )
 def test_path_contributors_failing(changed, reply, error):
     _, request = run(GithubPathContributorsTool, {**PATHS, **changed}, reply)
-    assert request.variables == {"success": False, "people": [], "error": error}
+    assert request.variables == {"success": False, "people": [], "paths": [], "error": error}
     with pytest.raises(InvokeError):
         run(GithubPathContributorsTool, {**PATHS, **changed, "fail_on_error": True}, reply)
 

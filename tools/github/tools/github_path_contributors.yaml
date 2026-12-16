@@ -83,6 +83,47 @@ parameters:
     type: string
   - form: llm
     human_description:
+      en_US: Count only these people, a GitHub login per line. Everyone counts if empty.
+      pt_BR: Contar apenas estas pessoas, um login do GitHub por linha. Todos contam, se vazio.
+      zh_Hans: 只计入这些人，每行一个 GitHub 用户名。留空则计入所有人。
+    label:
+      en_US: People
+      pt_BR: Pessoas
+      zh_Hans: 人员
+    llm_description: Count only these people, a GitHub login per line. Empty to count everyone.
+    name: logins
+    required: false
+    type: string
+  - default: false
+    form: llm
+    human_description:
+      en_US: Where nobody knows a path, let the nearest folder around it that someone knows stand in, for half as much each level up, short of the top folder.
+      pt_BR: Quando ninguém conhece um caminho, usar a pasta mais próxima que alguém conheça, valendo metade a cada nível acima, sem chegar à pasta de nível superior.
+      zh_Hans: 没有人熟悉某个路径时，用最近一个有人熟悉的上级文件夹代替，每往上一层分数减半，不会用到顶层文件夹。
+    label:
+      en_US: Look at Folders Around
+      pt_BR: Olhar as Pastas ao Redor
+      zh_Hans: 参考上级文件夹
+    llm_description: Set to true to let the nearest folder someone knows stand in for a path nobody knows, for half as much each level up.
+    name: look_around
+    required: false
+    type: boolean
+  - default: 0.05
+    form: llm
+    human_description:
+      en_US: The score from which someone knows a path, when looking at the folders around. A commit to that file alone, made today, scores 1.
+      pt_BR: A pontuação a partir da qual alguém conhece um caminho, ao olhar as pastas ao redor. Um commit feito hoje só nesse arquivo vale 1.
+      zh_Hans: 参考上级文件夹时，分数达到多少才算熟悉一个路径。今天提交的、只改这一个文件的提交得 1 分。
+    label:
+      en_US: Least Score
+      pt_BR: Pontuação Mínima
+      zh_Hans: 最低分数
+    llm_description: The score from which someone knows a path, when looking at the folders around it.
+    name: min_score
+    required: false
+    type: number
+  - form: llm
+    human_description:
       en_US: The commit, branch or tag to read the history of. The default branch if empty.
       pt_BR: O commit, branch ou tag cujo histórico será lido. O branch padrão, se vazio.
       zh_Hans: 从哪个提交、分支或标签开始读取历史。留空则使用默认分支。
@@ -139,11 +180,34 @@ output_schema:
             type: string
           score:
             type: number
-            description: The sum over their commits to each path of its weight, divided by the square root of the files the commit changed, and halved every half year
-          commits:
+            description: The sum of their scores for each path, times its weight
+      description: Who knows all the paths best, highest score first
+    paths:
+      type: array
+      items:
+        type: object
+        properties:
+          path:
+            type: string
+          weight:
             type: number
-            description: How many of the commits are theirs
-      description: The authors of the commits, highest score first
+          read_at:
+            type: string
+            description: The path itself, or the folder that stands in for it
+          people:
+            type: array
+            items:
+              type: object
+              properties:
+                login:
+                  type: string
+                score:
+                  type: number
+                  description: For each commit, 1 divided by the square root of the files it changed, and halved every half year
+                commits:
+                  type: number
+            description: The authors of its commits, highest score first
+      description: Who knows each path
     error:
       type: string
       description: What went wrong, empty on success
