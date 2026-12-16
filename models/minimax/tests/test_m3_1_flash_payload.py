@@ -1,6 +1,7 @@
 import sys
 from pathlib import Path
 
+import pytest
 import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -24,10 +25,10 @@ def test_flash_yaml_has_effort_and_no_sampling() -> None:
     assert "thinking" not in rules
 
 
-def test_flash_effort_is_passed_and_invalid_values_dropped() -> None:
-    assert generation_options({"effort": "max"}, "MiniMax-M3.1-Flash").effort == "max"
-    assert generation_options({"effort": "none"}, "MiniMax-M3.1-Flash").effort is None
-    assert generation_options({}, "MiniMax-M3.1-Flash").effort is None
+def test_flash_effort_defaults_to_max() -> None:
+    assert generation_options({"effort": "low"}, "MiniMax-M3.1-Flash").effort == "low"
+    assert generation_options({"effort": "none"}, "MiniMax-M3.1-Flash").effort == "max"
+    assert generation_options({}, "MiniMax-M3.1-Flash").effort == "max"
     assert generation_options({}, "MiniMax-M3.1-Flash").exclude_reasoning_tokens is True
 
 
@@ -39,3 +40,30 @@ def test_m4_is_adaptive_with_max_default_effort() -> None:
     assert normalize_thinking_payload(thinking=None, thinking_budget=1024, request_model="MiniMax-M4") == {
         "type": "adaptive"
     }
+
+
+@pytest.mark.parametrize(
+    ("model", "api_id"),
+    [("minimax-m4-highspeed", "MiniMax-M4-Highspeed"), ("minimax-m3.1-flash", "MiniMax-M3.1-Flash")],
+)
+def test_adaptive_messages_request(model, api_id):
+    from unittest.mock import patch
+
+    from dify_plugin.entities.model.message import UserPromptMessage
+    from models.llm.llm import MinimaxLargeLanguageModel
+
+    llm = MinimaxLargeLanguageModel(model_schemas=[])
+    with patch("models.llm.llm.Anthropic") as client:
+        llm._chat_generate(
+            model=model,
+            credentials={"minimax_api_key": "test-key"},
+            prompt_messages=[UserPromptMessage(content="hello")],
+            model_parameters={"thinking": False, "temperature": 0.3, "max_tokens": 2048},
+            stream=True,
+        )
+    request = client.return_value.messages.create.call_args.kwargs
+    assert request["model"] == api_id
+    assert request["thinking"] == {"type": "adaptive"}
+    assert request["output_config"] == {"effort": "max"}
+    assert request["max_tokens"] == 2048
+    assert "temperature" not in request

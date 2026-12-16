@@ -1,3 +1,5 @@
+# https://platform.minimax.cn/docs/guides/text-models-matrix
+# https://platform.minimax.cn/docs/pricing/overview
 model: minimax-m3.1-flash
 label:
   en_US: MiniMax-M3.1-Flash
@@ -18,13 +20,13 @@ parameter_rules:
     required: true
     default: 10240
     min: 1
-    max: 512000
+    max: 524288
   - name: effort
     label:
       en_US: Effort
       zh_Hans: 思考强度
     type: string
-    default: high
+    default: max
     required: false
     help:
       en_US: Thinking depth for MiniMax-M3.1-Flash, sent as output_config.effort. Thinking is always on.

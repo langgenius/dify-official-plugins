@@ -1,3 +1,5 @@
+# https://platform.minimax.cn/docs/guides/text-models-matrix
+# https://platform.minimax.cn/docs/pricing/overview
 model: minimax-m3
 label:
   en_US: MiniMax-M3
@@ -41,9 +43,9 @@ parameter_rules:
     help:
       en_US: Whether to hide the thought process.
       zh_Hans: 是否隐藏思考过程。
-# Official pricing is tiered; this flat estimate uses the standard <=512k input-token tier.
+# Standard rate for up to 512K input tokens after the permanent 50% discount.
 pricing:
-  input: "4.2"
-  output: "16.8"
+  input: "2.1"
+  output: "8.4"
   unit: "0.000001"
   currency: RMB

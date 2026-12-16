@@ -21,6 +21,7 @@ from dify_plugin.entities.model.message import (
 MODEL_ALIASES: Mapping[str, str] = MappingProxyType(
     {
         "minimax-m4": "MiniMax-M4",
+        "minimax-m4-highspeed": "MiniMax-M4-Highspeed",
         "minimax-m3.1-flash": "MiniMax-M3.1-Flash",
         "minimax-m3": "MiniMax-M3",
         "minimax-m2.7": "MiniMax-M2.7",
@@ -39,7 +40,8 @@ MODEL_ALIASES: Mapping[str, str] = MappingProxyType(
 )
 
 EFFORT_LEVELS = ("low", "medium", "high", "xhigh", "max")
-HIDDEN_THINKING_MODELS = ("MiniMax-M4", "MiniMax-M3", "MiniMax-M3.1-Flash")
+ALWAYS_ADAPTIVE_MODELS = {"MiniMax-M4", "MiniMax-M4-Highspeed", "MiniMax-M3.1-Flash"}
+HIDDEN_THINKING_MODELS = ALWAYS_ADAPTIVE_MODELS | {"MiniMax-M3"}
 
 FINISH_REASONS: Mapping[str, str] = MappingProxyType(
     {"end_turn": "stop", "stop_sequence": "stop", "max_tokens": "length", "tool_use": "tool_calls"}
@@ -100,7 +102,7 @@ def generation_options(parameters: Mapping[str, Any], request_model: str) -> Gen
         effort=(
             values.get("effort")
             if values.get("effort") in EFFORT_LEVELS
-            else "max" if request_model == "MiniMax-M4" else None
+            else "max" if request_model in ALWAYS_ADAPTIVE_MODELS else None
         ),
         exclude_reasoning_tokens=(
             values.get("exclude_reasoning_tokens", request_model in HIDDEN_THINKING_MODELS) is True
@@ -108,7 +110,7 @@ def generation_options(parameters: Mapping[str, Any], request_model: str) -> Gen
         sampling=tuple(
             (name, values[name])
             for name in ("temperature", "top_p", "top_k")
-            if values.get(name) is not None
+            if request_model not in ALWAYS_ADAPTIVE_MODELS and values.get(name) is not None
         ),
     )
 
@@ -116,8 +118,8 @@ def generation_options(parameters: Mapping[str, Any], request_model: str) -> Gen
 def normalize_thinking_payload(
     *, thinking: Any, thinking_budget: int, request_model: str
 ) -> dict[str, Any] | None:
-    if request_model == "MiniMax-M4":
-        return {"type": "adaptive"}  # M4 always thinks adaptively.
+    if request_model in ALWAYS_ADAPTIVE_MODELS:
+        return {"type": "adaptive"}
     if isinstance(thinking, dict):
         return dict(thinking)
 
