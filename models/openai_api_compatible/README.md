@@ -50,3 +50,17 @@ TokenLab also provides native endpoint families such as Responses, Anthropic Mes
 | Completion mode | `Chat` |
 
 Other Hubris models can be added the same way — see the full catalog at [hubris.pw/models](https://hubris.pw/models).
+
+### GetAPI example
+
+Use the complete model ID, including its namespace. For example, these settings route a chat request to `https://api.getapi.pro/v1/chat/completions`:
+
+| Field | Value |
+| --- | --- |
+| Type | `LLM` |
+| Model Name | `openai/gpt-6.3-astra` |
+| API Key | Your GetAPI API key |
+| API Base URL | `https://api.getapi.pro/v1` |
+| Completion mode | `Chat` |
+
+The plugin appends `chat/completions` to the base URL. When switching models, check that the new model supports Chat Completions. A model that only accepts Anthropic Messages requires a different endpoint.
