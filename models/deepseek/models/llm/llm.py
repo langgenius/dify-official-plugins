@@ -17,17 +17,20 @@ from dify_plugin.entities.model.message import (
 )
 from models.llm._metadata import apply_dify_headers_if_enabled, apply_user_id_if_enabled
 from requests import Response
+from dify_plugin.errors.model import InvokeError
+
+from . import _strict_usage
+from ._response import THINK_MARKER, StreamMetadata, apply_response_metadata
 
 
-class _StreamResponse:
+class _StreamResponse(StreamMetadata):
     """Observe DeepSeek extensions while leaving SSE handling to the SDK."""
 
     def __init__(self, response: Response):
+        super().__init__()
         self.response = response
-        self.metadata: dict = {}
 
     def iter_lines(self, **kwargs):
-        reasoning = ""
         for line in self.response.iter_lines(**kwargs):
             try:
                 chunk = json.loads(line.strip().removeprefix("data:").lstrip())
@@ -37,30 +40,13 @@ class _StreamResponse:
             if not isinstance(chunk, dict):
                 yield line
                 continue
-            for choice in chunk.get("choices") or []:
-                delta = choice.get("delta", {})
-                reasoning += delta.get("reasoning_content") or ""
-                event = choice.get("server_tool_event") or {}
-                if event.get("type") == "step_reasoning_done":
-                    reasoning = ""
-                for field in ("server_tool_calls", "annotations", "title", "refusal"):
-                    if field in delta:
-                        self.metadata[field] = delta[field]
-                if (
-                    choice.get("finish_reason") is not None
-                    and "server_tool_calls" in self.metadata
-                ):
-                    # Earlier reasoning belongs to the steps in server_tool_calls.
-                    self.metadata["reasoning_content"] = reasoning
-            if (usage := chunk.get("usage")) and "server_tool_use" in usage:
-                self.metadata["server_tool_use"] = usage["server_tool_use"]
+            self.observe(chunk)
             yield line
 
 
 class DeepseekLargeLanguageModel(OAICompatLargeLanguageModel):
-    _THINK_MARKER = "<!--dify-deepseek-reasoning-->"
     _THINK_PATTERN = re.compile(
-        rf"<think>\n{re.escape(_THINK_MARKER)}(.*?)\n</think>",
+        rf"<think>\n{re.escape(THINK_MARKER)}(.*?)\n</think>",
         re.DOTALL | re.IGNORECASE,
     )
     _FLASH_MODELS = (
@@ -86,6 +72,9 @@ class DeepseekLargeLanguageModel(OAICompatLargeLanguageModel):
         stream: bool = True,
         user: str | None = None,
     ) -> LLMResult | Generator:
+        strict, credentials, model_parameters = _strict_usage.prepare_invocation(
+            credentials, model_parameters
+        )
         self._add_custom_parameters(credentials)
         apply_dify_headers_if_enabled(credentials)
         apply_user_id_if_enabled(model_parameters, credentials, user)
@@ -137,6 +126,16 @@ class DeepseekLargeLanguageModel(OAICompatLargeLanguageModel):
                 model_parameters.pop("reasoning_effort")
         self._normalize_model_parameters(model, model_parameters)
 
+        if strict:
+            return _strict_usage.invoke(
+                self,
+                model,
+                credentials,
+                self._clean_messages(prompt_messages),
+                model_parameters,
+                stop,
+                stream,
+            )
         return super()._invoke(
             model,
             credentials,
@@ -146,6 +145,11 @@ class DeepseekLargeLanguageModel(OAICompatLargeLanguageModel):
             stop,
             stream,
         )
+
+    def _transform_invoke_error(self, error: Exception) -> InvokeError:
+        if isinstance(error, InvokeError) and type(error) is not InvokeError:
+            return error
+        return super()._transform_invoke_error(error)
 
     def _clean_messages(self, messages: list[PromptMessage]) -> list[PromptMessage]:
         cleaned: list[PromptMessage] = []
@@ -268,40 +272,7 @@ class DeepseekLargeLanguageModel(OAICompatLargeLanguageModel):
             response,
             prompt_messages,
         )
-        response_message = response.json()["choices"][0].get("message", {})
-        metadata = {
-            field: response_message[field]
-            for field in ("server_tool_calls", "annotations", "title", "refusal")
-            if field in response_message
-        }
-        usage = response.json().get("usage") or {}
-        if "server_tool_use" in usage:
-            metadata["server_tool_use"] = usage["server_tool_use"]
-        if metadata:
-            result.message.opaque_body = {
-                **(result.message.opaque_body or {}),
-                **metadata,
-            }
-        reasoning_content = response_message.get("reasoning_content")
-        if not isinstance(reasoning_content, str):
-            return result
-
-        opaque_body = (
-            result.message.opaque_body
-            if isinstance(result.message.opaque_body, dict)
-            else {}
-        )
-        result.message.opaque_body = {
-            **opaque_body,
-            "reasoning_content": reasoning_content,
-        }
-        if reasoning_content:
-            result.message.content = (
-                f"<think>\n{self._THINK_MARKER}"
-                f"{escape(reasoning_content, quote=False)}\n</think>"
-                f"{result.message.content or ''}"
-            )
-        return result
+        return apply_response_metadata(result, response.json())
 
     def _handle_generate_stream_response(
         self,
@@ -333,7 +304,7 @@ class DeepseekLargeLanguageModel(OAICompatLargeLanguageModel):
 
         output = escape(str(reasoning_content), quote=False)
         if not is_reasoning:
-            output = f"<think>\n{self._THINK_MARKER}" + output
+            output = f"<think>\n{THINK_MARKER}" + output
         if content or delta.get("tool_calls") or delta.get("function_call"):
             return output + "\n</think>" + content, False
         return output, True

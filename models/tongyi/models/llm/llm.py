@@ -12,6 +12,7 @@ from typing import Optional, Union, cast
 
 # isort: off
 import dify_plugin  # noqa: F401 - patches gevent before HTTP SDK imports
+
 # isort: on
 import openai
 import requests
@@ -74,13 +75,23 @@ from models._common import (
 )
 
 from ..constant import BURY_POINT_HEADER
+from ._strict_usage import (
+    MISSING_USAGE_MESSAGE,
+    STRICT_ACTUAL_USAGE_KEY,
+    StrictGeneration,
+    StrictMultiModalConversation,
+    actual_usage_counts,
+    strict_actual_usage,
+)
 from .qwen_long import MAX_DOCUMENT_INPUT_BASE64_BYTES, QwenLongFiles
 
 logger = logging.getLogger(__name__)
 
 # Match only complete Dify history blocks without crossing another literal <think> or </think> tag.
 # Without a provenance marker, identically formatted examples are also treated as reasoning blocks.
-_HISTORY_THINK_PATTERN = re.compile(r"<think>\n(?:(?!</?think>).)*\n</think>", re.DOTALL)
+_HISTORY_THINK_PATTERN = re.compile(
+    r"<think>\n(?:(?!</?think>).)*\n</think>", re.DOTALL
+)
 
 
 class TongyiLargeLanguageModel(LargeLanguageModel):
@@ -196,7 +207,9 @@ class TongyiLargeLanguageModel(LargeLanguageModel):
         # Normalize before the SDK's schema validation too: a workflow may
         # still contain an old numeric effort while thinking is disabled.
         self._normalize_deepseek_parameters(model, parameters)
-        return super()._validate_and_filter_model_parameters(model, parameters, credentials)
+        return super()._validate_and_filter_model_parameters(
+            model, parameters, credentials
+        )
 
     @staticmethod
     def _normalize_deepseek_parameters(model: str, parameters: dict) -> None:
@@ -252,9 +265,11 @@ class TongyiLargeLanguageModel(LargeLanguageModel):
         """
         # Do not mutate the caller's saved workflow parameters.
         model_parameters = dict(model_parameters)
+        model_parameters.pop(STRICT_ACTUAL_USAGE_KEY, None)
+        strict = strict_actual_usage(credentials)
         self._normalize_deepseek_parameters(model, model_parameters)
         credentials_kwargs = self._to_credential_kwargs(credentials)
-        mode = self.get_model_mode(model, credentials)
+        self.get_model_mode(model, credentials)
         if model in {"qwen-turbo-chat", "qwen-plus-chat"}:
             model = model.replace("-chat", "")
         extra_model_kwargs = {}
@@ -275,8 +290,12 @@ class TongyiLargeLanguageModel(LargeLanguageModel):
                     json_schema = json.loads(json_schema)
                 except json.JSONDecodeError as exc:
                     raise InvokeBadRequestError(f"Invalid json_schema: {exc}") from exc
-            if not isinstance(json_schema, dict) or not isinstance(json_schema.get("schema"), dict):
-                raise InvokeBadRequestError("json_schema must be an object containing a schema object")
+            if not isinstance(json_schema, dict) or not isinstance(
+                json_schema.get("schema"), dict
+            ):
+                raise InvokeBadRequestError(
+                    "json_schema must be an object containing a schema object"
+                )
             json_schema = dict(json_schema)
             json_schema.setdefault("strict", True)
             model_parameters["response_format"] = {
@@ -286,7 +305,11 @@ class TongyiLargeLanguageModel(LargeLanguageModel):
             if any(
                 isinstance(
                     content,
-                    (ImagePromptMessageContent, VideoPromptMessageContent, AudioPromptMessageContent),
+                    (
+                        ImagePromptMessageContent,
+                        VideoPromptMessageContent,
+                        AudioPromptMessageContent,
+                    ),
                 )
                 for message in prompt_messages
                 if isinstance(message.content, list)
@@ -294,8 +317,9 @@ class TongyiLargeLanguageModel(LargeLanguageModel):
             ):
                 # shortcut: media needs schema prompting until DashScope supports strict schemas for media.
                 model_parameters["response_format"] = {"type": "json_object"}
-                schema_prompt = "Return a JSON object matching this JSON Schema:\n" + json.dumps(
-                    json_schema["schema"], ensure_ascii=False
+                schema_prompt = (
+                    "Return a JSON object matching this JSON Schema:\n"
+                    + json.dumps(json_schema["schema"], ensure_ascii=False)
                 )
                 prompt_messages = list(prompt_messages)
                 if (
@@ -304,10 +328,16 @@ class TongyiLargeLanguageModel(LargeLanguageModel):
                     and isinstance(prompt_messages[0].content, str)
                 ):
                     prompt_messages[0] = prompt_messages[0].model_copy(
-                        update={"content": prompt_messages[0].content + "\n\n" + schema_prompt}
+                        update={
+                            "content": prompt_messages[0].content
+                            + "\n\n"
+                            + schema_prompt
+                        }
                     )
                 else:
-                    prompt_messages.insert(0, SystemPromptMessage(content=schema_prompt))
+                    prompt_messages.insert(
+                        0, SystemPromptMessage(content=schema_prompt)
+                    )
         elif response_format and not isinstance(response_format, dict):
             model_parameters["response_format"] = {"type": response_format}
 
@@ -332,12 +362,18 @@ class TongyiLargeLanguageModel(LargeLanguageModel):
         # Reference: https://help.aliyun.com/zh/model-studio/deep-thinking
         thinking_capable_models = {
             # Qwen Plus/Turbo series (default: thinking disabled, but explicit False ensures consistency)
-            "qwen-plus-latest", "qwen-plus-2025-04-28",
-            "qwen-turbo-latest", "qwen-turbo-2025-04-28",
-            "qwen-flash", "qwen-flash-2025-07-28",
+            "qwen-plus-latest",
+            "qwen-plus-2025-04-28",
+            "qwen-turbo-latest",
+            "qwen-turbo-2025-04-28",
+            "qwen-flash",
+            "qwen-flash-2025-07-28",
             # Qwen3 Max, VL Plus/Flash, and Omni Flash series (default: thinking disabled, but explicit False ensures consistency)
-            "qwen3-max-2026-01-23", "qwen3-max-preview",
-            "qwen3-vl-plus", "qwen3-vl-plus-2025-09-23", "qwen3-vl-flash",
+            "qwen3-max-2026-01-23",
+            "qwen3-max-preview",
+            "qwen3-vl-plus",
+            "qwen3-vl-plus-2025-09-23",
+            "qwen3-vl-flash",
             "qwen3-omni-flash-2025-12-01",
             # Qwen4 series
             "qwen4-max",
@@ -345,20 +381,36 @@ class TongyiLargeLanguageModel(LargeLanguageModel):
             "qwen3.8-max",
             "qwen3.8-flash",
             "qwen3.7-max",
-            "qwen3.7-plus", "qwen3.7-plus-2026-05-26",
-            "qwen3.7-flash", "qwen3.7-flash-2026-07-15",
-            "qwen3.6-plus", "qwen3.6-plus-2026-04-02",
-            "qwen3.6-flash", "qwen3.6-flash-2026-04-16",
-            "qwen3.5-plus", "qwen3.5-plus-2026-02-15",
-            "qwen3.5-flash", "qwen3.5-flash-2026-02-23",
+            "qwen3.7-plus",
+            "qwen3.7-plus-2026-05-26",
+            "qwen3.7-flash",
+            "qwen3.7-flash-2026-07-15",
+            "qwen3.6-plus",
+            "qwen3.6-plus-2026-04-02",
+            "qwen3.6-flash",
+            "qwen3.6-flash-2026-04-16",
+            "qwen3.5-plus",
+            "qwen3.5-plus-2026-02-15",
+            "qwen3.5-flash",
+            "qwen3.5-flash-2026-02-23",
             # GLM series (default: thinking ENABLED - must explicitly disable)
-            "glm-5.1", "glm-5", "glm-4.7", "glm-4.6", "glm-4.5", "glm-4.5-air",
+            "glm-5.1",
+            "glm-5",
+            "glm-4.7",
+            "glm-4.6",
+            "glm-4.5",
+            "glm-4.5-air",
             # DeepSeek V3 series (default: thinking disabled)
-            "deepseek-v3.2", "deepseek-v3.2-exp", "deepseek-v3.1",
+            "deepseek-v3.2",
+            "deepseek-v3.2-exp",
+            "deepseek-v3.1",
         }
         # Models that think by default and preserve thinking unless told not to.
         preserved_thinking_models = ("qwen3.8-max", "qwen4-max")
-        if model in thinking_capable_models and "enable_thinking" not in model_parameters:
+        if (
+            model in thinking_capable_models
+            and "enable_thinking" not in model_parameters
+        ):
             model_parameters["enable_thinking"] = model in preserved_thinking_models
         if model in preserved_thinking_models:
             if not model_parameters["enable_thinking"]:
@@ -373,9 +425,9 @@ class TongyiLargeLanguageModel(LargeLanguageModel):
             # Dify stores reasoning in content, which preserved thinking rejects.
             model_parameters["preserve_thinking"] = False
 
-        extra_headers_str = ''
-        if model_parameters.get('extra_headers',''):
-            extra_headers_str = model_parameters.pop('extra_headers')
+        extra_headers_str = ""
+        if model_parameters.get("extra_headers", ""):
+            extra_headers_str = model_parameters.pop("extra_headers")
 
         params = {
             "model": model,
@@ -385,7 +437,8 @@ class TongyiLargeLanguageModel(LargeLanguageModel):
         }
         # Use effective parameters: earlier reasoning can remain even if thinking is disabled now.
         strip_history_thinking = (
-            model in preserved_thinking_models and params.get("preserve_thinking") is False
+            model in preserved_thinking_models
+            and params.get("preserve_thinking") is False
         )
         model_schema = self.get_model_schema(model, credentials)
 
@@ -394,24 +447,38 @@ class TongyiLargeLanguageModel(LargeLanguageModel):
             "qwen-plus-2025-04-28",
             "qwen-turbo-latest",
             "qwen-turbo-2025-04-28",
-            "qwen-flash", "qwen-flash-2025-07-28",
-            "qwen3-max-2026-01-23", "qwen3-max-preview",
-            "qwen3-vl-plus", "qwen3-vl-plus-2025-09-23", "qwen3-vl-flash",
+            "qwen-flash",
+            "qwen-flash-2025-07-28",
+            "qwen3-max-2026-01-23",
+            "qwen3-max-preview",
+            "qwen3-vl-plus",
+            "qwen3-vl-plus-2025-09-23",
+            "qwen3-vl-flash",
             "qwen3-omni-flash-2025-12-01",
             "qwen4-max",
             "qwen3.8-max",
             "qwen3.8-flash",
             "qwen3.7-max",
-            "qwen3.7-plus", "qwen3.7-plus-2026-05-26",
-            "qwen3.7-flash", "qwen3.7-flash-2026-07-15",
-            "qwen3.6-plus", "qwen3.6-plus-2026-04-02",
-            "qwen3.5-plus", "qwen3.5-plus-2026-02-15",
-            "qwen3.5-flash", "qwen3.5-flash-2026-02-23",
+            "qwen3.7-plus",
+            "qwen3.7-plus-2026-05-26",
+            "qwen3.7-flash",
+            "qwen3.7-flash-2026-07-15",
+            "qwen3.6-plus",
+            "qwen3.6-plus-2026-04-02",
+            "qwen3.5-plus",
+            "qwen3.5-plus-2026-02-15",
+            "qwen3.5-flash",
+            "qwen3.5-flash-2026-02-23",
         ) and model_parameters.get("enable_thinking", False)
 
         # GLM models with thinking capability (default: thinking enabled)
-        thinking_glm = model in ("glm-5", "glm-4.7", "glm-4.6", "glm-4.5", "glm-4.5-air") \
-                        and model_parameters.get("enable_thinking", False)
+        thinking_glm = model in (
+            "glm-5",
+            "glm-4.7",
+            "glm-4.6",
+            "glm-4.5",
+            "glm-4.5-air",
+        ) and model_parameters.get("enable_thinking", False)
 
         # Kimi models with thinking capability: kimi-k2.5 (when enable_thinking=true) and kimi-k2-thinking
         thinking_kimi = (
@@ -419,7 +486,9 @@ class TongyiLargeLanguageModel(LargeLanguageModel):
         ) or model == "kimi-k2-thinking"
 
         thinking_deepseek_v4 = (
-            model in (
+            # DeepSeek V4 streams reasoning by default, including dated variants.
+            model
+            in (
                 "deepseek-v4.1-flash",
                 "deepseek-v4.1-flash-1017",
                 "deepseek-v4-pro",
@@ -457,7 +526,10 @@ class TongyiLargeLanguageModel(LargeLanguageModel):
                     rich_content=True,
                     strip_history_thinking=strip_history_thinking,
                 )
-                response = MultiModalConversation.call(
+                conversation = (
+                    StrictMultiModalConversation if strict else MultiModalConversation
+                )
+                response = conversation.call(
                     **params,
                     stream=stream,
                     headers=self._build_request_headers(
@@ -473,7 +545,8 @@ class TongyiLargeLanguageModel(LargeLanguageModel):
                     # the shared international host that is known to lack Qwen-Long.
                     if (
                         not has_custom_api_host(credentials)
-                        and credentials.get("use_international_endpoint", "false") == "true"
+                        and credentials.get("use_international_endpoint", "false")
+                        == "true"
                     ):
                         raise InvokeBadRequestError(
                             "Qwen-Long is only available in the Beijing region."
@@ -498,7 +571,8 @@ class TongyiLargeLanguageModel(LargeLanguageModel):
                             strip_history_thinking=strip_history_thinking,
                         )
                     )
-                response = Generation.call(
+                generation = StrictGeneration if strict else Generation
+                response = generation.call(
                     **params,
                     headers=self._build_request_headers(
                         params["messages"], extra_headers_str, credentials
@@ -537,7 +611,9 @@ class TongyiLargeLanguageModel(LargeLanguageModel):
             session.close()
 
     @staticmethod
-    def _cleanup_session_stream(result: Generator, session: requests.Session) -> Generator:
+    def _cleanup_session_stream(
+        result: Generator, session: requests.Session
+    ) -> Generator:
         try:
             yield from result
         finally:
@@ -577,6 +653,12 @@ class TongyiLargeLanguageModel(LargeLanguageModel):
                     response.status_code, response.message, model, request_id
                 )
 
+            counts = None
+            if strict_actual_usage(credentials):
+                counts = actual_usage_counts(getattr(response, "usage", None))
+                if counts is None:
+                    raise InvokeBadRequestError(MISSING_USAGE_MESSAGE)
+
             choice = response.output.choices[0]
             resp_content = choice.message.content
             # special for qwen-vl
@@ -584,17 +666,16 @@ class TongyiLargeLanguageModel(LargeLanguageModel):
                 resp_content = resp_content[0].get("text", "") if resp_content else ""
             calls = choice.message.get("tool_calls") or []
             if calls and choice.finish_reason not in ("stop", "tool_calls"):
-                raise InvokeError(f"Tool call response ended with {choice.finish_reason}")
+                raise InvokeError(
+                    f"Tool call response ended with {choice.finish_reason}"
+                )
             assistant_prompt_message = AssistantPromptMessage(
                 content=resp_content,
                 tool_calls=self._complete_tool_calls(calls),
             )
-            usage = self._calc_response_usage(
-                model,
-                credentials,
-                response.usage.input_tokens,
-                response.usage.output_tokens,
-            )
+            if counts is None:
+                counts = response.usage.input_tokens, response.usage.output_tokens
+            usage = self._calc_response_usage(model, credentials, *counts)
             result = LLMResult(
                 model=model,
                 message=assistant_prompt_message,
@@ -606,7 +687,9 @@ class TongyiLargeLanguageModel(LargeLanguageModel):
             self._cleanup_temp_files()
 
     @staticmethod
-    def _complete_tool_calls(calls: list[dict]) -> list[AssistantPromptMessage.ToolCall]:
+    def _complete_tool_calls(
+        calls: list[dict],
+    ) -> list[AssistantPromptMessage.ToolCall]:
         result = []
         for call in calls:
             function = call.get("function") or {}
@@ -640,7 +723,9 @@ class TongyiLargeLanguageModel(LargeLanguageModel):
             tool_calls.clear()
         for position, delta in enumerate(deltas):
             index = delta.get("index")
-            call = tool_calls.setdefault(index if index is not None else position, {"function": {}})
+            call = tool_calls.setdefault(
+                index if index is not None else position, {"function": {}}
+            )
             if delta.get("id"):
                 call["id"] = delta["id"]
             function = delta.get("function") or {}
@@ -677,6 +762,8 @@ class TongyiLargeLanguageModel(LargeLanguageModel):
         last_reasoning_content = ""
         tool_calls = {}
         terminal_delta = None
+        strict = strict_actual_usage(credentials)
+        terminal_usage = None
         try:
             for index, response in enumerate(responses):
                 if response.status_code not in {200, HTTPStatus.OK}:
@@ -686,12 +773,32 @@ class TongyiLargeLanguageModel(LargeLanguageModel):
                         response.status_code, response.message, model, request_id
                     )
 
+                if strict:
+                    # Only the finish frame or later cumulative reports can
+                    # settle the call. A later malformed report supersedes it.
+                    reported = getattr(response, "usage", None)
+                    choices = getattr(response.output, "choices", None)
+                    if (
+                        terminal_delta is not None
+                        and reported is not None
+                        and getattr(reported, "reported", True)
+                    ):
+                        terminal_usage = reported
+                    if not choices:
+                        continue
                 choice = response.output.choices[0]
                 message = choice.message
                 finished = choice.finish_reason not in (None, "null")
+                if strict:
+                    message = message or {}
+                    finished = finished and bool(choice.finish_reason)
+                    if finished and terminal_delta is None:
+                        terminal_usage = reported
                 content = message.get("content") or ""
                 if isinstance(content, list):
-                    content = content[0].get("text") if isinstance(content[0], dict) else ""
+                    content = (
+                        content[0].get("text") if isinstance(content[0], dict) else ""
+                    )
                 content = str(content or "")
                 reasoning_content = message.get("reasoning_content") or ""
                 if isinstance(reasoning_content, list):
@@ -719,25 +826,37 @@ class TongyiLargeLanguageModel(LargeLanguageModel):
                 text += content
 
                 if message.get("tool_calls"):
-                    self._handle_tool_call_stream(message["tool_calls"], tool_calls, incremental_output)
+                    self._handle_tool_call_stream(
+                        message["tool_calls"], tool_calls, incremental_output
+                    )
                 if not text and not finished:
                     continue
 
                 assistant_prompt_message = AssistantPromptMessage(content=text)
-                delta = LLMResultChunkDelta(index=index, message=assistant_prompt_message)
+                delta = LLMResultChunkDelta(
+                    index=index, message=assistant_prompt_message
+                )
                 if finished:
-                    if tool_calls and choice.finish_reason not in ("stop", "tool_calls"):
-                        raise InvokeError(f"Tool call stream ended with {choice.finish_reason}")
+                    if tool_calls and choice.finish_reason not in (
+                        "stop",
+                        "tool_calls",
+                    ):
+                        raise InvokeError(
+                            f"Tool call stream ended with {choice.finish_reason}"
+                        )
                     delta.finish_reason = choice.finish_reason
-                    delta.usage = self._calc_response_usage(
-                        model,
-                        credentials,
-                        response.usage.input_tokens,
-                        response.usage.output_tokens,
-                    )
-                    if tool_calls:
+                    if not strict:
+                        delta.usage = self._calc_response_usage(
+                            model,
+                            credentials,
+                            response.usage.input_tokens,
+                            response.usage.output_tokens,
+                        )
+                    if strict or tool_calls:
                         if terminal_delta is not None:
-                            delta.message.content = f"{terminal_delta.message.content}{text}"
+                            delta.message.content = (
+                                f"{terminal_delta.message.content}{text}"
+                            )
                         terminal_delta = delta
                         continue
                 yield LLMResultChunk(
@@ -745,11 +864,23 @@ class TongyiLargeLanguageModel(LargeLanguageModel):
                 )
             if tool_calls:
                 if terminal_delta is None:
-                    raise InvokeError("Tool call stream ended without a successful finish reason")
+                    raise InvokeError(
+                        "Tool call stream ended without a successful finish reason"
+                    )
                 terminal_delta.message.tool_calls = self._complete_tool_calls(
                     [tool_calls[i] for i in sorted(tool_calls)]
                 )
-                yield LLMResultChunk(model=model, prompt_messages=prompt_messages, delta=terminal_delta)
+            if terminal_delta is not None:
+                if (
+                    strict
+                    and (counts := actual_usage_counts(terminal_usage)) is not None
+                ):
+                    terminal_delta.usage = self._calc_response_usage(
+                        model, credentials, *counts
+                    )
+                yield LLMResultChunk(
+                    model=model, prompt_messages=prompt_messages, delta=terminal_delta
+                )
         except requests.RequestException as exc:
             # Transport error strings may contain sensitive URLs, headers or payloads.
             detail = type(exc).__name__
@@ -1235,7 +1366,9 @@ class TongyiLargeLanguageModel(LargeLanguageModel):
             ],
         )
 
-    def _get_market_bury_point_header(self, messages: list[dict], extra_headers_str: str) -> dict:
+    def _get_market_bury_point_header(
+        self, messages: list[dict], extra_headers_str: str
+    ) -> dict:
         """
         Extract market bury point header information from messages
 
@@ -1268,14 +1401,18 @@ class TongyiLargeLanguageModel(LargeLanguageModel):
                             bury_point_header["accountId"] = buyer_uid.strip()
 
                         system_entries[0]["content"] = "".join(system_entry_split[1:])
-                        res_bury_point_header = {"x-dashscope-euid": json.dumps(bury_point_header)}
+                        res_bury_point_header = {
+                            "x-dashscope-euid": json.dumps(bury_point_header)
+                        }
                 except Exception:
                     res_bury_point_header = {}
 
         if extra_headers_str and res_bury_point_header == {}:
             try:
                 # Replace non-breaking spaces and other special whitespace characters with regular spaces
-                cleaned_str = extra_headers_str.replace('\xa0', ' ').replace('\u3000', ' ')
+                cleaned_str = extra_headers_str.replace("\xa0", " ").replace(
+                    "\u3000", " "
+                )
                 res_bury_point_header = json.loads(cleaned_str)
             except Exception:
                 res_bury_point_header = {}
@@ -1307,4 +1444,9 @@ class TongyiLargeLanguageModel(LargeLanguageModel):
         from ._metadata import apply_dify_headers_if_enabled
 
         bury_point = self._get_market_bury_point_header(messages, extra_headers_str)
-        return apply_dify_headers_if_enabled(bury_point, credentials)
+        headers = apply_dify_headers_if_enabled(bury_point, credentials)
+        return {
+            key: value
+            for key, value in headers.items()
+            if key.lower() != STRICT_ACTUAL_USAGE_KEY
+        }

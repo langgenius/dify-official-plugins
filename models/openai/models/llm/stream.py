@@ -14,6 +14,7 @@ from dify_plugin.entities.model.message import (
 from dify_plugin.errors.model import InvokeConnectionError, InvokeServerUnavailableError
 
 from . import responses
+from ._strict_usage import create_response
 
 if TYPE_CHECKING:
     from .llm import OpenAILargeLanguageModel
@@ -30,7 +31,9 @@ def generate(
     stop: list[str] | None,
     user: str | None,
 ) -> Generator[LLMResultChunk, None, None]:
-    events = client.responses.create(
+    events = create_response(
+        client.responses,
+        credentials,
         model=model,
         input=cast(Any, responses.input_items(prompt_messages)),
         stream=True,
