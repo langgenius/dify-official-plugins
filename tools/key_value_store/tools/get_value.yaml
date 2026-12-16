@@ -1,0 +1,44 @@
+description:
+  human:
+    en_US: Get the value stored under a key
+    zh_Hans: 读取某个键保存的值
+    ja_JP: キーに保存された値を取得
+    ko_KR: 키에 저장된 값을 가져오기
+  llm: A tool to recall a value that an earlier run stored under a key
+extra:
+  python:
+    source: tools/get_value.py
+identity:
+  author: langgenius
+  icon: icon.svg
+  label:
+    en_US: Get Value
+    zh_Hans: 读取值
+    ja_JP: 値を取得
+    ko_KR: 값 가져오기
+  name: get_value
+parameters:
+- form: llm
+  human_description:
+    en_US: The name the value is stored under. Every app in the workspace shares the keys, so start with something of your own, such as `my-app/`.
+    zh_Hans: 保存数据所用的名称。工作空间内的所有应用共用这些键，请加上自己的前缀，例如 `my-app/`。
+    ja_JP: 値を保存する名前。キーはワークスペース内のすべてのアプリで共有されるため、`my-app/` のような独自の接頭辞を付けてください。
+    ko_KR: 값을 저장할 이름입니다. 워크스페이스의 모든 앱이 키를 공유하므로 `my-app/`처럼 고유한 접두사를 붙이세요.
+  label:
+    en_US: Key
+    zh_Hans: 键
+    ja_JP: キー
+    ko_KR: 키
+  llm_description: The name the value is stored under, up to 512 characters.
+  name: key
+  required: true
+  type: string
+output_schema:
+  type: object
+  properties:
+    found:
+      type: boolean
+      description: Whether something is stored under the key
+    value:
+      type: string
+      description: The value, empty when nothing is stored

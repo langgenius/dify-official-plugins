@@ -1,0 +1,41 @@
+description:
+  human:
+    en_US: Forget a key and its value
+    zh_Hans: 删除某个键及其值
+    ja_JP: キーとその値を削除
+    ko_KR: 키와 해당 값을 삭제
+  llm: A tool to forget a key and the value stored under it
+extra:
+  python:
+    source: tools/delete_value.py
+identity:
+  author: langgenius
+  icon: icon.svg
+  label:
+    en_US: Delete Value
+    zh_Hans: 删除值
+    ja_JP: 値を削除
+    ko_KR: 값 삭제
+  name: delete_value
+parameters:
+- form: llm
+  human_description:
+    en_US: The name the value is stored under. Every app in the workspace shares the keys, so start with something of your own, such as `my-app/`.
+    zh_Hans: 保存数据所用的名称。工作空间内的所有应用共用这些键，请加上自己的前缀，例如 `my-app/`。
+    ja_JP: 値を保存する名前。キーはワークスペース内のすべてのアプリで共有されるため、`my-app/` のような独自の接頭辞を付けてください。
+    ko_KR: 값을 저장할 이름입니다. 워크스페이스의 모든 앱이 키를 공유하므로 `my-app/`처럼 고유한 접두사를 붙이세요.
+  label:
+    en_US: Key
+    zh_Hans: 键
+    ja_JP: キー
+    ko_KR: 키
+  llm_description: The name the value is stored under, up to 512 characters.
+  name: key
+  required: true
+  type: string
+output_schema:
+  type: object
+  properties:
+    deleted:
+      type: boolean
+      description: Whether something was stored under the key

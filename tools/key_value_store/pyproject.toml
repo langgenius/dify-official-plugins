@@ -1,0 +1,12 @@
+[project]
+name = "key-value-store"
+version = "0.1.0"
+description = "Remember values between workflow runs"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "dify-plugin>=0.11.1,<0.12.0",
+]
+
+[dependency-groups]
+dev = ["pytest>=8"]

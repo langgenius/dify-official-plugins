@@ -1,0 +1,25 @@
+extra:
+  python:
+    source: provider/key_value_store.py
+identity:
+  author: langgenius
+  description:
+    en_US: Remember values between workflow runs
+    zh_Hans: 在多次工作流运行之间记住数据
+    ja_JP: ワークフローの実行をまたいで値を記憶
+    ko_KR: 워크플로 실행 간에 값을 기억
+  icon: icon.svg
+  icon_dark: icon-dark.svg
+  label:
+    en_US: Key-Value Store
+    zh_Hans: 键值存储
+    ja_JP: キーバリューストア
+    ko_KR: 키-값 저장소
+  name: key_value_store
+  tags:
+  - utilities
+  - productivity
+tools:
+- tools/get_value.yaml
+- tools/set_value.yaml
+- tools/delete_value.yaml

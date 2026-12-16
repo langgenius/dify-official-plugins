@@ -1,0 +1,78 @@
+description:
+  human:
+    en_US: Store a value under a key, for later runs to read
+    zh_Hans: 将值保存到某个键，供之后的运行读取
+    ja_JP: 後の実行で読み取れるように、値をキーに保存
+    ko_KR: 이후 실행에서 읽을 수 있도록 값을 키에 저장
+  llm: A tool to remember a value under a key, so that later runs can read it
+extra:
+  python:
+    source: tools/set_value.py
+identity:
+  author: langgenius
+  icon: icon.svg
+  label:
+    en_US: Set Value
+    zh_Hans: 保存值
+    ja_JP: 値を保存
+    ko_KR: 값 저장
+  name: set_value
+parameters:
+- form: llm
+  human_description:
+    en_US: The name the value is stored under. Every app in the workspace shares the keys, so start with something of your own, such as `my-app/`.
+    zh_Hans: 保存数据所用的名称。工作空间内的所有应用共用这些键，请加上自己的前缀，例如 `my-app/`。
+    ja_JP: 値を保存する名前。キーはワークスペース内のすべてのアプリで共有されるため、`my-app/` のような独自の接頭辞を付けてください。
+    ko_KR: 값을 저장할 이름입니다. 워크스페이스의 모든 앱이 키를 공유하므로 `my-app/`처럼 고유한 접두사를 붙이세요.
+  label:
+    en_US: Key
+    zh_Hans: 键
+    ja_JP: キー
+    ko_KR: 키
+  llm_description: The name the value is stored under, up to 512 characters.
+  name: key
+  required: true
+  type: string
+- form: llm
+  human_description:
+    en_US: The text to store, up to 1 MB. Use JSON for anything with structure.
+    zh_Hans: 要保存的文本，最大 1 MB。有结构的数据请用 JSON。
+    ja_JP: 保存するテキスト（最大 1 MB）。構造のあるデータには JSON を使用してください。
+    ko_KR: 저장할 텍스트이며 최대 1 MB입니다. 구조가 있는 데이터는 JSON을 사용하세요.
+  label:
+    en_US: Value
+    zh_Hans: 值
+    ja_JP: 値
+    ko_KR: 값
+  llm_description: The text to store. Use JSON for anything with structure.
+  name: value
+  required: false
+  type: string
+- default: false
+  form: llm
+  human_description:
+    en_US: Keep a value that is already there. `written` tells whether this run was the first. Two runs at the very same moment can both be told so.
+    zh_Hans: 保留已有的值。`written` 说明这次运行是否是第一个写入的。两次运行在同一瞬间写入时，可能都被告知是第一个。
+    ja_JP: すでにある値を保持します。`written` は、この実行が最初だったかどうかを示します。まったく同時に実行された場合は、両方が最初と判定されることがあります。
+    ko_KR: 이미 있는 값을 유지합니다. `written`은 이번 실행이 처음이었는지 알려 줍니다. 정확히 같은 순간의 두 실행은 모두 처음으로 판정될 수 있습니다.
+  label:
+    en_US: Only If Absent
+    zh_Hans: 仅在不存在时写入
+    ja_JP: 存在しない場合のみ
+    ko_KR: 없는 경우에만
+  llm_description: Set to true to keep a value that is already stored under the key.
+  name: only_if_absent
+  required: false
+  type: boolean
+output_schema:
+  type: object
+  properties:
+    written:
+      type: boolean
+      description: Whether the value was stored
+    found:
+      type: boolean
+      description: Whether the key had a value before
+    previous:
+      type: string
+      description: The value before, empty when there was none

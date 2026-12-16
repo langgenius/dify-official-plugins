@@ -1,0 +1,43 @@
+version: 0.1.0
+type: plugin
+author: langgenius
+name: key_value_store
+label:
+  en_US: Key-Value Store
+  zh_Hans: 键值存储
+  ja_JP: キーバリューストア
+  ko_KR: 키-값 저장소
+description:
+  en_US: Remember values between workflow runs
+  zh_Hans: 在多次工作流运行之间记住数据
+  ja_JP: ワークフローの実行をまたいで値を記憶
+  ko_KR: 워크플로 실행 간에 값을 기억
+icon: icon.svg
+icon_dark: icon-dark.svg
+resource:
+  memory: 268435456
+  permission:
+    tool:
+      enabled: true
+    storage:
+      enabled: true
+      size: 104857600
+plugins:
+  tools:
+  - provider/key_value_store.yaml
+meta:
+  version: 0.0.1
+  arch:
+  - amd64
+  - arm64
+  runner:
+    language: python
+    version: '3.12'
+    entrypoint: main
+  minimum_dify_version: 1.7.1
+created_at: '2026-12-16T00:00:00Z'
+privacy: PRIVACY.md
+verified: false
+tags:
+- utilities
+- productivity
