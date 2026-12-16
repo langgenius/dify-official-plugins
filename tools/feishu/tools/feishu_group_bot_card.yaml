@@ -1,0 +1,87 @@
+description:
+  human:
+    en_US: Send a card to a Feishu group via the webhook of the group's bot
+    zh_Hans: 通过飞书群机器人的 webhook 发送卡片
+    ja_JP: グループボットの Webhook を使用して Feishu グループにカードを送信
+    ko_KR: 그룹 봇의 webhook을 통해 Feishu 그룹에 카드 보내기
+  llm: A tool for sending a card to a chat group on Feishu(飞书), for content that needs a title, formatting or links.
+extra:
+  python:
+    source: tools/feishu_group_bot_card.py
+identity:
+  author: Arkii Sun
+  icon: icon.svg
+  label:
+    en_US: Send Group Card
+    zh_Hans: 发送群卡片
+    ja_JP: グループカードを送信
+    ko_KR: 그룹 카드 보내기
+  name: feishu_group_bot_card
+parameters:
+- form: form
+  human_description:
+    en_US: Feishu Group bot webhook key
+    zh_Hans: 群机器人webhook的key
+    ja_JP: Feishu グループボットの Webhook キー
+    ko_KR: Feishu 그룹 봇 webhook 키
+  label:
+    en_US: Feishu Group bot webhook key
+    zh_Hans: 群机器人webhook的key
+    ja_JP: Feishu グループボットの Webhook キー
+    ko_KR: Feishu 그룹 봇 webhook 키
+  name: hook_key
+  required: true
+  type: secret-input
+- form: form
+  human_description:
+    en_US: The bot's signing secret. Needed only if the bot verifies signatures.
+    zh_Hans: 机器人的签名密钥。仅当机器人开启了签名校验时需要填写。
+    ja_JP: ボットの署名シークレット。ボットが署名検証を使う場合のみ必要です。
+    ko_KR: 봇의 서명 시크릿입니다. 봇이 서명 검증을 사용하는 경우에만 필요합니다.
+  label:
+    en_US: Signing Secret
+    zh_Hans: 签名密钥
+    ja_JP: 署名シークレット
+    ko_KR: 서명 시크릿
+  name: sign_secret
+  required: false
+  type: secret-input
+- form: llm
+  human_description:
+    en_US: The card as JSON, as Feishu's card builder exports it. A card can be up to 30 KB.
+    zh_Hans: 卡片的 JSON，与飞书卡片搭建工具导出的格式相同。卡片最大 30 KB。
+    ja_JP: カードの JSON。Feishu のカードビルダーがエクスポートする形式です。カードは最大 30 KB です。
+    ko_KR: 카드의 JSON으로, Feishu 카드 빌더가 내보내는 형식입니다. 카드는 최대 30 KB입니다.
+  label:
+    en_US: Card
+    zh_Hans: 卡片
+    ja_JP: カード
+    ko_KR: 카드
+  llm_description: 'The card as a JSON object in Feishu card format, for example {"schema": "2.0", "header": {"title": {"tag": "plain_text", "content": "Title"}}, "body": {"elements": [{"tag": "markdown", "content": "**Hello**"}]}}'
+  name: card
+  required: true
+  type: string
+- default: false
+  form: form
+  human_description:
+    en_US: Fail the node when the message is not sent, so its error handling applies. Otherwise the node succeeds and `success` and `error` tell.
+    zh_Hans: 消息未发出时让节点失败，从而使用节点的异常处理。否则节点仍然成功，由 `success` 和 `error` 说明结果。
+    ja_JP: メッセージが送信されなかったときにノードを失敗させ、ノードのエラー処理を適用します。それ以外の場合、ノードは成功し、`success` と `error` が結果を示します。
+    ko_KR: 메시지가 전송되지 않으면 노드를 실패시켜 노드의 오류 처리를 적용합니다. 그렇지 않으면 노드는 성공하고 `success`와 `error`가 결과를 알려 줍니다.
+  label:
+    en_US: Fail on Error
+    zh_Hans: 出错时节点失败
+    ja_JP: エラー時にノードを失敗させる
+    ko_KR: 오류 시 노드 실패
+  name: fail_on_error
+  required: false
+  type: boolean
+output_schema:
+  type: object
+  properties:
+    success:
+      type: boolean
+      description: Whether Feishu took the message
+    error:
+      type: string
+      description: What went wrong, empty on success

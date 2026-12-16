@@ -21,3 +21,4 @@ identity:
   - productivity
 tools:
 - tools/feishu_group_bot.yaml
+- tools/feishu_group_bot_card.yaml

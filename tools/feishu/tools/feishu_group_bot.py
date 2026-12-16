@@ -1,52 +1,25 @@
 from collections.abc import Generator
 from typing import Any
-import uuid
-import httpx
-from dify_plugin.entities.tool import ToolInvokeMessage
+
 from dify_plugin import Tool
+from dify_plugin.entities.tool import ToolInvokeMessage
 
-
-def is_valid_uuid(uuid_str: str) -> bool:
-    try:
-        uuid.UUID(uuid_str)
-        return True
-    except ValueError:
-        return False
+from tools.group_bot import post, report
 
 
 class FeishuGroupBotTool(Tool):
-    def _invoke(
-        self, tool_parameters: dict[str, Any]
-    ) -> Generator[ToolInvokeMessage, None, None]:
+    def _invoke(self, tool_parameters: dict[str, Any]) -> Generator[ToolInvokeMessage, None, None]:
         """
-        invoke tools
+        Send a text message to a group
         API document: https://open.feishu.cn/document/client-docs/bot-v3/add-custom-bot
         """
-        url = "https://open.feishu.cn/open-apis/bot/v2/hook"
         content = tool_parameters.get("content", "")
-        if not content:
-            yield self.create_text_message("Invalid parameter content")
-            return
-        hook_key = tool_parameters.get("hook_key", "")
-        if not is_valid_uuid(hook_key):
-            yield self.create_text_message(
-                f"Invalid parameter hook_key ${hook_key}, not a valid UUID"
+        if content:
+            error = post(
+                tool_parameters.get("hook_key") or "",
+                tool_parameters.get("sign_secret") or "",
+                {"msg_type": "text", "content": {"text": content}},
             )
-            return
-        msg_type = "text"
-        api_url = f"{url}/{hook_key}"
-        headers = {"Content-Type": "application/json"}
-        params = {}
-        payload = {"msg_type": msg_type, "content": {"text": content}}
-        try:
-            res = httpx.post(api_url, headers=headers, params=params, json=payload)
-            if res.is_success:
-                yield self.create_text_message("Text message sent successfully")
-            else:
-                yield self.create_text_message(
-                    f"Failed to send the text message, status code: {res.status_code}, response: {res.text}"
-                )
-        except Exception as e:
-            yield self.create_text_message(
-                "Failed to send message to group chat bot. {}".format(e)
-            )
+        else:
+            error = "Invalid parameter content"
+        yield from report(self, tool_parameters, "Text message sent successfully", error)
