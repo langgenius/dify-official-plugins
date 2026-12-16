@@ -50,22 +50,32 @@ from .utils import FileCache
 
 file_cache = FileCache()
 
-NANO_BANANA_21 = "gemini-nano-banana-2.1"
+# Standard image output prices in USD per million tokens.
+IMAGE_OUTPUT_RATES = {
+    "gemini-nano-banana-3": 30,
+    "gemini-nano-banana-2.1": 30,
+    "gemini-3.1-flash-image": 60,
+    "gemini-3.1-flash-lite-image": 30,
+    "gemini-3-pro-image": 120,
+}
+FLASH_PROMO_MODELS = {
+    "gemini-3.8-flash", "gemini-3.6-flash",
+    # The API redirects these older IDs to 3.8 or 3.6.
+    "gemini-3.7-flash", "gemini-3.5-flash", "gemini-2.5-pro",
+}
 IMAGE_MODELS_WITHOUT_THINKING_CONFIG = (
     "gemini-2.5-flash-image",
     "gemini-3-pro-image-preview",
 )
-IMAGE_GENERATION_MODELS = {*IMAGE_MODELS_WITHOUT_THINKING_CONFIG, NANO_BANANA_21}
+IMAGE_GENERATION_MODELS = {*IMAGE_MODELS_WITHOUT_THINKING_CONFIG, *IMAGE_OUTPUT_RATES}
 GEMINI_4_MODELS = {
     "gemini-4-argon",
     "gemini-4-carbon",
     "gemini-4-hydrogen",
     "gemini-4-neon",
 }
-NO_SAMPLING_OR_PREFILL_MODELS = GEMINI_4_MODELS | {
-    "gemini-3.8-flash",
-    "gemini-3.7-flash",
-    "gemini-3.6-flash",
+NO_SAMPLING_OR_PREFILL_MODELS = GEMINI_4_MODELS | FLASH_PROMO_MODELS | {
+    "gemini-2.5-flash",
     "gemini-3.5-flash-lite",
 }
 
@@ -118,14 +128,12 @@ class GoogleLargeLanguageModel(LargeLanguageModel):
         schemas = [
             with_inline_file_parameter(model) for model in super().predefined_models()
         ]
-        if datetime.now(UTC).date() >= date(2026, 12, 1):
+        # https://aistudio.google.com/docs/pricing#gemini-3.8-flash
+        if datetime.now(UTC).date() >= date(2027, 1, 1):
             for schema in schemas:
-                if (
-                    schema.model in {"gemini-4-carbon", "gemini-4-argon"}
-                    and schema.pricing
-                ):
-                    schema.pricing.input = Decimal("4.00")
-                    schema.pricing.output = Decimal("20.00")
+                if schema.model in FLASH_PROMO_MODELS and schema.pricing:
+                    schema.pricing.input = Decimal("1.50")
+                    schema.pricing.output = Decimal("7.50")
         return schemas
 
     def _convert_messages_to_prompt(self, messages: list[PromptMessage]) -> str:
@@ -378,16 +386,16 @@ class GoogleLargeLanguageModel(LargeLanguageModel):
                     * Decimal("0.95")
                 )
                 usage.total_price = usage.prompt_price + usage.completion_price
-        elif model == NANO_BANANA_21 and response.usage_metadata:
+        elif model in IMAGE_OUTPUT_RATES and response.usage_metadata:
             image_tokens = sum(
                 part.token_count or 0
                 for part in response.usage_metadata.candidates_tokens_details or []
                 if part.modality == types.MediaModality.IMAGE
             )
-            # The base output rate covers text and thinking; image tokens cost $30/MTok.
+            # The base output rate already covers all text and thinking tokens.
             usage.completion_price += (
                 image_tokens
-                * (Decimal("30") - usage.completion_unit_price)
+                * (Decimal(IMAGE_OUTPUT_RATES[model]) - usage.completion_unit_price)
                 * usage.completion_price_unit
             )
             usage.total_price = usage.prompt_price + usage.completion_price
@@ -440,6 +448,9 @@ class GoogleLargeLanguageModel(LargeLanguageModel):
         if model not in IMAGE_GENERATION_MODELS:
             return
 
+        # Nano Banana requests can fail when capped with maxOutputTokens.
+        # https://aistudio.google.com/docs/image-generation#limitations
+        config.max_output_tokens = None
         aspect_ratio = model_parameters.get("aspect_ratio")
         ratios = {
             "1:1",
@@ -453,18 +464,22 @@ class GoogleLargeLanguageModel(LargeLanguageModel):
             "16:9",
             "21:9",
         }
-        if model == NANO_BANANA_21:
+        if model == "gemini-nano-banana-2.1":
             config.http_options = types.HttpOptions(api_version="v1")
+        if model in {"gemini-nano-banana-2.1", "gemini-nano-banana-3", "gemini-3.1-flash-image"}:
             ratios.update({"1:4", "4:1", "1:8", "8:1"})
         if not isinstance(aspect_ratio, str) or aspect_ratio not in ratios:
             aspect_ratio = None
 
         resolution = model_parameters.get("resolution")
-        if (
-            not resolution
-            or not isinstance(resolution, str)
-            or resolution not in ["1K", "2K", "4K"]
-        ):
+        sizes = {"1K", "2K", "4K"}
+        if model == "gemini-nano-banana-3":
+            sizes.add("8K")
+        elif model == "gemini-3.1-flash-image":
+            sizes.add("512")
+        elif model == "gemini-3.1-flash-lite-image":
+            sizes = set()  # Only the default 1K resolution is available.
+        if not isinstance(resolution, str) or resolution not in sizes:
             resolution = None
 
         config.image_config = types.ImageConfig(
@@ -1081,7 +1096,7 @@ class GoogleLargeLanguageModel(LargeLanguageModel):
         candidate = response.candidates[0]
         parts = candidate.content.parts if candidate.content else []
         assistant_prompt_message = self._parse_parts(parts)
-        if model in GEMINI_4_MODELS or model == NANO_BANANA_21:
+        if model in GEMINI_4_MODELS or model in IMAGE_OUTPUT_RATES:
             assistant_prompt_message.opaque_body = self._replay_body(parts or [])
 
         usage = self._generate_content_usage(
@@ -1156,7 +1171,7 @@ class GoogleLargeLanguageModel(LargeLanguageModel):
             if not parts and not candidate.finish_reason:
                 continue
             message = self._parse_parts(parts)
-            if model in GEMINI_4_MODELS or model == NANO_BANANA_21:
+            if model in GEMINI_4_MODELS or model in IMAGE_OUTPUT_RATES:
                 native_parts.extend(parts or [])
                 if candidate.finish_reason:
                     message.opaque_body = self._replay_body(native_parts)
@@ -1456,8 +1471,8 @@ class GoogleLargeLanguageModel(LargeLanguageModel):
             api_key=credentials["google_api_key"],
             http_options=types.HttpOptions(
                 base_url=credentials.get("google_base_url", None),
-                # Gemini 4 can take several minutes before producing text.
-                timeout=900_000 if model in GEMINI_4_MODELS else None,
+                # High-resolution images and Gemini 4 reasoning can take several minutes.
+                timeout=900_000 if model in GEMINI_4_MODELS or model in IMAGE_OUTPUT_RATES else None,
             ),
         )
 

@@ -29,3 +29,10 @@ The plugin enforces this by prioritising blocks in the following order:
 4. Tool definitions & tool results
 
 If more than four candidates exist, lower-priority blocks have their `cache_control` removed automatically before the request is sent. Within the same priority, blocks later in the prompt keep their marker, so in a tool loop the newest tool results stay cached.
+
+## Model availability
+
+The [Claude API lifecycle table](https://platform.claude.com/docs/en/about-claude/model-deprecations) lists retired model IDs and replacements.
+Sonnet 4.5 retired on November 30, 2026, including its undated alias.
+Opus 4.5 is deprecated and scheduled for retirement on January 22, 2027.
+Existing workflows retain their model IDs. Choose an active replacement before running a workflow that refers to a retired model.
