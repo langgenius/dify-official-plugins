@@ -67,3 +67,23 @@ def test_adaptive_messages_request(model, api_id):
     assert request["output_config"] == {"effort": "max"}
     assert request["max_tokens"] == 2048
     assert "temperature" not in request
+
+
+def test_m3_messages_omit_disabled_thinking_and_unsupported_parameters():
+    from unittest.mock import patch
+
+    from dify_plugin.entities.model.message import UserPromptMessage
+    from models.llm.llm import MinimaxLargeLanguageModel
+
+    llm = MinimaxLargeLanguageModel(model_schemas=[])
+    with patch("models.llm.llm.Anthropic") as client:
+        llm._chat_generate(
+            model="minimax-m3",
+            credentials={"minimax_api_key": "test-key"},
+            prompt_messages=[UserPromptMessage(content="hello")],
+            model_parameters={"thinking": "disabled", "temperature": 0.3, "top_p": 0.8, "effort": "high"},
+            stream=True,
+        )
+    request = client.return_value.messages.create.call_args.kwargs
+    assert request["max_tokens"] == 131072
+    assert {"temperature", "top_p", "thinking", "output_config"}.isdisjoint(request)

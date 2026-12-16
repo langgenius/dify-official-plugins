@@ -8,7 +8,6 @@ features:
   - agent-thought
   - vision
   - video
-  - document
   - tool-call
   - stream-tool-call
 model_properties:
@@ -18,7 +17,7 @@ parameter_rules:
   - name: max_tokens
     use_template: max_tokens
     required: true
-    default: 10240
+    default: 131072
     min: 1
     max: 524288
   - name: thinking
@@ -26,12 +25,13 @@ parameter_rules:
       en_US: Thinking Mode
       zh_Hans: 思考模式
     type: string
-    default: adaptive
+    default: disabled
     required: false
     help:
       en_US: Enables adaptive thinking for MiniMax-M3.
       zh_Hans: 启用 MiniMax-M3 自适应思考。
     options:
+      - disabled
       - adaptive
   - name: exclude_reasoning_tokens
     label:

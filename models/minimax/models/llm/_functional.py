@@ -41,7 +41,7 @@ MODEL_ALIASES: Mapping[str, str] = MappingProxyType(
 
 EFFORT_LEVELS = ("low", "medium", "high", "xhigh", "max")
 ALWAYS_ADAPTIVE_MODELS = {"MiniMax-M4", "MiniMax-M4-Highspeed", "MiniMax-M3.1-Flash"}
-HIDDEN_THINKING_MODELS = ALWAYS_ADAPTIVE_MODELS | {"MiniMax-M3"}
+M3_M4_MODELS = ALWAYS_ADAPTIVE_MODELS | {"MiniMax-M3"}
 
 FINISH_REASONS: Mapping[str, str] = MappingProxyType(
     {"end_turn": "stop", "stop_sequence": "stop", "max_tokens": "length", "tool_use": "tool_calls"}
@@ -85,32 +85,33 @@ def generation_options(parameters: Mapping[str, Any], request_model: str) -> Gen
     """Normalize parameters without changing the caller-owned mapping."""
 
     values = dict(parameters)
+    default_max_tokens = 131072 if request_model in M3_M4_MODELS else 1024
     raw_max_tokens = next(
         (
             values[name]
             for name in ("max_tokens", "max_tokens_to_sample", "max_output_tokens")
             if name in values
         ),
-        1024,
+        default_max_tokens,
     )
-    max_tokens = int(raw_max_tokens or 1024)
+    max_tokens = int(raw_max_tokens or default_max_tokens)
 
     return GenerationOptions(
-        max_tokens=max_tokens if max_tokens > 0 else 1024,
+        max_tokens=max_tokens if max_tokens > 0 else default_max_tokens,
         thinking=values.get("thinking"),
         thinking_budget=int(values.get("thinking_budget", 1024) or 1024),
         effort=(
             values.get("effort")
-            if values.get("effort") in EFFORT_LEVELS
+            if request_model != "MiniMax-M3" and values.get("effort") in EFFORT_LEVELS
             else "max" if request_model in ALWAYS_ADAPTIVE_MODELS else None
         ),
         exclude_reasoning_tokens=(
-            values.get("exclude_reasoning_tokens", request_model in HIDDEN_THINKING_MODELS) is True
+            values.get("exclude_reasoning_tokens", request_model in M3_M4_MODELS) is True
         ),
         sampling=tuple(
             (name, values[name])
             for name in ("temperature", "top_p", "top_k")
-            if request_model not in ALWAYS_ADAPTIVE_MODELS and values.get(name) is not None
+            if request_model not in M3_M4_MODELS and values.get(name) is not None
         ),
     )
 
