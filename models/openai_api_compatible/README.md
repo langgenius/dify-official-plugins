@@ -19,6 +19,21 @@ Configure the OpenAI-API-compatible model by providing its core details (Type, N
 
 A gateway or self-hosted proxy can use them to attribute traffic and spend per app. The app ID is only present when the call runs inside a Dify app, and Dify does not expose a workflow run ID to model plugins, so none is sent. Headers configured through the `Extra Headers` model parameter still win when both use the same name.
 
+### Chat and text embeddings on the same gateway
+
+Set **API Base URL** to the shared path before `/chat/completions` or `/embeddings`. The standard chat and text embedding adapters append those paths to the base you enter. If the gateway serves both under `/v1`, include `/v1` once for each model.
+
+For example, configure these two models from the [DarkAPI catalog](https://darkapi.ai/models) separately. Keep the full model ID, including the provider prefix.
+
+| Field | Chat | Text embedding |
+| --- | --- | --- |
+| Type | `LLM` | `Text Embedding` |
+| Model Name | `deepseek/deepseek-v4.1-flash` | `openai/text-embedding-3-small` |
+| API Base URL | `https://api.darkapi.ai/v1` | `https://api.darkapi.ai/v1` |
+| Completion mode | `Chat` | N/A |
+
+Enter a key with access to the selected model in **API Key**. Validation sends a request that may incur a charge. If the gateway receives `POST /embeddings` but expects `POST /v1/embeddings`, check the base URL on the embedding model.
+
 ### TokenLab example
 
 TokenLab can be configured through this plugin with the OpenAI-compatible API surface:
@@ -31,7 +46,7 @@ TokenLab can be configured through this plugin with the OpenAI-compatible API su
 | API Base URL | `https://api.tokenlab.sh/v1` |
 | Completion mode | `Chat` |
 
-Use `https://api.tokenlab.sh/v1` for LLM/chat models. For non-LLM model types where this plugin appends the API version internally, such as text embedding, rerank, STT, and TTS, use `https://api.tokenlab.sh` instead to avoid a duplicated `/v1/v1` path.
+Use `https://api.tokenlab.sh/v1` for LLM/chat models. For other model types, check the endpoint path in the provider’s documentation.
 
 Other TokenLab chat models can be added the same way, for example `gpt-5.5`, `claude-opus-4-8`, `claude-sonnet-5`, `gemini-3.5-flash`, `grok-4.3`, `qwen3.7-max`, `deepseek-v4-pro`, `deepseek-v4-flash`, `glm-5.2`, `minimax-m3`, and `kimi-k2.7-code`.
 
