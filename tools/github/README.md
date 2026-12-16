@@ -66,11 +66,13 @@ __snapshots__
 
 ##### Results as variables
 
-`Get Pull Request Detail`, `Get Pull Request Files`, `Get Pull Request Hunks` and `Get Pull Request Comments` also return their result as variables, so a workflow can use, for example, `pull.head.sha` without parsing text.
+`Get Issues Linked to Pull Request` returns the issues that merging the pull request closes, with their text: what the change is meant to solve.
+
+`Get Pull Request Detail`, `Get Pull Request Files`, `Get Pull Request Hunks`, `Get Issues Linked to Pull Request` and `Get Pull Request Comments` also return their result as variables, so a workflow can use, for example, `pull.head.sha` without parsing text.
 
 ##### When GitHub refuses
 
-`Get Pull Request Hunks` fails its node when GitHub refuses the request or cannot be reached, so the node's retries and error handling apply. The other three and `Create Pull Request Review` succeed all the same, and their variables `success` and `error` tell; turn on `Fail on Error` to fail the node instead.
+`Get Pull Request Hunks` fails its node when GitHub refuses the request or cannot be reached, so the node's retries and error handling apply. The other four and `Create Pull Request Review` succeed all the same, and their variables `success` and `error` tell; turn on `Fail on Error` to fail the node instead.
 
 #### Agent applications
 

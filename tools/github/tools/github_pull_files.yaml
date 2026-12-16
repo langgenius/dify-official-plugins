@@ -131,7 +131,7 @@ output_schema:
     success:
       type: boolean
       description: Whether GitHub answered
-    files:
+    changed_files:
       type: array
       items:
         type: object

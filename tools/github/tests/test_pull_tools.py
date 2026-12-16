@@ -1,11 +1,13 @@
 """Creating a review with inline comments, and paging through a pull request's files."""
 
 import json
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
 import requests
+import yaml
 
 from dify_plugin.entities.tool import ToolInvokeMessage
 from dify_plugin.errors.model import InvokeError
@@ -14,6 +16,7 @@ from tools.github_pull_comments import GithubPullCommentsTool
 from tools.github_pull_detail import GithubPullDetailTool
 from tools.github_pull_files import GithubPullFilesTool
 from tools.github_pull_hunks import GithubPullHunksTool
+from tools.github_pull_linked_issues import GithubPullLinkedIssuesTool
 
 PULL = {"owner": "o", "repo": "r", "pull_number": 7}
 REVIEW = {**PULL, "event": "COMMENT", "body": "Summary", "commit_id": "abc"}
@@ -196,8 +199,9 @@ def test_review_without_comments_does_not_read_the_diff():
 
 READ_TOOLS = [
     (GithubPullDetailTool, {"pull": {}}),
-    (GithubPullFilesTool, {"files": [], "next_page": 0}),
+    (GithubPullFilesTool, {"changed_files": [], "next_page": 0}),
     (GithubPullCommentsTool, {"issue_comments": [], "review_comments": []}),
+    (GithubPullLinkedIssuesTool, {"issues": []}),
 ]
 
 
@@ -235,7 +239,7 @@ def test_detail_gives_the_pull_request_as_a_variable():
 
 def test_files_are_a_variable():
     text, request = run(GithubPullFilesTool, PULL, response(200, [{"filename": "a.py"}], MORE))
-    assert request.variables == {"success": True, "files": json.loads(text)["files"], "next_page": 2, "error": ""}
+    assert request.variables == {"success": True, "changed_files": json.loads(text)["files"], "next_page": 2, "error": ""}
 
 
 def test_comments_of_every_page():
@@ -254,6 +258,35 @@ def test_comments_fail_whole_when_a_page_fails():
     pages = [response(200, [{"id": 1, "body": "a"}], MORE), response(500, {"message": "oops"})]
     _, request = run(GithubPullCommentsTool, {**PULL, "comment_type": "review", "all_pages": True}, pages)
     assert (request.variables["success"], request.variables["review_comments"]) == (False, [])
+
+
+def linked(nodes):
+    pull = {"closingIssuesReferences": {"nodes": nodes}}
+    return response(200, {"data": {"repository": {"pullRequest": pull}}})
+
+
+def test_linked_issues():
+    issue = {"number": 1, "title": "T", "body": "B", "state": "OPEN", "url": "https://x/1"}
+    # GitHub gives null for an issue the token cannot read.
+    text, request = run(GithubPullLinkedIssuesTool, {**PULL, "pull_number": 7.0}, linked([issue, None]))
+    assert request.variables == {"success": True, "issues": [issue], "error": ""}
+    assert json.loads(text) == [issue]
+    sent = request.call_args.kwargs["json"]["variables"]
+    assert sent == {"owner": "o", "repo": "r", "number": 7, "limit": 10}
+
+
+@pytest.mark.parametrize(("limit", "sent"), [(5, 5), (0, 10), (-3, 1), (1000, 100)])
+def test_linked_issues_limit(limit, sent):
+    _, request = run(GithubPullLinkedIssuesTool, {**PULL, "limit": limit}, linked([]))
+    assert request.call_args.kwargs["json"]["variables"]["limit"] == sent
+
+
+def test_linked_issues_refused_with_status_200():
+    refused = response(200, {"data": {"repository": None}, "errors": [{"message": "Could not resolve"}]})
+    _, request = run(GithubPullLinkedIssuesTool, PULL, refused)
+    assert request.variables == {"success": False, "issues": [], "error": "❌ Could not resolve"}
+    with pytest.raises(InvokeError, match="^Could not resolve"):
+        run(GithubPullLinkedIssuesTool, {**PULL, "fail_on_error": True}, refused)
 
 
 def test_hunks():
@@ -308,3 +341,11 @@ def test_hunks_that_add_lines():
     ]
     _, request = run(GithubPullHunksTool, {**PULL, "added_only": True}, response(200, files))
     assert [(h["path"], h["start_line"]) for h in request.variables["hunks"]] == [("a.py", 1), ("a.py", 10)]
+
+
+def test_no_output_has_a_name_dify_reserves():
+    """Dify refuses the whole answer of a tool that gives one of these as a variable."""
+    tools = Path(__file__).parent.parent / "tools"
+    for path in tools.glob("*.yaml"):
+        outputs = yaml.safe_load(path.read_text(encoding="utf-8")).get("output_schema", {}).get("properties", {})
+        assert not {"json", "text", "files"} & outputs.keys(), path.name

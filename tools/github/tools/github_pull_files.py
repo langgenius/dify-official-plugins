@@ -32,13 +32,13 @@ class GithubPullFilesTool(Tool):
             per_page, page = 100, 1
 
         if not owner:
-            yield from report_failure(self, tool_parameters, "Please input owner", files=[], next_page=0)
+            yield from report_failure(self, tool_parameters, "Please input owner", changed_files=[], next_page=0)
             return
         if not repo:
-            yield from report_failure(self, tool_parameters, "Please input repo", files=[], next_page=0)
+            yield from report_failure(self, tool_parameters, "Please input repo", changed_files=[], next_page=0)
             return
         if not pull_number:
-            yield from report_failure(self, tool_parameters, "Please input pull_number", files=[], next_page=0)
+            yield from report_failure(self, tool_parameters, "Please input pull_number", changed_files=[], next_page=0)
             return
 
         try:
@@ -96,10 +96,10 @@ class GithubPullFilesTool(Tool):
                 }
 
                 text = json.dumps(result, ensure_ascii=False, indent=2)
-                yield from report(self, text, files=files, next_page=result["next_page"] or 0)
+                yield from report(self, text, changed_files=files, next_page=result["next_page"] or 0)
             else:
                 handle_github_api_error(response, f"get files for pull request {owner}/{repo}#{pull_number}")
         except InvokeError as e:
-            yield from report_failure(self, tool_parameters, f"❌ {str(e)}", files=[], next_page=0)
+            yield from report_failure(self, tool_parameters, f"❌ {str(e)}", changed_files=[], next_page=0)
         except Exception as e:
-            yield from report_failure(self, tool_parameters, f"❌ GitHub API request failed: {e}", files=[], next_page=0)
+            yield from report_failure(self, tool_parameters, f"❌ GitHub API request failed: {e}", changed_files=[], next_page=0)
