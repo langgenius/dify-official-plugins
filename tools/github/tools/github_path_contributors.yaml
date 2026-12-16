@@ -1,9 +1,9 @@
 description:
   human:
-    en_US: Get who recently wrote or reviewed the code at some paths
-    pt_BR: Obter quem escreveu ou revisou recentemente o código em alguns caminhos
-    zh_Hans: 获取最近编写或评审过某些路径的人
-  llm: A tool to find who knows a piece of code, that is the people who wrote or reviewed the latest commits at the given paths, most commits first
+    en_US: Get who knows the code at some paths best, by their latest commits
+    pt_BR: Obter quem melhor conhece o código em alguns caminhos, pelos commits mais recentes
+    zh_Hans: 根据最近的提交，找出最熟悉某些路径代码的人
+  llm: A tool to find who knows a piece of code, that is the authors of the latest commits at the given paths, best first; focused and recent commits count for more
 extra:
   python:
     source: tools/github_path_contributors.py
@@ -57,6 +57,32 @@ parameters:
     type: string
   - form: llm
     human_description:
+      en_US: What the commits to each path count for, a number per line in the order of the paths, such as its share of a change. All count the same if empty.
+      pt_BR: Quanto contam os commits de cada caminho, um número por linha na ordem dos caminhos, como a sua parte em uma alteração. Todos contam igual, se vazio.
+      zh_Hans: 每个路径的提交占多大分量，按路径的顺序每行一个数字，例如它在改动中的占比。留空则全部相同。
+    label:
+      en_US: Weights
+      pt_BR: Pesos
+      zh_Hans: 权重
+    llm_description: What the commits to each path count for, a number per line in the order of the paths. Empty to count all the same.
+    name: weights
+    required: false
+    type: string
+  - form: llm
+    human_description:
+      en_US: A regular expression. Commits whose title matches do not count, for example ^(chore|style). Upper and lower case are the same.
+      pt_BR: Uma expressão regular. Commits cujo título corresponde não contam, por exemplo ^(chore|style). Maiúsculas e minúsculas são iguais.
+      zh_Hans: 正则表达式。标题匹配的提交不计入，例如 ^(chore|style)。不区分大小写。
+    label:
+      en_US: Ignored Titles
+      pt_BR: Títulos Ignorados
+      zh_Hans: 忽略的标题
+    llm_description: A regular expression, case-insensitive. Commits whose title matches it do not count.
+    name: ignore_titles
+    required: false
+    type: string
+  - form: llm
+    human_description:
       en_US: The commit, branch or tag to read the history of. The default branch if empty.
       pt_BR: O commit, branch ou tag cujo histórico será lido. O branch padrão, se vazio.
       zh_Hans: 从哪个提交、分支或标签开始读取历史。留空则使用默认分支。
@@ -68,7 +94,7 @@ parameters:
     name: ref
     required: false
     type: string
-  - default: 10
+  - default: 30
     form: llm
     human_description:
       en_US: How many of the latest commits to read for each path, up to 50.
@@ -111,14 +137,13 @@ output_schema:
         properties:
           login:
             type: string
+          score:
+            type: number
+            description: The sum over their commits to each path of its weight, divided by the square root of the files the commit changed, and halved every half year
           commits:
             type: number
-            description: Commits they wrote or whose pull request they reviewed
-          wrote:
-            type: number
-          reviewed:
-            type: number
-      description: Who wrote or reviewed the commits, most commits first. A commit that touches several paths counts once
+            description: How many of the commits are theirs
+      description: The authors of the commits, highest score first
     error:
       type: string
       description: What went wrong, empty on success

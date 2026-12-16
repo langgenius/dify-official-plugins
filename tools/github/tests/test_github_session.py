@@ -75,7 +75,9 @@ def test_only_reads_are_sent_again(name):
             said = str(e)
 
     assert "EOF occurred" in said
-    assert connect.call_count == (1 if name in WRITES else 4)
+    # It first asks, once, for more than it needs.
+    extra = name == "github_path_contributors"
+    assert connect.call_count == (1 if name in WRITES else 4 + extra)
 
 
 def replies(*statuses, headers=None):

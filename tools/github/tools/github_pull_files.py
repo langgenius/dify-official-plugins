@@ -74,6 +74,7 @@ class GithubPullFilesTool(Tool):
                         "changes": file.get("changes", 0),
                         "blob_url": file.get("blob_url", ""),
                         "raw_url": file.get("raw_url", ""),
+                        "sha": file.get("sha") or "",
                     }
 
                     # Include previous filename for renamed files

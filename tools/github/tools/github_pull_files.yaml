@@ -150,6 +150,9 @@ output_schema:
             type: string
           previous_filename:
             type: string
+          sha:
+            type: string
+            description: The file's blob, which names its content
       description: The changed files
     next_page:
       type: number

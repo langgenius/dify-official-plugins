@@ -1,6 +1,7 @@
 """Creating a review with inline comments, and paging through a pull request's files."""
 
 import json
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -12,6 +13,7 @@ import yaml
 from dify_plugin.entities.tool import ToolInvokeMessage
 from dify_plugin.errors.model import InvokeError
 from tools.github_create_pull_review import GithubCreatePullReviewTool
+from tools.github_pull_commits import GithubPullCommitsTool
 from tools.github_pull_comments import GithubPullCommentsTool
 from tools.github_pull_detail import GithubPullDetailTool
 from tools.github_pull_files import GithubPullFilesTool
@@ -203,6 +205,7 @@ READ_TOOLS = [
     (GithubPullFilesTool, {"changed_files": [], "next_page": 0}),
     (GithubPullCommentsTool, {"issue_comments": [], "review_comments": []}),
     (GithubPullLinkedIssuesTool, {"issues": []}),
+    (GithubPullCommitsTool, {"commits": []}),
 ]
 
 
@@ -293,11 +296,17 @@ def test_linked_issues_refused_with_status_200():
 PATHS = {"owner": "o", "repo": "r", "paths": "a.py\n\n b/ \na.py"}
 
 
-def commit(oid, author, *reviewers):
-    """As GitHub gives it: null stands for an account that is gone."""
-    reviews = [{"author": login and {"login": login}} for login in reviewers]
+def commit(oid, author, files=1, days=0, title="feat: x"):
+    """As GitHub gives it: null stands for an account it does not know."""
+    date = datetime.now(timezone.utc) - timedelta(days=days)
     user = {"user": author and {"login": author}}
-    return {"oid": oid, "author": user, "associatedPullRequests": {"nodes": [{"reviews": {"nodes": reviews}}]}}
+    return {
+        "oid": oid,
+        "message": f"{title}\n\nchore: not the title",
+        "committedDate": date.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "changedFilesIfAvailable": files,
+        "author": user,
+    }
 
 
 def histories(*paths):
@@ -305,35 +314,53 @@ def histories(*paths):
     return response(200, {"data": {"repository": {"object": found}}})
 
 
+def scores(request):
+    return [(p["login"], round(p["score"], 2), p["commits"]) for p in request.variables["people"]]
+
+
 def test_path_contributors():
-    both = commit("1", "ann", "bob", "bob", "ann", None)
-    direct = {"oid": "3", "author": None, "associatedPullRequests": None}
-    reply = histories([both, commit("2", "bob")], [both, commit("4", None, "Cy"), direct])
-    _, request = run(GithubPathContributorsTool, PATHS, reply)
-    assert request.variables == {
-        "success": True,
-        "people": [
-            {"login": "bob", "commits": 2, "wrote": 1, "reviewed": 1},
-            {"login": "ann", "commits": 1, "wrote": 1, "reviewed": 0},
-            {"login": "Cy", "commits": 1, "wrote": 0, "reviewed": 1},
-        ],
-        "error": "",
-    }
+    sweep = commit("1", "ann", files=100)
+    nobody = {**commit("5", None), "author": None}
+    reply = histories(
+        [sweep, commit("2", "bob", files=9), commit("3", "Cy", days=364), commit("4", None), nobody],
+        [sweep, commit("6", "ann", title="chore: tidy")],
+    )
+    parameters = {**PATHS, "weights": "0.75\n0.25\n0.75", "ignore_titles": "CHORE"}
+    _, request = run(GithubPathContributorsTool, parameters, reply)
+    assert request.variables["success"] and request.variables["error"] == ""
+    assert scores(request) == [("bob", 0.25, 1), ("Cy", 0.19, 1), ("ann", 0.1, 1)]
     sent = request.call_args.kwargs["json"]
-    assert sent["variables"] == {"owner": "o", "repo": "r", "ref": "HEAD", "limit": 10, "p0": "a.py", "p1": "b/"}
+    assert sent["variables"] == {"owner": "o", "repo": "r", "ref": "HEAD", "limit": 30, "p0": "a.py", "p1": "b/"}
     assert "$p1: String!" in sent["query"] and "$p2" not in sent["query"]
+
+
+@pytest.mark.parametrize(
+    "slow",
+    [requests.Timeout("slow"), response(502, {}), response(200, {"data": None, "errors": [{"message": "Timeout"}]})],
+)
+def test_path_contributors_does_without_sizes_when_they_take_too_long(slow):
+    plain = commit("1", "ann")
+    del plain["changedFilesIfAvailable"]
+    _, request = run(GithubPathContributorsTool, PATHS, [slow, histories([plain], [])])
+    assert scores(request) == [("ann", 1.0, 1)]
+    queries = [call.kwargs["json"]["query"] for call in request.call_args_list]
+    assert ["changedFilesIfAvailable" in q for q in queries] == [True, False]
 
 
 def test_path_contributors_asks_for_many_paths_in_parts():
     paths = "\n".join(f"{i}.py" for i in range(7))
-    replies = [histories([commit("1", "ann")]), histories([commit("1", "ann"), commit("2", "ann")])]
+    nothing = [[]] * 4
+    replies = [
+        histories([commit("1", "ann")], *nothing),
+        histories([commit("1", "ann")], [commit("2", "ann")]),
+    ]
     _, request = run(GithubPathContributorsTool, {**PATHS, "paths": paths}, replies)
     sent = [call.kwargs["json"]["variables"] for call in request.call_args_list]
     assert [[v for k, v in s.items() if k.startswith("p")] for s in sent] == [
         ["0.py", "1.py", "2.py", "3.py", "4.py"],
         ["5.py", "6.py"],
     ]
-    assert [p["commits"] for p in request.variables["people"]] == [2]
+    assert scores(request) == [("ann", 3.0, 2)]
 
 
 def test_path_contributors_without_paths_asks_nothing():
@@ -347,6 +374,9 @@ def test_path_contributors_without_paths_asks_nothing():
     [
         ({"paths": "\n".join(map(str, range(21)))}, [], "Too many paths: 21, at most 20"),
         ({"repo": ""}, [], "Please input repo"),
+        ({"weights": "1"}, [], "3 paths but 1 weights"),
+        ({"weights": "a"}, [], "Weights must be numbers, one per line"),
+        ({"ignore_titles": "("}, [], "Ignored titles is not a regular expression: missing ), unterminated subpattern at position 0"),
         ({"ref": "x"}, response(200, {"data": {"repository": {"object": None}}}), "❌ x is not a commit, branch or tag of o/r"),
         ({}, response(200, {"data": None, "errors": [{"message": "Timeout"}]}), "❌ Timeout"),
     ],
@@ -356,6 +386,24 @@ def test_path_contributors_failing(changed, reply, error):
     assert request.variables == {"success": False, "people": [], "error": error}
     with pytest.raises(InvokeError):
         run(GithubPathContributorsTool, {**PATHS, **changed, "fail_on_error": True}, reply)
+
+
+def test_commits():
+    def item(sha, login, parents=1):
+        author = login and {"login": login}
+        about = {"message": f"{sha}\n\nmore", "committer": {"date": "2026-01-01T00:00:00Z"}}
+        return {"sha": sha, "author": author, "commit": about, "parents": [{}] * parents}
+
+    pages = [
+        response(200, [item("a", "ann")], {"next": {"url": "x"}}),
+        response(200, [item("b", None, parents=2)]),
+    ]
+    _, request = run(GithubPullCommitsTool, PULL, pages)
+    assert request.variables["commits"] == [
+        {"sha": "a", "message": "a\n\nmore", "author": "ann", "date": "2026-01-01T00:00:00Z", "parents": 1},
+        {"sha": "b", "message": "b\n\nmore", "author": "", "date": "2026-01-01T00:00:00Z", "parents": 2},
+    ]
+    assert [call.kwargs["params"]["page"] for call in request.call_args_list] == [1, 2]
 
 
 def test_hunks():
