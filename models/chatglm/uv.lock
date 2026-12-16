@@ -214,7 +214,6 @@ version = "0.1.0"
 source = { virtual = "." }
 dependencies = [
     { name = "dify-plugin" },
-    { name = "httpx" },
     { name = "openai" },
     { name = "pydantic" },
     { name = "yarl" },
@@ -223,7 +222,6 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "dify-plugin", specifier = ">=0.10.2,<0.11.0" },
-    { name = "httpx", specifier = ">=0.28.1" },
     { name = "openai", specifier = ">=3.8.0" },
     { name = "pydantic", specifier = ">=2.13.5" },
     { name = "yarl", specifier = ">=1.24.5" },

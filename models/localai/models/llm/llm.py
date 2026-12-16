@@ -33,7 +33,6 @@ from dify_plugin.errors.model import (
     InvokeServerUnavailableError,
 )
 from dify_plugin.interfaces.model.large_language_model import LargeLanguageModel
-from httpx import Timeout
 from openai import (
     APIConnectionError,
     APITimeoutError,
@@ -45,6 +44,7 @@ from openai import (
     PermissionDeniedError,
     RateLimitError,
     Stream,
+    Timeout,
     UnprocessableEntityError,
 )
 from openai.types.chat import ChatCompletion, ChatCompletionChunk
