@@ -16,6 +16,7 @@ from tools.github_pull_comments import GithubPullCommentsTool
 from tools.github_pull_detail import GithubPullDetailTool
 from tools.github_pull_files import GithubPullFilesTool
 from tools.github_pull_hunks import GithubPullHunksTool
+from tools.github_path_contributors import GithubPathContributorsTool
 from tools.github_pull_linked_issues import GithubPullLinkedIssuesTool
 
 PULL = {"owner": "o", "repo": "r", "pull_number": 7}
@@ -287,6 +288,74 @@ def test_linked_issues_refused_with_status_200():
     assert request.variables == {"success": False, "issues": [], "error": "❌ Could not resolve"}
     with pytest.raises(InvokeError, match="^Could not resolve"):
         run(GithubPullLinkedIssuesTool, {**PULL, "fail_on_error": True}, refused)
+
+
+PATHS = {"owner": "o", "repo": "r", "paths": "a.py\n\n b/ \na.py"}
+
+
+def commit(oid, author, *reviewers):
+    """As GitHub gives it: null stands for an account that is gone."""
+    reviews = [{"author": login and {"login": login}} for login in reviewers]
+    user = {"user": author and {"login": author}}
+    return {"oid": oid, "author": user, "associatedPullRequests": {"nodes": [{"reviews": {"nodes": reviews}}]}}
+
+
+def histories(*paths):
+    found = {f"p{i}": {"nodes": nodes} for i, nodes in enumerate(paths)}
+    return response(200, {"data": {"repository": {"object": found}}})
+
+
+def test_path_contributors():
+    both = commit("1", "ann", "bob", "bob", "ann", None)
+    direct = {"oid": "3", "author": None, "associatedPullRequests": None}
+    reply = histories([both, commit("2", "bob")], [both, commit("4", None, "Cy"), direct])
+    _, request = run(GithubPathContributorsTool, PATHS, reply)
+    assert request.variables == {
+        "success": True,
+        "people": [
+            {"login": "bob", "commits": 2, "wrote": 1, "reviewed": 1},
+            {"login": "ann", "commits": 1, "wrote": 1, "reviewed": 0},
+            {"login": "Cy", "commits": 1, "wrote": 0, "reviewed": 1},
+        ],
+        "error": "",
+    }
+    sent = request.call_args.kwargs["json"]
+    assert sent["variables"] == {"owner": "o", "repo": "r", "ref": "HEAD", "limit": 10, "p0": "a.py", "p1": "b/"}
+    assert "$p1: String!" in sent["query"] and "$p2" not in sent["query"]
+
+
+def test_path_contributors_asks_for_many_paths_in_parts():
+    paths = "\n".join(f"{i}.py" for i in range(7))
+    replies = [histories([commit("1", "ann")]), histories([commit("1", "ann"), commit("2", "ann")])]
+    _, request = run(GithubPathContributorsTool, {**PATHS, "paths": paths}, replies)
+    sent = [call.kwargs["json"]["variables"] for call in request.call_args_list]
+    assert [[v for k, v in s.items() if k.startswith("p")] for s in sent] == [
+        ["0.py", "1.py", "2.py", "3.py", "4.py"],
+        ["5.py", "6.py"],
+    ]
+    assert [p["commits"] for p in request.variables["people"]] == [2]
+
+
+def test_path_contributors_without_paths_asks_nothing():
+    _, request = run(GithubPathContributorsTool, {**PATHS, "paths": " \n"}, [])
+    assert request.variables == {"success": True, "people": [], "error": ""}
+    assert not request.called
+
+
+@pytest.mark.parametrize(
+    ("changed", "reply", "error"),
+    [
+        ({"paths": "\n".join(map(str, range(21)))}, [], "Too many paths: 21, at most 20"),
+        ({"repo": ""}, [], "Please input repo"),
+        ({"ref": "x"}, response(200, {"data": {"repository": {"object": None}}}), "❌ x is not a commit, branch or tag of o/r"),
+        ({}, response(200, {"data": None, "errors": [{"message": "Timeout"}]}), "❌ Timeout"),
+    ],
+)
+def test_path_contributors_failing(changed, reply, error):
+    _, request = run(GithubPathContributorsTool, {**PATHS, **changed}, reply)
+    assert request.variables == {"success": False, "people": [], "error": error}
+    with pytest.raises(InvokeError):
+        run(GithubPathContributorsTool, {**PATHS, **changed, "fail_on_error": True}, reply)
 
 
 def test_hunks():

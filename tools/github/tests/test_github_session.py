@@ -21,6 +21,7 @@ PARAMETERS = {
     "username": "u",
     "query": "q",
     "path": "p",
+    "paths": "p",
     "pull_number": 7,
     "issue_number": 7,
     "title": "t",
