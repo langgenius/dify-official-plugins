@@ -110,3 +110,83 @@ parameters:
   name: commit_id
   required: false
   type: string
+- form: llm
+  human_description:
+    en_US: "Inline comments, as an array of objects. Each needs path, line and body; side (RIGHT by default, LEFT for deleted lines), start_line and start_side are optional. Every line must be part of the pull request's diff, or GitHub rejects the whole review."
+    pt_BR: "Comentários em linha, como um array de objetos. Cada um precisa de path, line e body; side (RIGHT por padrão, LEFT para linhas removidas), start_line e start_side são opcionais. Cada linha deve fazer parte do diff do pull request, ou o GitHub rejeita toda a revisão."
+    zh_Hans: "行内评论，格式为对象数组。每条必须包含 path、line 和 body；side（默认 RIGHT，已删除的行用 LEFT）、start_line 和 start_side 可选。每一行都必须在 PR 的 diff 内，否则 GitHub 会拒绝整个 Review。"
+  label:
+    en_US: Inline Comments
+    pt_BR: Comentários em Linha
+    zh_Hans: 行内评论
+  input_schema:
+    type: array
+    description: Inline comments. Every line must be part of the pull request's diff, or the whole review is rejected.
+    items:
+      type: object
+      properties:
+        path:
+          type: string
+          description: The file's path in the repository
+        line:
+          type: integer
+          description: The line to comment on, or the last line of a range. Use the line number in the new version of the file, or in the old version when side is LEFT.
+        body:
+          type: string
+          description: The text of the comment
+        side:
+          type: string
+          enum: [LEFT, RIGHT]
+          description: LEFT for a deleted line, RIGHT (the default) for any other
+        start_line:
+          type: integer
+          description: The first line of a range
+        start_side:
+          type: string
+          enum: [LEFT, RIGHT]
+          description: The side of start_line. Defaults to side.
+      required: [path, line, body]
+  llm_description: 'Inline comments as an array, for example [{"path": "src/app.py", "line": 12, "body": "This can be None."}]. path, line and body are required. line is the line number in the new version of the file; for a deleted line, set side to "LEFT" and use the old line number. For a range, also set start_line. Every line must be part of the diff, or the whole review is rejected.'
+  name: comments
+  required: false
+  type: array
+- default: false
+  form: llm
+  human_description:
+    en_US: Put inline comments on lines outside the pull request's diff into the review body. Otherwise one such comment makes GitHub reject the whole review.
+    pt_BR: Colocar no corpo da revisão os comentários em linhas fora do diff do pull request. Caso contrário, um único comentário assim faz o GitHub rejeitar toda a revisão.
+    zh_Hans: 将位于 PR diff 之外的行内评论放入 Review 正文。否则只要有一条这样的评论，GitHub 就会拒绝整个 Review。
+  label:
+    en_US: Move Comments Outside the Diff to the Body
+    pt_BR: Mover Comentários Fora do Diff para o Corpo
+    zh_Hans: 将 diff 之外的评论移入正文
+  llm_description: Set to true to put comments on lines outside the pull request's diff into the review body, instead of having the whole review rejected.
+  name: move_outside_diff
+  required: false
+  type: boolean
+- default: false
+  form: llm
+  human_description:
+    en_US: Fail the node when GitHub refuses or cannot be reached, so its error handling applies. Otherwise the node succeeds and `success` and `error` tell.
+    pt_BR: Fazer o nó falhar quando o GitHub recusar ou não puder ser alcançado, para que o tratamento de erros dele se aplique. Caso contrário, o nó é concluído com sucesso, e `success` e `error` informam o resultado.
+    zh_Hans: GitHub 拒绝请求或无法访问时让节点失败，从而使用节点的异常处理。否则节点仍然成功，由 `success` 和 `error` 说明结果。
+  label:
+    en_US: Fail on Error
+    pt_BR: Falhar em Caso de Erro
+    zh_Hans: 出错时节点失败
+  llm_description: Set to true to raise an error when GitHub refuses the request or cannot be reached, instead of returning the error as text.
+  name: fail_on_error
+  required: false
+  type: boolean
+output_schema:
+  type: object
+  properties:
+    success:
+      type: boolean
+      description: Whether the review was created
+    url:
+      type: string
+      description: The review's address, empty when it was not created
+    error:
+      type: string
+      description: Why the review was not created, empty on success

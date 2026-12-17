@@ -1,0 +1,213 @@
+description:
+  human:
+    en_US: Get who knows the code at some paths best, by their latest commits
+    pt_BR: Obter quem melhor conhece o código em alguns caminhos, pelos commits mais recentes
+    zh_Hans: 根据最近的提交，找出最熟悉某些路径代码的人
+  llm: A tool to find who knows a piece of code, that is the authors of the latest commits at the given paths, best first; focused and recent commits count for more
+extra:
+  python:
+    source: tools/github_path_contributors.py
+identity:
+  author: langgenius
+  icon: icon.svg
+  label:
+    en_US: Get Contributors of Paths
+    pt_BR: Obter Contribuidores de Caminhos
+    zh_Hans: 获取路径的贡献者
+  name: github_path_contributors
+parameters:
+  - form: llm
+    human_description:
+      en_US: The account owner of the repository. The name is not case sensitive.
+      pt_BR: O proprietário da conta do repositório. O nome não diferencia maiúsculas de minúsculas.
+      zh_Hans: 仓库的账户所有者。名称不区分大小写。
+    label:
+      en_US: Owner
+      pt_BR: Proprietário
+      zh_Hans: 所有者
+    llm_description: The account owner of the repository. The name is not case sensitive.
+    name: owner
+    required: true
+    type: string
+  - form: llm
+    human_description:
+      en_US: The name of the repository without the .git extension. The name is not case sensitive.
+      pt_BR: O nome do repositório sem a extensão .git. O nome não diferencia maiúsculas de minúsculas.
+      zh_Hans: 仓库名称不带.git扩展名。名称不区分大小写。
+    label:
+      en_US: Repository
+      pt_BR: Repositório
+      zh_Hans: 仓库
+    llm_description: The name of the repository without the .git extension. The name is not case sensitive.
+    name: repo
+    required: true
+    type: string
+  - form: llm
+    human_description:
+      en_US: Files or folders, one per line, up to 20. A path that does not exist counts for nothing.
+      pt_BR: Arquivos ou pastas, um por linha, até 20. Um caminho que não existe não conta.
+      zh_Hans: 文件或文件夹，每行一个，最多 20 个。不存在的路径会被忽略。
+    label:
+      en_US: Paths
+      pt_BR: Caminhos
+      zh_Hans: 路径
+    llm_description: Files or folders of the repository, one per line, up to 20.
+    name: paths
+    required: true
+    type: string
+  - form: llm
+    human_description:
+      en_US: What the commits to each path count for, a number per line in the order of the paths, such as its share of a change. All count the same if empty.
+      pt_BR: Quanto contam os commits de cada caminho, um número por linha na ordem dos caminhos, como a sua parte em uma alteração. Todos contam igual, se vazio.
+      zh_Hans: 每个路径的提交占多大分量，按路径的顺序每行一个数字，例如它在改动中的占比。留空则全部相同。
+    label:
+      en_US: Weights
+      pt_BR: Pesos
+      zh_Hans: 权重
+    llm_description: What the commits to each path count for, a number per line in the order of the paths. Empty to count all the same.
+    name: weights
+    required: false
+    type: string
+  - form: llm
+    human_description:
+      en_US: A regular expression. Commits whose title matches do not count, for example ^(chore|style). Upper and lower case are the same.
+      pt_BR: Uma expressão regular. Commits cujo título corresponde não contam, por exemplo ^(chore|style). Maiúsculas e minúsculas são iguais.
+      zh_Hans: 正则表达式。标题匹配的提交不计入，例如 ^(chore|style)。不区分大小写。
+    label:
+      en_US: Ignored Titles
+      pt_BR: Títulos Ignorados
+      zh_Hans: 忽略的标题
+    llm_description: A regular expression, case-insensitive. Commits whose title matches it do not count.
+    name: ignore_titles
+    required: false
+    type: string
+  - form: llm
+    human_description:
+      en_US: Count only these people, a GitHub login per line. Everyone counts if empty.
+      pt_BR: Contar apenas estas pessoas, um login do GitHub por linha. Todos contam, se vazio.
+      zh_Hans: 只计入这些人，每行一个 GitHub 用户名。留空则计入所有人。
+    label:
+      en_US: People
+      pt_BR: Pessoas
+      zh_Hans: 人员
+    llm_description: Count only these people, a GitHub login per line. Empty to count everyone.
+    name: logins
+    required: false
+    type: string
+  - default: false
+    form: llm
+    human_description:
+      en_US: Where nobody knows a path, let the nearest folder around it that someone knows stand in, for half as much each level up, short of the top folder.
+      pt_BR: Quando ninguém conhece um caminho, usar a pasta mais próxima que alguém conheça, valendo metade a cada nível acima, sem chegar à pasta de nível superior.
+      zh_Hans: 没有人熟悉某个路径时，用最近一个有人熟悉的上级文件夹代替，每往上一层分数减半，不会用到顶层文件夹。
+    label:
+      en_US: Look at Folders Around
+      pt_BR: Olhar as Pastas ao Redor
+      zh_Hans: 参考上级文件夹
+    llm_description: Set to true to let the nearest folder someone knows stand in for a path nobody knows, for half as much each level up.
+    name: look_around
+    required: false
+    type: boolean
+  - default: 0.05
+    form: llm
+    human_description:
+      en_US: The score from which someone knows a path, when looking at the folders around. A commit to that file alone, made today, scores 1.
+      pt_BR: A pontuação a partir da qual alguém conhece um caminho, ao olhar as pastas ao redor. Um commit feito hoje só nesse arquivo vale 1.
+      zh_Hans: 参考上级文件夹时，分数达到多少才算熟悉一个路径。今天提交的、只改这一个文件的提交得 1 分。
+    label:
+      en_US: Least Score
+      pt_BR: Pontuação Mínima
+      zh_Hans: 最低分数
+    llm_description: The score from which someone knows a path, when looking at the folders around it.
+    name: min_score
+    required: false
+    type: number
+  - form: llm
+    human_description:
+      en_US: The commit, branch or tag to read the history of. The default branch if empty.
+      pt_BR: O commit, branch ou tag cujo histórico será lido. O branch padrão, se vazio.
+      zh_Hans: 从哪个提交、分支或标签开始读取历史。留空则使用默认分支。
+    label:
+      en_US: Ref
+      pt_BR: Ref
+      zh_Hans: 引用
+    llm_description: The commit SHA, branch or tag to read the history of. The default branch if empty.
+    name: ref
+    required: false
+    type: string
+  - default: 30
+    form: llm
+    human_description:
+      en_US: How many of the latest commits to read for each path, up to 50.
+      pt_BR: Quantos dos commits mais recentes ler para cada caminho, até 50.
+      zh_Hans: 每个路径读取最近多少个提交，上限为 50。
+    label:
+      en_US: Commits per Path
+      pt_BR: Commits por Caminho
+      zh_Hans: 每个路径的提交数
+    llm_description: How many of the latest commits to read for each path, up to 50.
+    max: 50
+    min: 1
+    name: limit
+    required: false
+    type: number
+  - default: false
+    form: llm
+    human_description:
+      en_US: Fail the node when GitHub refuses or cannot be reached, so its error handling applies. Otherwise the node succeeds and `success` and `error` tell.
+      pt_BR: Fazer o nó falhar quando o GitHub recusar ou não puder ser alcançado, para que o tratamento de erros dele se aplique. Caso contrário, o nó é concluído com sucesso, e `success` e `error` informam o resultado.
+      zh_Hans: GitHub 拒绝请求或无法访问时让节点失败，从而使用节点的异常处理。否则节点仍然成功，由 `success` 和 `error` 说明结果。
+    label:
+      en_US: Fail on Error
+      pt_BR: Falhar em Caso de Erro
+      zh_Hans: 出错时节点失败
+    llm_description: Set to true to raise an error when GitHub refuses the request or cannot be reached, instead of returning the error as text.
+    name: fail_on_error
+    required: false
+    type: boolean
+output_schema:
+  type: object
+  properties:
+    success:
+      type: boolean
+      description: Whether GitHub answered
+    people:
+      type: array
+      items:
+        type: object
+        properties:
+          login:
+            type: string
+          score:
+            type: number
+            description: The sum of their scores for each path, times its weight
+      description: Who knows all the paths best, highest score first
+    paths:
+      type: array
+      items:
+        type: object
+        properties:
+          path:
+            type: string
+          weight:
+            type: number
+          read_at:
+            type: string
+            description: The path itself, or the folder that stands in for it
+          people:
+            type: array
+            items:
+              type: object
+              properties:
+                login:
+                  type: string
+                score:
+                  type: number
+                  description: For each commit, 1 divided by the square root of the files it changed, and halved every half year
+                commits:
+                  type: number
+            description: The authors of its commits, highest score first
+      description: Who knows each path
+    error:
+      type: string
+      description: What went wrong, empty on success

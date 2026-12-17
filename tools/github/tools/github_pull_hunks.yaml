@@ -1,0 +1,108 @@
+description:
+  human:
+    en_US: Get the changes of a pull request hunk by hunk
+    pt_BR: Obter as alterações de um pull request, hunk por hunk
+    zh_Hans: 按 hunk 逐块获取 Pull Request 的改动
+  llm: A tool to get every change of a pull request, split into hunks, each with its file, its diff and its lines in the new file
+extra:
+  python:
+    source: tools/github_pull_hunks.py
+identity:
+  author: langgenius
+  icon: icon.svg
+  label:
+    en_US: Get Pull Request Hunks
+    pt_BR: Obter Hunks do Pull Request
+    zh_Hans: 获取PR改动块
+  name: github_pull_hunks
+parameters:
+  - form: llm
+    human_description:
+      en_US: The account owner of the repository. The name is not case sensitive.
+      pt_BR: O proprietário da conta do repositório. O nome não diferencia maiúsculas de minúsculas.
+      zh_Hans: 仓库的账户所有者。名称不区分大小写。
+    label:
+      en_US: Owner
+      pt_BR: Proprietário
+      zh_Hans: 所有者
+    llm_description: The account owner of the repository. The name is not case sensitive.
+    name: owner
+    required: true
+    type: string
+  - form: llm
+    human_description:
+      en_US: The name of the repository without the .git extension. The name is not case sensitive.
+      pt_BR: O nome do repositório sem a extensão .git. O nome não diferencia maiúsculas de minúsculas.
+      zh_Hans: 仓库名称不带.git扩展名。名称不区分大小写。
+    label:
+      en_US: Repository
+      pt_BR: Repositório
+      zh_Hans: 仓库
+    llm_description: The name of the repository without the .git extension. The name is not case sensitive.
+    name: repo
+    required: true
+    type: string
+  - form: llm
+    human_description:
+      en_US: The number that identifies the pull request.
+      pt_BR: O número que identifica o pull request.
+      zh_Hans: Pull Request的编号。
+    label:
+      en_US: Pull Request Number
+      pt_BR: Número do Pull Request
+      zh_Hans: PR编号
+    llm_description: The number that identifies the pull request.
+    name: pull_number
+    required: true
+    type: number
+  - form: llm
+    human_description:
+      en_US: "Files to leave out, one pattern per line, such as *.lock or __snapshots__. * stands for any text. A pattern without a slash matches a file or folder name anywhere, one with a slash the whole path."
+      pt_BR: "Arquivos a deixar de fora, um padrão por linha, como *.lock ou __snapshots__. * representa qualquer texto. Um padrão sem barra corresponde ao nome de um arquivo ou pasta em qualquer lugar; um com barra, ao caminho inteiro."
+      zh_Hans: "要排除的文件，每行一个模式，例如 *.lock 或 __snapshots__。* 代表任意文本。不含斜杠的模式匹配任意位置的文件名或文件夹名，含斜杠的模式匹配完整路径。"
+    label:
+      en_US: Exclude Files
+      pt_BR: Excluir Arquivos
+      zh_Hans: 排除文件
+    llm_description: "Files to leave out, one pattern per line, for example *.lock or __snapshots__. A pattern without a slash matches a file or folder name anywhere, one with a slash the whole path. * also matches slashes."
+    name: exclude
+    required: false
+    type: string
+  - default: false
+    form: llm
+    human_description:
+      en_US: Leave out hunks that only delete lines, and with them deleted files.
+      pt_BR: Deixar de fora os hunks que só removem linhas e, com eles, os arquivos removidos.
+      zh_Hans: 排除只删除行的改动块，已删除的文件也随之排除。
+    label:
+      en_US: Only Hunks That Add Lines
+      pt_BR: Somente Hunks que Adicionam Linhas
+      zh_Hans: 仅保留有新增行的改动块
+    llm_description: Set to true to leave out hunks that only delete lines, and with them deleted files.
+    name: added_only
+    required: false
+    type: boolean
+output_schema:
+  type: object
+  properties:
+    hunks:
+      type: array
+      items:
+        type: object
+        properties:
+          path:
+            type: string
+          status:
+            type: string
+          patch:
+            type: string
+          start_line:
+            type: number
+          end_line:
+            type: number
+      description: The hunks, in the order of the diff
+    files_without_patch:
+      type: array
+      items:
+        type: string
+      description: Changed files that GitHub gives no diff for, such as binary or very large ones, without the excluded

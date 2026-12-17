@@ -3,12 +3,12 @@ from collections.abc import Generator
 from datetime import datetime
 from typing import Any
 
-import requests
-
 from dify_plugin import Tool
-from dify_plugin.entities.provider_config import CredentialType
 from dify_plugin.entities.tool import ToolInvokeMessage
 from dify_plugin.errors.model import InvokeError
+
+from .github_auth import resolve_access_token
+from .github_session import retrying_session
 
 
 class GithubRepositoryReleasesTool(Tool):
@@ -20,7 +20,6 @@ class GithubRepositoryReleasesTool(Tool):
         repo = tool_parameters.get("repo", "")
         per_page = tool_parameters.get("per_page", 10)
 
-        credential_type = self.runtime.credential_type
 
         if not owner:
             yield self.create_text_message("Please input owner")
@@ -29,22 +28,14 @@ class GithubRepositoryReleasesTool(Tool):
             yield self.create_text_message("Please input repo")
             return
 
-        if credential_type == CredentialType.API_KEY and "access_tokens" not in self.runtime.credentials:
-            yield self.create_text_message("GitHub API Access Tokens is required.")
-            return
-
-        if credential_type == CredentialType.OAUTH and "access_tokens" not in self.runtime.credentials:
-            yield self.create_text_message("GitHub OAuth Access Tokens is required.")
-            return
-
-        access_token = self.runtime.credentials.get("access_tokens")
         try:
+            access_token = resolve_access_token(self.runtime.credentials)
             headers = {
                 "Content-Type": "application/vnd.github+json",
                 "Authorization": f"Bearer {access_token}",
                 "X-GitHub-Api-Version": "2022-11-28",
             }
-            s = requests.session()
+            s = retrying_session()
             api_domain = "https://api.github.com"
             url = f"{api_domain}/repos/{owner}/{repo}/releases"
 

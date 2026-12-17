@@ -3,12 +3,12 @@ from collections.abc import Generator
 from datetime import datetime
 from typing import Any
 
-import requests
-
 from dify_plugin import Tool
-from dify_plugin.entities.provider_config import CredentialType
 from dify_plugin.entities.tool import ToolInvokeMessage
 from dify_plugin.errors.model import InvokeError
+
+from .github_auth import resolve_access_token
+from .github_session import retrying_session
 
 
 class GithubPullReviewsTool(Tool):
@@ -20,7 +20,6 @@ class GithubPullReviewsTool(Tool):
         repo = tool_parameters.get("repo", "")
         pull_number = tool_parameters.get("pull_number")
         per_page = tool_parameters.get("per_page", 30)
-        credential_type = self.runtime.credential_type
 
         if not owner:
             yield self.create_text_message("Please input owner")
@@ -32,21 +31,6 @@ class GithubPullReviewsTool(Tool):
             yield self.create_text_message("Please input pull_number")
             return
 
-        if credential_type == CredentialType.API_KEY and "access_tokens" not in self.runtime.credentials:
-            yield self.create_text_message("GitHub API Access Tokens is required.")
-            return
-
-        if credential_type == CredentialType.OAUTH and "access_tokens" not in self.runtime.credentials:
-            yield self.create_text_message("GitHub OAuth Access Tokens is required.")
-            return
-
-        access_token = self.runtime.credentials.get("access_tokens")
-
-        # Validate token exists and is not empty
-        if not access_token or not access_token.strip():
-            yield self.create_text_message("❌ GitHub access token is empty or invalid")
-            return
-
         # Validate pull_number can be converted to int
         try:
             pull_number_int = int(pull_number)
@@ -55,6 +39,7 @@ class GithubPullReviewsTool(Tool):
             return
 
         try:
+            access_token = resolve_access_token(self.runtime.credentials)
             headers = {
                 "Content-Type": "application/vnd.github+json",
                 "Authorization": f"Bearer {access_token}",
@@ -64,7 +49,7 @@ class GithubPullReviewsTool(Tool):
 
             # First, verify PR exists and get its info
             pr_url = f"{api_domain}/repos/{owner}/{repo}/pulls/{pull_number_int}"
-            with requests.session() as s:
+            with retrying_session() as s:
                 pr_response = s.request(method="GET", headers=headers, url=pr_url)
 
                 # Check for authentication issues

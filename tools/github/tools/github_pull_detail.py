@@ -3,14 +3,14 @@ from collections.abc import Generator
 from datetime import datetime
 from typing import Any
 
-import requests
-
 from dify_plugin import Tool
-from dify_plugin.entities.provider_config import CredentialType
 from dify_plugin.entities.tool import ToolInvokeMessage
 from dify_plugin.errors.model import InvokeError
 
+from .github_auth import resolve_access_token
 from .github_error_handler import handle_github_api_error
+from .github_result import report, report_failure
+from .github_session import retrying_session
 
 
 class GithubPullDetailTool(Tool):
@@ -21,34 +21,25 @@ class GithubPullDetailTool(Tool):
         owner = tool_parameters.get("owner", "")
         repo = tool_parameters.get("repo", "")
         pull_number = tool_parameters.get("pull_number")
-        credential_type = self.runtime.credential_type
 
         if not owner:
-            yield self.create_text_message("Please input owner")
+            yield from report_failure(self, tool_parameters, "Please input owner", pull={})
             return
         if not repo:
-            yield self.create_text_message("Please input repo")
+            yield from report_failure(self, tool_parameters, "Please input repo", pull={})
             return
         if not pull_number:
-            yield self.create_text_message("Please input pull_number")
+            yield from report_failure(self, tool_parameters, "Please input pull_number", pull={})
             return
 
-        if credential_type == CredentialType.API_KEY and "access_tokens" not in self.runtime.credentials:
-            yield self.create_text_message("GitHub API Access Tokens is required.")
-            return
-
-        if credential_type == CredentialType.OAUTH and "access_tokens" not in self.runtime.credentials:
-            yield self.create_text_message("GitHub OAuth Access Tokens is required.")
-            return
-
-        access_token = self.runtime.credentials.get("access_tokens")
         try:
+            access_token = resolve_access_token(self.runtime.credentials)
             headers = {
                 "Content-Type": "application/vnd.github+json",
                 "Authorization": f"Bearer {access_token}",
                 "X-GitHub-Api-Version": "2022-11-28",
             }
-            s = requests.session()
+            s = retrying_session()
             api_domain = "https://api.github.com"
             url = f"{api_domain}/repos/{owner}/{repo}/pulls/{int(pull_number)}"
 
@@ -107,10 +98,10 @@ class GithubPullDetailTool(Tool):
                 }
 
                 s.close()
-                yield self.create_text_message(json.dumps(pull_info, ensure_ascii=False, indent=2))
+                yield from report(self, json.dumps(pull_info, ensure_ascii=False, indent=2), pull=pull_info)
             else:
                 handle_github_api_error(response, f"get pull request {owner}/{repo}#{pull_number}")
         except InvokeError as e:
-            yield self.create_text_message(f"❌ {str(e)}")
+            yield from report_failure(self, tool_parameters, f"❌ {str(e)}", pull={})
         except Exception as e:
-            yield self.create_text_message(f"❌ GitHub API request failed: {e}")
+            yield from report_failure(self, tool_parameters, f"❌ GitHub API request failed: {e}", pull={})

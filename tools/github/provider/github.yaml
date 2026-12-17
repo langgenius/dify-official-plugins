@@ -12,9 +12,51 @@ credentials_for_provider:
       en_US: Please input your GitHub Access Tokens
       pt_BR: Insira seus Tokens de Acesso do GitHub
       zh_Hans: 请输入你的 GitHub Access Tokens
-    required: true
+    required: false
     type: secret-input
     url: https://github.com/settings/tokens?type=beta
+  app_id:
+    help:
+      en_US: To act as a GitHub App, leave Access Tokens empty and fill in the three App fields.
+      pt_BR: Para agir como um GitHub App, deixe Access Tokens vazio e preencha os três campos do App.
+      zh_Hans: 以 GitHub App 身份调用时，请将 Access Tokens 留空，并填写三个 App 字段。
+    label:
+      en_US: GitHub App ID
+      pt_BR: ID do GitHub App
+      zh_Hans: GitHub App ID
+    placeholder:
+      en_US: "123456"
+    required: false
+    type: text-input
+    url: https://docs.github.com/en/apps/creating-github-apps
+  app_installation_id:
+    help:
+      en_US: The number at the end of the installation's settings URL.
+      pt_BR: O número no final da URL de configurações da instalação.
+      zh_Hans: 安装设置页面 URL 末尾的数字。
+    label:
+      en_US: GitHub App Installation ID
+      pt_BR: ID de Instalação do GitHub App
+      zh_Hans: GitHub App 安装 ID
+    placeholder:
+      en_US: "12345678"
+    required: false
+    type: text-input
+    url: https://docs.github.com/en/apps/creating-github-apps
+  app_private_key:
+    help:
+      en_US: The whole content of the .pem file generated in the App settings.
+      pt_BR: O conteúdo completo do arquivo .pem gerado nas configurações do App.
+      zh_Hans: 在 App 设置中生成的 .pem 文件的完整内容。
+    label:
+      en_US: GitHub App Private Key
+      pt_BR: Chave Privada do GitHub App
+      zh_Hans: GitHub App 私钥
+    placeholder:
+      en_US: "-----BEGIN RSA PRIVATE KEY----- ..."
+    required: false
+    type: secret-input
+    url: https://docs.github.com/en/apps/creating-github-apps
 
 oauth_schema:
   client_schema:
@@ -89,6 +131,10 @@ tools:
 # Pull Request tools
 - tools/github_pull_detail.yaml
 - tools/github_pull_files.yaml
+- tools/github_pull_commits.yaml
+- tools/github_pull_hunks.yaml
+- tools/github_pull_linked_issues.yaml
+- tools/github_path_contributors.yaml
 - tools/github_pull_comments.yaml
 - tools/github_pull_reviews.yaml
 - tools/github_create_pull.yaml

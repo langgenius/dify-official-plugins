@@ -1,0 +1,113 @@
+description:
+  human:
+    en_US: Get the issues that merging a pull request closes
+    pt_BR: Obter as issues que o merge de um pull request fecha
+    zh_Hans: 获取合并 Pull Request 后会关闭的 Issue
+  llm: A tool to get the issues linked to a pull request that merging it closes, each with its number, title, state, body and URL
+extra:
+  python:
+    source: tools/github_pull_linked_issues.py
+identity:
+  author: langgenius
+  icon: icon.svg
+  label:
+    en_US: Get Issues Linked to Pull Request
+    pt_BR: Obter Issues Vinculadas ao Pull Request
+    zh_Hans: 获取PR关联的Issue
+  name: github_pull_linked_issues
+parameters:
+  - form: llm
+    human_description:
+      en_US: The account owner of the repository. The name is not case sensitive.
+      pt_BR: O proprietário da conta do repositório. O nome não diferencia maiúsculas de minúsculas.
+      zh_Hans: 仓库的账户所有者。名称不区分大小写。
+    label:
+      en_US: Owner
+      pt_BR: Proprietário
+      zh_Hans: 所有者
+    llm_description: The account owner of the repository. The name is not case sensitive.
+    name: owner
+    required: true
+    type: string
+  - form: llm
+    human_description:
+      en_US: The name of the repository without the .git extension. The name is not case sensitive.
+      pt_BR: O nome do repositório sem a extensão .git. O nome não diferencia maiúsculas de minúsculas.
+      zh_Hans: 仓库名称不带.git扩展名。名称不区分大小写。
+    label:
+      en_US: Repository
+      pt_BR: Repositório
+      zh_Hans: 仓库
+    llm_description: The name of the repository without the .git extension. The name is not case sensitive.
+    name: repo
+    required: true
+    type: string
+  - form: llm
+    human_description:
+      en_US: The number that identifies the pull request.
+      pt_BR: O número que identifica o pull request.
+      zh_Hans: Pull Request的编号。
+    label:
+      en_US: Pull Request Number
+      pt_BR: Número do Pull Request
+      zh_Hans: PR编号
+    llm_description: The number that identifies the pull request.
+    name: pull_number
+    required: true
+    type: number
+  - default: 10
+    form: llm
+    human_description:
+      en_US: How many issues to return at most, up to 100.
+      pt_BR: Quantas issues retornar no máximo, até 100.
+      zh_Hans: 最多返回多少个 Issue，上限为 100。
+    label:
+      en_US: Limit
+      pt_BR: Limite
+      zh_Hans: 数量上限
+    llm_description: How many issues to return at most, up to 100.
+    max: 100
+    min: 1
+    name: limit
+    required: false
+    type: number
+  - default: false
+    form: llm
+    human_description:
+      en_US: Fail the node when GitHub refuses or cannot be reached, so its error handling applies. Otherwise the node succeeds and `success` and `error` tell.
+      pt_BR: Fazer o nó falhar quando o GitHub recusar ou não puder ser alcançado, para que o tratamento de erros dele se aplique. Caso contrário, o nó é concluído com sucesso, e `success` e `error` informam o resultado.
+      zh_Hans: GitHub 拒绝请求或无法访问时让节点失败，从而使用节点的异常处理。否则节点仍然成功，由 `success` 和 `error` 说明结果。
+    label:
+      en_US: Fail on Error
+      pt_BR: Falhar em Caso de Erro
+      zh_Hans: 出错时节点失败
+    llm_description: Set to true to raise an error when GitHub refuses the request or cannot be reached, instead of returning the error as text.
+    name: fail_on_error
+    required: false
+    type: boolean
+output_schema:
+  type: object
+  properties:
+    success:
+      type: boolean
+      description: Whether GitHub answered
+    issues:
+      type: array
+      items:
+        type: object
+        properties:
+          number:
+            type: number
+          title:
+            type: string
+          state:
+            type: string
+            description: OPEN or CLOSED
+          body:
+            type: string
+          url:
+            type: string
+      description: The issues, empty when there are none or they could not be read
+    error:
+      type: string
+      description: What went wrong, empty on success

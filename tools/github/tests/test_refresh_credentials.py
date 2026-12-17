@@ -31,110 +31,13 @@ the initial-exchange surface of ``GithubProvider._oauth_get_credentials``:
 All tests stub ``requests.post`` to avoid hitting the network.
 """
 
-import sys
-import types
-from pathlib import Path
 from unittest.mock import patch
 
+import pytest
 
-# Pytest is not installed in this minimal environment; provide a minimal
-# stand-in for the only feature we use (pytest.raises as a context manager).
-class _Raises:
-    def __init__(self, exc_type, match=None):
-        self.exc_type = exc_type
-        self.match = match
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, exc_type, exc, tb):
-        if exc_type is None:
-            raise AssertionError(
-                f"Expected {self.exc_type.__name__} to be raised, but no exception was."
-            )
-        if not issubclass(exc_type, self.exc_type):
-            return False
-        if self.match is not None and self.match not in str(exc):
-            raise AssertionError(
-                f"Expected exception message to match {self.match!r}, got: {exc}"
-            )
-        return True
-
-
-class _PytestStub:
-    def raises(self, exc_type, match=None):
-        return _Raises(exc_type, match=match)
-
-
-pytest = _PytestStub()
-
-
-# Stub dify_plugin so the provider module imports without the SDK installed.
-_fake_requests = types.ModuleType("requests")
-
-
-class _FakeRequestsPost:
-    def __call__(self, *args, **kwargs):  # pragma: no cover - never used directly
-        raise RuntimeError("requests.post was not stubbed in this test")
-
-
-_fake_requests.post = _FakeRequestsPost()  # type: ignore[attr-defined]
-sys.modules.setdefault("requests", _fake_requests)
-
-_fake_werkzeug = types.ModuleType("werkzeug")
-
-
-class _FakeWerkzeugRequest:
-    def __init__(self, *args, **kwargs):
-        pass
-
-
-_fake_werkzeug.Request = _FakeWerkzeugRequest  # type: ignore[attr-defined]
-sys.modules.setdefault("werkzeug", _fake_werkzeug)
-
-_fake_dify = types.ModuleType("dify_plugin")
-_fake_oauth = types.ModuleType("dify_plugin.entities.oauth")
-
-
-class _FakeToolOAuthCredentials:
-    def __init__(self, credentials=None, expires_at=None):
-        self.credentials = credentials or {}
-        self.expires_at = expires_at
-
-
-_fake_oauth.ToolOAuthCredentials = _FakeToolOAuthCredentials
-_fake_errors = types.ModuleType("dify_plugin.errors.tool")
-
-
-class _FakeToolProviderCredentialValidationError(Exception):
-    pass
-
-
-class _FakeToolProviderOAuthError(Exception):
-    pass
-
-
-_fake_errors.ToolProviderCredentialValidationError = (
-    _FakeToolProviderCredentialValidationError
-)
-_fake_errors.ToolProviderOAuthError = _FakeToolProviderOAuthError
-_fake_dify.ToolProvider = type("ToolProvider", (), {})
-_fake_dify.entities = types.ModuleType("dify_plugin.entities")
-_fake_dify.entities.oauth = _fake_oauth
-_fake_dify.errors = types.ModuleType("dify_plugin.errors")
-_fake_dify.errors.tool = _fake_errors
-
-sys.modules.setdefault("dify_plugin", _fake_dify)
-sys.modules.setdefault("dify_plugin.entities", _fake_dify.entities)
-sys.modules.setdefault("dify_plugin.entities.oauth", _fake_oauth)
-sys.modules.setdefault("dify_plugin.errors", _fake_dify.errors)
-sys.modules.setdefault("dify_plugin.errors.tool", _fake_errors)
-
-# Add provider dir to path so `import provider.github` resolves.
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "provider"))
-
-from provider import github as github_module  # noqa: E402
-from provider.github import GithubProvider  # noqa: E402
+from dify_plugin.errors.tool import ToolProviderOAuthError
+from provider import github as github_module
+from provider.github import GithubProvider
 
 
 # --- helpers ----------------------------------------------------------------
@@ -250,7 +153,7 @@ def test_refresh_failure_http_400_raises_oauth_error() -> None:
         "post",
         return_value=_FakeResponse(err_payload, 400, "bad"),
     ):
-        with pytest.raises(_FakeToolProviderOAuthError, match="token revoked"):
+        with pytest.raises(ToolProviderOAuthError, match="token revoked"):
             provider._oauth_refresh_credentials(
                 redirect_uri="https://example.com/cb",
                 system_credentials={"client_id": "cid", "client_secret": "csec"},
@@ -267,7 +170,7 @@ def test_refresh_failure_missing_access_token_raises_oauth_error() -> None:
         github_module.requests, "post", return_value=_FakeResponse(bad_payload, 200)
     ):
         with pytest.raises(
-            _FakeToolProviderOAuthError, match="temporarily_unavailable"
+            ToolProviderOAuthError, match="temporarily_unavailable"
         ):
             provider._oauth_refresh_credentials(
                 redirect_uri="https://example.com/cb",
@@ -349,7 +252,7 @@ def test_refresh_failure_http_400_with_html_body_surfaces_snippet() -> None:
         "post",
         return_value=_HtmlResponse(400, html),
     ):
-        with pytest.raises(_FakeToolProviderOAuthError, match="nginx"):
+        with pytest.raises(ToolProviderOAuthError, match="nginx"):
             provider._oauth_refresh_credentials(
                 redirect_uri="https://example.com/cb",
                 system_credentials={"client_id": "cid", "client_secret": "csec"},
@@ -369,7 +272,7 @@ def test_refresh_failure_http_502_with_empty_body_surfaces_snippet() -> None:
         return_value=_HtmlResponse(502, ""),
     ):
         with pytest.raises(
-            _FakeToolProviderOAuthError, match="GitHub OAuth refresh failed"
+            ToolProviderOAuthError, match="GitHub OAuth refresh failed"
         ):
             provider._oauth_refresh_credentials(
                 redirect_uri="https://example.com/cb",

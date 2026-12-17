@@ -83,3 +83,78 @@ parameters:
     name: per_page
     required: false
     type: number
+  - default: false
+    form: llm
+    human_description:
+      en_US: Get the comments of every page at once. Per Page is then ignored.
+      pt_BR: Obter de uma vez os comentários de todas as páginas. Por Página é então ignorado.
+      zh_Hans: 一次获取所有页的评论。此时忽略每页数量。
+    label:
+      en_US: All Pages
+      pt_BR: Todas as Páginas
+      zh_Hans: 全部页
+    llm_description: Set to true to get the comments of every page at once. per_page is then ignored.
+    name: all_pages
+    required: false
+    type: boolean
+  - default: false
+    form: llm
+    human_description:
+      en_US: Fail the node when GitHub refuses or cannot be reached, so its error handling applies. Otherwise the node succeeds and `success` and `error` tell.
+      pt_BR: Fazer o nó falhar quando o GitHub recusar ou não puder ser alcançado, para que o tratamento de erros dele se aplique. Caso contrário, o nó é concluído com sucesso, e `success` e `error` informam o resultado.
+      zh_Hans: GitHub 拒绝请求或无法访问时让节点失败，从而使用节点的异常处理。否则节点仍然成功，由 `success` 和 `error` 说明结果。
+    label:
+      en_US: Fail on Error
+      pt_BR: Falhar em Caso de Erro
+      zh_Hans: 出错时节点失败
+    llm_description: Set to true to raise an error when GitHub refuses the request or cannot be reached, instead of returning the error as text.
+    name: fail_on_error
+    required: false
+    type: boolean
+output_schema:
+  type: object
+  properties:
+    success:
+      type: boolean
+      description: Whether GitHub answered
+    issue_comments:
+      type: array
+      items:
+        type: object
+        properties:
+          id:
+            type: number
+          user:
+            type: string
+          body:
+            type: string
+          created_at:
+            type: string
+          url:
+            type: string
+      description: General comments on the pull request
+    review_comments:
+      type: array
+      items:
+        type: object
+        properties:
+          id:
+            type: number
+          user:
+            type: string
+          body:
+            type: string
+          created_at:
+            type: string
+          url:
+            type: string
+          path:
+            type: string
+          line:
+            type: number
+          side:
+            type: string
+      description: Comments on lines of code
+    error:
+      type: string
+      description: What went wrong, empty on success

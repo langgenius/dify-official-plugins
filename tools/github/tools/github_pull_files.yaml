@@ -83,3 +83,80 @@ parameters:
     name: include_patch
     required: false
     type: boolean
+  - default: 1
+    form: llm
+    human_description:
+      en_US: The page of results to get, starting at 1. The result's next_page is the page after it, or null on the last one.
+      pt_BR: A página de resultados a obter, começando em 1. O next_page do resultado é a página seguinte, ou null na última.
+      zh_Hans: 要获取的页码，从 1 开始。结果中的 next_page 为下一页页码，最后一页时为 null。
+    label:
+      en_US: Page
+      pt_BR: Página
+      zh_Hans: 页码
+    llm_description: The page of results to get, starting at 1. If next_page in the result is not null, call again with it to get more files.
+    name: page
+    required: false
+    type: number
+  - default: false
+    form: llm
+    human_description:
+      en_US: Get the files of every page at once (GitHub lists at most 3000). Per Page and Page are then ignored.
+      pt_BR: Obter de uma vez os arquivos de todas as páginas (o GitHub lista no máximo 3000). Por Página e Página são então ignorados.
+      zh_Hans: 一次获取所有页的文件（GitHub 最多列出 3000 个）。此时忽略每页数量和页码。
+    label:
+      en_US: All Pages
+      pt_BR: Todas as Páginas
+      zh_Hans: 全部页
+    llm_description: Set to true to get the files of every page at once. per_page and page are then ignored. With include_patch the result can be very long.
+    name: all_pages
+    required: false
+    type: boolean
+  - default: false
+    form: llm
+    human_description:
+      en_US: Fail the node when GitHub refuses or cannot be reached, so its error handling applies. Otherwise the node succeeds and `success` and `error` tell.
+      pt_BR: Fazer o nó falhar quando o GitHub recusar ou não puder ser alcançado, para que o tratamento de erros dele se aplique. Caso contrário, o nó é concluído com sucesso, e `success` e `error` informam o resultado.
+      zh_Hans: GitHub 拒绝请求或无法访问时让节点失败，从而使用节点的异常处理。否则节点仍然成功，由 `success` 和 `error` 说明结果。
+    label:
+      en_US: Fail on Error
+      pt_BR: Falhar em Caso de Erro
+      zh_Hans: 出错时节点失败
+    llm_description: Set to true to raise an error when GitHub refuses the request or cannot be reached, instead of returning the error as text.
+    name: fail_on_error
+    required: false
+    type: boolean
+output_schema:
+  type: object
+  properties:
+    success:
+      type: boolean
+      description: Whether GitHub answered
+    changed_files:
+      type: array
+      items:
+        type: object
+        properties:
+          filename:
+            type: string
+          status:
+            type: string
+          additions:
+            type: number
+          deletions:
+            type: number
+          changes:
+            type: number
+          patch:
+            type: string
+          previous_filename:
+            type: string
+          sha:
+            type: string
+            description: The file's blob, which names its content
+      description: The changed files
+    next_page:
+      type: number
+      description: The page after this one, 0 on the last
+    error:
+      type: string
+      description: What went wrong, empty on success

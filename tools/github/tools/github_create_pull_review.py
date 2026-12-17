@@ -1,4 +1,5 @@
 import json
+import re
 from collections.abc import Generator
 from datetime import datetime
 from typing import Any
@@ -6,14 +7,111 @@ from typing import Any
 import requests
 
 from dify_plugin import Tool
-from dify_plugin.entities.provider_config import CredentialType
 from dify_plugin.entities.tool import ToolInvokeMessage
 from dify_plugin.errors.model import InvokeError
 
+from .github_auth import resolve_access_token
 from .github_error_handler import handle_github_api_error
+from .github_pull_hunks import pull_files
+from .github_result import report, report_failure
+
+
+_COMMENT_FIELDS = ("path", "body", "line", "side", "start_line", "start_side")
+_SIDES = ("LEFT", "RIGHT")
+
+
+def parse_review_comments(value: Any) -> list[dict[str, Any]]:
+    """
+    Parse the inline comments of a review: a list, or the same list as JSON.
+
+    Dify wraps text it cannot read as an array in a list of one, so an empty field
+    arrives as [""]. Unwrap it to report the text itself.
+
+    Raises:
+        InvokeError: If a comment is not one GitHub could place, naming which and why
+    """
+    if isinstance(value, list) and len(value) == 1 and (value[0] is None or isinstance(value[0], str)):
+        value = value[0]
+    if value is None or value == "":
+        return []
+    if isinstance(value, str):
+        if not value.strip():
+            return []
+        try:
+            value = json.loads(value)
+        except ValueError as e:
+            raise InvokeError(f"comments is not valid JSON: {e}") from e
+    if not isinstance(value, list):
+        raise InvokeError("comments must be a JSON array of objects.")
+    return [_parse_comment(i, comment) for i, comment in enumerate(value)]
+
+
+def _parse_comment(index: int, comment: Any) -> dict[str, Any]:
+    at = f"comments[{index}]"
+    if not isinstance(comment, dict):
+        raise InvokeError(f"{at} must be an object.")
+    unknown = sorted(set(comment) - set(_COMMENT_FIELDS))
+    if unknown:
+        raise InvokeError(f"{at} has unknown fields: {', '.join(unknown)}. Allowed: {', '.join(_COMMENT_FIELDS)}.")
+    out = {name: value for name, value in comment.items() if value is not None}
+    for name in ("path", "body"):
+        if not isinstance(out.get(name), str) or not out[name].strip():
+            raise InvokeError(f"{at}.{name} is required and must be text.")
+    if "line" not in out:
+        raise InvokeError(f"{at}.line is required.")
+    for name in ("line", "start_line"):
+        if name in out and (type(out[name]) is not int or out[name] < 1):
+            raise InvokeError(f"{at}.{name} must be a positive whole number.")
+    for name in ("side", "start_side"):
+        if name in out and out[name] not in _SIDES:
+            raise InvokeError(f"{at}.{name} must be LEFT or RIGHT.")
+    out.setdefault("side", "RIGHT")
+    if "start_line" in out:
+        out.setdefault("start_side", out["side"])
+    return out
+
+
+_HUNK = re.compile(r"^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@")
+
+
+def diff_lines(patch: str) -> dict[tuple[str, int], int]:
+    """The lines of a file's patch that GitHub takes a comment on, by side and number, with the hunk each is in."""
+    lines: dict[tuple[str, int], int] = {}
+    hunk = left = right = 0
+    for text in patch.split("\n"):
+        if match := _HUNK.match(text):
+            hunk += 1
+            left, right = int(match[1]), int(match[2])
+        elif text.startswith("+"):
+            lines["RIGHT", right] = hunk
+            right += 1
+        elif text.startswith("-"):
+            lines["LEFT", left] = hunk
+            left += 1
+        elif text.startswith(" "):
+            lines["LEFT", left] = lines["RIGHT", right] = hunk
+            left += 1
+            right += 1
+    return lines
+
+
+def _in_diff(comment: dict[str, Any], lines: dict[tuple[str, int], int]) -> bool:
+    hunk = lines.get((comment["side"], comment["line"]))
+    if hunk is None or "start_line" not in comment:
+        return hunk is not None
+    return lines.get((comment["start_side"], comment["start_line"])) == hunk
+
+
+def _as_text(comment: dict[str, Any]) -> str:
+    start = f"{comment['start_line']}-" if "start_line" in comment else ""
+    body = comment["body"].strip().replace("\n", "\n  ")
+    return f"- `{comment['path']}:{start}{comment['line']}`\n\n  {body}"
 
 
 class GithubCreatePullReviewTool(Tool):
+    def _fail(self, parameters: dict[str, Any], error: str) -> Generator[ToolInvokeMessage, None, None]:
+        yield from report_failure(self, parameters, error, url="")
+
     def _invoke(self, tool_parameters: dict[str, Any]) -> Generator[ToolInvokeMessage, None, None]:
         """
         Create a review on a pull request
@@ -24,42 +122,34 @@ class GithubCreatePullReviewTool(Tool):
         event = tool_parameters.get("event", "").upper()
         body = tool_parameters.get("body", "")
         commit_id = tool_parameters.get("commit_id", "")
-        credential_type = self.runtime.credential_type
 
         if not owner:
-            yield self.create_text_message("Please input owner")
+            yield from self._fail(tool_parameters, "Please input owner")
             return
         if not repo:
-            yield self.create_text_message("Please input repo")
+            yield from self._fail(tool_parameters, "Please input repo")
             return
         if not pull_number:
-            yield self.create_text_message("Please input pull_number")
+            yield from self._fail(tool_parameters, "Please input pull_number")
             return
         if not event:
-            yield self.create_text_message("Please input event (APPROVE, REQUEST_CHANGES, or COMMENT)")
+            yield from self._fail(tool_parameters, "Please input event (APPROVE, REQUEST_CHANGES, or COMMENT)")
             return
 
         # Validate event
         valid_events = ["APPROVE", "REQUEST_CHANGES", "COMMENT"]
         if event not in valid_events:
-            yield self.create_text_message(f"Invalid event. Must be one of: {', '.join(valid_events)}")
+            yield from self._fail(tool_parameters, f"Invalid event. Must be one of: {', '.join(valid_events)}")
             return
 
         # Body is required for REQUEST_CHANGES and COMMENT
         if event in ["REQUEST_CHANGES", "COMMENT"] and not body:
-            yield self.create_text_message(f"Body is required when event is {event}")
+            yield from self._fail(tool_parameters, f"Body is required when event is {event}")
             return
 
-        if credential_type == CredentialType.API_KEY and "access_tokens" not in self.runtime.credentials:
-            yield self.create_text_message("GitHub API Access Tokens is required.")
-            return
-
-        if credential_type == CredentialType.OAUTH and "access_tokens" not in self.runtime.credentials:
-            yield self.create_text_message("GitHub OAuth Access Tokens is required.")
-            return
-
-        access_token = self.runtime.credentials.get("access_tokens")
         try:
+            comments = parse_review_comments(tool_parameters.get("comments"))
+            access_token = resolve_access_token(self.runtime.credentials)
             headers = {
                 "Content-Type": "application/vnd.github+json",
                 "Authorization": f"Bearer {access_token}",
@@ -67,13 +157,23 @@ class GithubCreatePullReviewTool(Tool):
             }
             s = requests.session()
             api_domain = "https://api.github.com"
-            url = f"{api_domain}/repos/{owner}/{repo}/pulls/{int(pull_number)}/reviews"
+            pull_url = f"{api_domain}/repos/{owner}/{repo}/pulls/{int(pull_number)}"
+            url = f"{pull_url}/reviews"
 
-            payload = {"event": event}
+            if comments and tool_parameters.get("move_outside_diff"):
+                files = pull_files(pull_url, headers)
+                lines = {file["filename"]: diff_lines(file.get("patch") or "") for file in files}
+                outside = [c for c in comments if not _in_diff(c, lines.get(c["path"], {}))]
+                comments = [c for c in comments if c not in outside]
+                body = "\n\n".join(filter(None, [body, *map(_as_text, outside)]))
+
+            payload: dict[str, Any] = {"event": event}
             if body:
                 payload["body"] = body
             if commit_id:
                 payload["commit_id"] = commit_id
+            if comments:
+                payload["comments"] = comments
 
             response = s.request(method="POST", headers=headers, url=url, json=payload)
 
@@ -98,14 +198,15 @@ class GithubCreatePullReviewTool(Tool):
                     if review.get("submitted_at")
                     else "",
                     "url": review.get("html_url", ""),
+                    "inline_comments": len(comments),
                 }
 
                 s.close()
-                yield self.create_text_message(json.dumps(result, ensure_ascii=False, indent=2))
+                yield from report(self, json.dumps(result, ensure_ascii=False, indent=2), url=result["url"])
             else:
                 s.close()
                 handle_github_api_error(response, f"create review for pull request {owner}/{repo}#{pull_number}")
         except InvokeError as e:
-            yield self.create_text_message(f"❌ {str(e)}")
+            yield from self._fail(tool_parameters, f"❌ {str(e)}")
         except Exception as e:
-            yield self.create_text_message(f"❌ GitHub API request failed: {e}")
+            yield from self._fail(tool_parameters, f"❌ GitHub API request failed: {e}")
