@@ -6,18 +6,20 @@ Gemini is a family of multimodal AI models from Google, designed to process and 
 
 ## Gemini 4
 
-Carbon, Neon, Hydrogen, and Argon accept text, images, audio, video, and PDFs.
-All four models return text and support function calling, structured output, Google Search, URL context, and code execution.
-Carbon, Neon, and Argon require a paid API key.
+Carbon, Neon, and Hydrogen accept text, images, audio, video, and PDFs.
+All three models return text and support function calling, structured output, Google Search, URL context, and code execution.
+Carbon and Neon require a paid API key.
 They share a 1,048,576-token window across input, thinking, and output.
 The output limit defaults to 65,536 tokens. Raising it enables automatic continuation within the remaining context.
 The plugin allows 15 minutes per API request.
 
 | Model | Default thinking | Other levels | Standard input / output per million tokens (USD) |
 | --- | --- | --- | --- |
-| Carbon, Argon | Medium | Low, High | 2 / 10 through November 30, 2026, then 4 / 20 |
+| Carbon | Medium | Low, High | 4 / 20 |
 | Neon | High | Low, Medium, Xhigh | 3 / 15 |
 | Hydrogen | High | Low, Medium, Xhigh | 1.50 / 7.50 |
+
+`gemini-4-argon` is deprecated. Google routes requests for this ID to `gemini-4-carbon`, at Carbon's rates.
 
 Implicit cache reads cost 5% of the input rate. Output includes thinking tokens. [Model pricing](https://aistudio.google.com/docs/pricing) · [Long decode](https://aistudio.google.com/docs/long-decode)
 
@@ -25,6 +27,17 @@ Usage includes the tokens retrieved by tools.
 Google bills URL context and code execution results at the input rate and bills Search queries separately.
 When a response combines Search with a paid tool, Google reports one token count for both.
 The input cost shown in Dify is an upper bound for that response. [Tool pricing](https://aistudio.google.com/docs/pricing#pricing-for-tools)
+
+## Image generation
+
+| Model | Model ID | Output resolutions |
+| --- | --- | --- |
+| Nano Banana 3 | `gemini-nano-banana-3` | 1K, 2K, 4K, 8K |
+| Nano Banana 2 | `gemini-3.1-flash-image` | 512, 1K, 2K, 4K |
+| Nano Banana 2 Lite | `gemini-3.1-flash-lite-image` | 1K only |
+| Nano Banana Pro | `gemini-3-pro-image` | 1K, 2K, 4K |
+
+Select an aspect ratio from the options for your model. Dify accounts for image output tokens separately from text and thinking tokens. [Image generation](https://aistudio.google.com/docs/image-generation)
 
 ## Configure
 After installing the Gemini plugin, configure it with your API key, which you can get from Google. Enter the key in the Model Provider settings and save.
