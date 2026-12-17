@@ -50,6 +50,13 @@ If you use `url` mode for `MULTIMODAL_SEND_FORMAT` in gemeni and other vision mo
 
 `Enable request metadata` is optional and disabled by default. Turning it on attaches `dify_app_id` and `dify_source` to each Gemini request as `labels` on `GenerateContentConfig`, so usage can be attributed to a specific Dify app in Cloud Billing. The opt-in applies to the `generate_content` route only; the Interactions API does not surface labels in its billing breakdown and is intentionally left untouched. The Dify session lookup is best-effort: if the session context is not initialized, no labels are attached and the request is sent unchanged.
 
+## Flash aliases
+
+Google can change the models behind `gemini-flash-latest` and `gemini-flash-lite-latest`.
+The plugin uses the [model version returned by Google](https://ai.google.dev/api/generate-content#GenerateContentResponse) to look up the installed model's price, including service tier adjustments.
+If the response omits the version or the catalog has no matching price, Dify shows the token counts and a zero cost estimate. Google may still bill the request.
+Choose a specific model for predictable pricing and model-specific sampling and thinking controls.
+
 ## Files
 
 Gemini processes PDFs, Microsoft Office and OpenDocument files (`.doc`/`.docx`/`.dotx`, `.xls`/`.xlsx`, `.ppt`/`.pptx`, `.odt`/`.ods`/`.odp`), plus plain-text formats (`.txt`, `.md`, `.html`, `.csv` and more), as well as images, audio and video. Payloads with a generic MIME type (`application/octet-stream` or empty) are resolved by their file extension.

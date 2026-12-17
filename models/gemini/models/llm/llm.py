@@ -74,7 +74,8 @@ GEMINI_4_MODELS = {
     "gemini-4-hydrogen",
     "gemini-4-neon",
 }
-NO_SAMPLING_OR_PREFILL_MODELS = GEMINI_4_MODELS | FLASH_PROMO_MODELS | {
+FLASH_ALIASES = {"gemini-flash-latest", "gemini-flash-lite-latest"}
+NO_SAMPLING_OR_PREFILL_MODELS = GEMINI_4_MODELS | FLASH_PROMO_MODELS | FLASH_ALIASES | {
     "gemini-2.5-flash",
     "gemini-3.5-flash-lite",
 }
@@ -1040,6 +1041,7 @@ class GoogleLargeLanguageModel(LargeLanguageModel):
         requested_service_tier: types.ServiceTier | str | None,
         search_grounding_only: bool,
         tool_input_sources: set[str],
+        model_version: str | None = None,
     ) -> LLMUsage:
         metadata = response.usage_metadata
         search_tokens = 0
@@ -1059,8 +1061,18 @@ class GoogleLargeLanguageModel(LargeLanguageModel):
                 # Google Search charges per query. Keep retrieved tokens in usage only.
                 search_tokens = metadata.tool_use_prompt_token_count or 0
 
+        # Never pin a rolling alias to a historical rate. The SDK keeps token
+        # counts and reports zero cost for an alias without a known price.
+        billing_model = model
+        if model in FLASH_ALIASES and model_version:
+            version = model_version.removeprefix("models/")
+            if not version.endswith("-latest") and any(
+                schema.model == version for schema in self.model_schemas
+            ):
+                billing_model = version
+
         usage = self._calc_response_usage(
-            model=model,
+            model=billing_model,
             credentials=dict(credentials),
             prompt_tokens=prompt_tokens - search_tokens,
             completion_tokens=completion_tokens,
@@ -1068,7 +1080,7 @@ class GoogleLargeLanguageModel(LargeLanguageModel):
         usage.prompt_tokens += search_tokens
         usage.total_tokens += search_tokens
         return self._apply_service_tier_pricing(
-            usage, response, requested_service_tier, model
+            usage, response, requested_service_tier, billing_model
         )
 
     def _handle_generate_response(
@@ -1108,6 +1120,7 @@ class GoogleLargeLanguageModel(LargeLanguageModel):
             requested_service_tier,
             search_grounding_only,
             self._tool_input_sources(candidate),
+            model_version=getattr(response, "model_version", None),
         )
 
         # transform response
@@ -1161,8 +1174,11 @@ class GoogleLargeLanguageModel(LargeLanguageModel):
         response_message = AssistantPromptMessage(content=[])
         native_parts = []
         tool_input_sources = set()
+        model_version = None
 
         for chunk in response:
+            # The version can arrive before the final usage event.
+            model_version = getattr(chunk, "model_version", None) or model_version
             if not chunk.candidates:
                 continue
             candidate = chunk.candidates[0]
@@ -1201,6 +1217,7 @@ class GoogleLargeLanguageModel(LargeLanguageModel):
                     requested_service_tier,
                     search_grounding_only,
                     tool_input_sources,
+                    model_version=model_version,
                 )
                 yield LLMResultChunk(
                     model=model,
