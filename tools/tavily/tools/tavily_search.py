@@ -2,7 +2,20 @@ from typing import Any, Generator
 from tavily import TavilyClient
 from dify_plugin.entities.tool import ToolInvokeMessage
 from dify_plugin import Tool
-from .utils import process_images, process_favicons
+from .utils import process_images, process_favicons, TAVILY_API_BASE_URL
+
+
+def _is_enabled(value: Any) -> bool:
+    """Normalize a tool flag exactly like TavilySearch._process_params does.
+
+    _process_params lower-cases string flags before sending them to the API,
+    so "True"/"TRUE" reach Tavily as true. Consumers that read the raw
+    tool_parameters must apply the same normalization, otherwise the formatted
+    output disagrees with what the API was actually asked for.
+    """
+    if isinstance(value, str):
+        return value.lower() == "true"
+    return bool(value)
 
 
 class TavilySearch:
@@ -17,8 +30,15 @@ class TavilySearch:
         search: Retrieves search results from the Tavily Search API.
     """
 
-    def __init__(self, api_key: str, project_id: str | None = None) -> None:
-        self.client = TavilyClient(api_key=api_key, project_id=project_id, client_name="dify")
+    def __init__(
+        self, api_key: str, project_id: str | None = None, base_url: str | None = None
+    ) -> None:
+        self.client = TavilyClient(
+            api_key=api_key,
+            project_id=project_id,
+            client_name="dify",
+            api_base_url=base_url or TAVILY_API_BASE_URL,
+        )
 
     def search(self, params: dict[str, Any]) -> dict:
         """
@@ -65,6 +85,11 @@ class TavilySearch:
                 "auto_parameters",
                 "include_favicon",
                 "include_usage",
+                "filter_by_language",
+                "include_published_date",
+                "filter_by_published_date",
+                "safe_search",
+                "exact_match",
             ]:
                 if isinstance(value, str):
                     processed_params[key] = value.lower() == "true"
@@ -96,13 +121,27 @@ class TavilySearch:
                         processed_params[key] = value.lower() == "true"
                 elif value:
                     processed_params[key] = "markdown"
-            elif key in ["max_results", "chunks_per_source"]:
+            elif key == "chunks_per_source":
+                if isinstance(value, bool) or (
+                    isinstance(value, float) and not value.is_integer()
+                ):
+                    raise ValueError("chunks_per_source must be an integer from 1 to 3")
+                chunks = int(value)
+                if not 1 <= chunks <= 3:
+                    raise ValueError("chunks_per_source must be an integer from 1 to 3")
+                processed_params[key] = chunks
+            elif key == "max_results":
                 if isinstance(value, str):
                     processed_params[key] = int(value)
                 else:
                     processed_params[key] = value
-            elif key in ["search_depth", "topic", "query", "time_range", "country", "start_date", "end_date"]:
+            elif key in [
+                "search_depth", "topic", "query", "time_range", "country",
+                "start_date", "end_date", "include_domains_mode",
+            ]:
                 processed_params[key] = value
+            elif key == "language" and isinstance(value, str) and value.strip():
+                processed_params[key] = value.strip()
             else:
                 pass
         processed_params.setdefault("search_depth", "basic")
@@ -110,8 +149,19 @@ class TavilySearch:
         processed_params.setdefault("max_results", 5)
         if processed_params.get("search_depth") in {"advanced", "fast"}:
             processed_params.setdefault("chunks_per_source", 3)
-        else:
+        elif processed_params.get("search_depth") == "ultra-fast":
             processed_params.pop("chunks_per_source", None)
+        if "include_domains_mode" in processed_params:
+            if processed_params["include_domains_mode"] not in {"restrict", "prefer"}:
+                raise ValueError("include_domains_mode must be 'restrict' or 'prefer'")
+            if not processed_params.get("include_domains"):
+                raise ValueError("include_domains_mode requires include_domains")
+        if processed_params.get("filter_by_language") and not processed_params.get("language"):
+            raise ValueError("filter_by_language requires language")
+        if processed_params.get("safe_search") and processed_params["search_depth"] in {
+            "fast", "ultra-fast"
+        }:
+            raise ValueError("safe_search is supported only for basic and advanced search")
         return processed_params
 
 
@@ -146,7 +196,11 @@ class TavilySearchTool(Tool):
             return
 
         project_id = tool_parameters.get("project_id")
-        tavily_search = TavilySearch(api_key, project_id=project_id)
+        tavily_search = TavilySearch(
+            api_key,
+            project_id=project_id,
+            base_url=self.runtime.credentials.get("base_url"),
+        )
         try:
             search_results = tavily_search.search(tool_parameters)
         except Exception as e:
@@ -207,7 +261,11 @@ class TavilySearchTool(Tool):
                 published_date = result.get("published_date", "")
                 score = result.get("score", "")
                 output_lines.append(f"# Result {idx}: [{title}]({url})\n")
-                if tool_parameters.get("topic") == "news" and published_date:
+                if published_date and (
+                    tool_parameters.get("topic") == "news"
+                    or _is_enabled(tool_parameters.get("include_published_date"))
+                    or _is_enabled(tool_parameters.get("filter_by_published_date"))
+                ):
                     output_lines.append(f"**Published Date:** {published_date}\n")
                 output_lines.append(f"**URL:** {url}\n")
                 if score:

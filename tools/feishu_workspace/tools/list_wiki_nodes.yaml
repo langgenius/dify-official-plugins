@@ -1,0 +1,95 @@
+identity:
+  name: feishu_list_wiki_nodes
+  author: langgenius
+  label:
+    en_US: List Wiki Pages
+    zh_Hans: 列出知识库页面
+    ja_JP: Wiki ページ一覧
+    ko_KR: 위키 페이지 목록
+description:
+  human:
+    en_US: List the pages in a wiki space, or the children of one page
+    zh_Hans: 列出知识空间中的页面或某页面的子页面
+    ja_JP: Wiki スペース内のページ、または特定のページの子ページを一覧表示
+    ko_KR: 위키 스페이스의 페이지 또는 특정 페이지의 하위 페이지 목록 조회
+  llm: List pages in a Feishu wiki space (top level, or the children of parent_node_token). Use obj_token of a docx page with the document tools.
+parameters:
+- name: space_id
+  type: string
+  required: true
+  form: llm
+  label:
+    en_US: Space ID
+    zh_Hans: 空间 ID
+    ja_JP: スペース ID
+    ko_KR: 스페이스 ID
+  human_description:
+    en_US: space_id from List Wiki Spaces.
+    zh_Hans: space_id from List Wiki Spaces.
+    ja_JP: 「Wiki スペース一覧」で取得した space_id。
+    ko_KR: 위키 스페이스 목록에서 얻은 space_id입니다.
+  llm_description: space_id from List Wiki Spaces.
+- name: parent_node_token
+  type: string
+  required: false
+  form: llm
+  label:
+    en_US: Parent page
+    zh_Hans: 父页面
+    ja_JP: 親ページ
+    ko_KR: 상위 페이지
+  human_description:
+    en_US: Optional node_token whose children to list.
+    zh_Hans: Optional node_token whose children to list.
+    ja_JP: 任意。子ページを一覧表示する node_token。
+    ko_KR: 하위 항목을 조회할 node_token입니다(선택 사항).
+  llm_description: Optional node_token whose children to list.
+- name: page_size
+  type: number
+  required: false
+  form: llm
+  label:
+    en_US: Page size
+    zh_Hans: 每页数量
+    ja_JP: ページサイズ
+    ko_KR: 페이지 크기
+  human_description:
+    en_US: How many items to return.
+    zh_Hans: How many items to return.
+    ja_JP: 返す件数。
+    ko_KR: 반환할 항목 수입니다.
+  llm_description: How many items to return.
+  default: 20
+- name: page_token
+  type: string
+  required: false
+  form: llm
+  label:
+    en_US: Page token
+    zh_Hans: 分页标记
+    ja_JP: ページトークン
+    ko_KR: 페이지 토큰
+  human_description:
+    en_US: page_token from the previous result, to get the next page.
+    zh_Hans: page_token from the previous result, to get the next page.
+    ja_JP: 前回の結果の page_token。次のページを取得する場合に指定します。
+    ko_KR: 이전 결과의 page_token으로, 다음 페이지를 가져올 때 사용합니다.
+  llm_description: page_token from the previous result, to get the next page.
+output_schema:
+  type: object
+  properties:
+    items:
+      type: array
+      items:
+        type: object
+    page_token:
+      type: string
+    success:
+      type: boolean
+      description: True when the tool finished; false when it stopped with an error
+    error:
+      type: string
+      description: Why the tool stopped, empty on success
+extra:
+  python:
+    source: tools/list_wiki_nodes.py

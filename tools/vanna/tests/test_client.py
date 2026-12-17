@@ -16,6 +16,9 @@ from client.vanna import (
 from provider.vanna import VannaProvider
 
 
+RPC_URL = "https://tenant.example/rpc"
+
+
 class VannaClientTest(unittest.TestCase):
     def test_rpc_protocol_and_unicode(self):
         calls = []
@@ -44,7 +47,7 @@ class VannaClientTest(unittest.TestCase):
         messages = [{"role": "user", "content": '客户 "名字"\n是什么？'}]
         with httpx2.Client(transport=httpx2.MockTransport(respond)) as http:
             client = VannaClient(
-                http, "secret-key", "customers", "https://tenant.example:8443/v1/rpc?region=cn"
+                http, "secret-key", "customers", endpoint="https://tenant.example:8443/v1/rpc?region=cn"
             )
             related = client.related_training("客户？")
             self.assertEqual(related.ddl, ["CREATE TABLE 客户(id INT)"])
@@ -85,7 +88,7 @@ class VannaClientTest(unittest.TestCase):
                 )
                 with httpx2.Client(transport=transport) as http:
                     self.assertEqual(
-                        VannaClient(http, "key").training_data()["id"].tolist(), ["one", "two"]
+                        VannaClient(http, "key", endpoint=RPC_URL).training_data()["id"].tolist(), ["one", "two"]
                     )
 
     def test_credential_validation_is_read_only_and_keeps_custom_endpoint(self):
@@ -101,7 +104,7 @@ class VannaClientTest(unittest.TestCase):
 
                 def respond(request, requests=requests):
                     requests.append(request)
-                    return httpx2.Response(200, json={"result": {"organizations": []}})
+                    return httpx2.Response(200, json={"result": {"organizations": ["customers"]}})
 
                 http = httpx2.Client(transport=httpx2.MockTransport(respond))
                 credentials = {"api_key": "secret-key", "base_url": endpoint}
@@ -116,9 +119,8 @@ class VannaClientTest(unittest.TestCase):
                 self.assertEqual(requests[0].headers["Vanna-Key"], "secret-key")
                 self.assertEqual(credentials, {"api_key": "secret-key", "base_url": endpoint})
 
-    def test_default_endpoint_and_preserved_trailing_slash(self):
+    def test_custom_endpoint_preserves_query_and_escapes(self):
         for endpoint, expected in (
-            (None, "https://ask.vanna.ai/rpc"),
             ("https://tenant.example/rpc/?region=eu", "https://tenant.example/rpc/?region=eu"),
             (
                 "https://tenant.example/rpc%2Ftenant/?key=a%2Fb",
@@ -129,7 +131,7 @@ class VannaClientTest(unittest.TestCase):
 
                 def respond(request, expected=expected):
                     self.assertEqual(str(request.url), expected)
-                    return httpx2.Response(200, json={"result": {"organizations": []}})
+                    return httpx2.Response(200, json={"result": {"organizations": ["customers"]}})
 
                 with httpx2.Client(transport=httpx2.MockTransport(respond)) as http:
                     VannaClient(http, "key", endpoint=endpoint).validate_credentials()
@@ -147,7 +149,7 @@ class VannaClientTest(unittest.TestCase):
 
                 with httpx2.Client(transport=httpx2.MockTransport(respond)) as http:
                     client = VannaClient(
-                        http, "secret-key", "private-model", "https://tenant.example:8443/rpc"
+                        http, "secret-key", "private-model", endpoint="https://tenant.example:8443/rpc"
                     )
                     self.assertEqual(
                         client.submit_prompt([{"role": "user", "content": "客户？"}]), "SELECT 1"
@@ -205,10 +207,10 @@ class VannaClientTest(unittest.TestCase):
 
         def respond(request):
             requests.append(request)
-            return httpx2.Response(200, json={"result": {"organizations": []}})
+            return httpx2.Response(200, json={"result": {"organizations": ["customers"]}})
 
         with httpx2.Client(transport=httpx2.MockTransport(respond)) as http:
-            VannaClient(http, "secret-key", "private-model").validate_credentials()
+            VannaClient(http, "secret-key", "private-model", endpoint=RPC_URL).validate_credentials()
             http.get("https://databases.example/sample.sqlite")
         self.assertEqual(requests[0].headers["Vanna-Key"], "secret-key")
         self.assertNotIn("Vanna-Key", requests[1].headers)
@@ -234,7 +236,7 @@ class VannaClientTest(unittest.TestCase):
                     )
                 )
                 with httpx2.Client(transport=transport) as http, self.assertRaises(error_type):
-                    VannaClient(http, "key").add_ddl("CREATE TABLE customers(id INT)")
+                    VannaClient(http, "key", endpoint=RPC_URL).add_ddl("CREATE TABLE customers(id INT)")
 
     def test_malformed_result_data_is_rejected(self):
         cases = [
@@ -249,7 +251,7 @@ class VannaClientTest(unittest.TestCase):
                     lambda request, result=result: httpx2.Response(200, json={"result": result})
                 )
                 with httpx2.Client(transport=transport) as http:
-                    client = VannaClient(http, "key")
+                    client = VannaClient(http, "key", endpoint=RPC_URL)
                     arguments = (
                         [[]]
                         if operation == "submit_prompt"
@@ -273,7 +275,26 @@ class VannaClientTest(unittest.TestCase):
             patch("provider.vanna.httpx2.Client", return_value=http),
             self.assertRaises(ToolProviderCredentialValidationError),
         ):
-            VannaProvider()._validate_credentials({"api_key": "bad-key"})
+            VannaProvider()._validate_credentials({"api_key": "bad-key", "base_url": RPC_URL})
+
+    def test_no_models_means_credentials_are_unusable(self):
+        transport = httpx2.MockTransport(
+            lambda request: httpx2.Response(200, json={"result": {"organizations": []}})
+        )
+        http = httpx2.Client(transport=transport)
+        with (
+            patch("provider.vanna.httpx2.Client", return_value=http),
+            self.assertRaisesRegex(ToolProviderCredentialValidationError, "did not return any models"),
+        ):
+            VannaProvider()._validate_credentials({"api_key": "key", "base_url": RPC_URL})
+
+    def test_rejects_retired_hosted_endpoint(self):
+        for endpoint in ("", "https://ask.vanna.ai/rpc"):
+            with (
+                self.subTest(endpoint=endpoint),
+                self.assertRaisesRegex(ToolProviderCredentialValidationError, "hosted service has shut down"),
+            ):
+                VannaProvider()._validate_credentials({"api_key": "test-key", "base_url": endpoint})
 
     def test_invalid_endpoint_and_non_json_response_fail_clearly(self):
         with httpx2.Client(
@@ -288,7 +309,7 @@ class VannaClientTest(unittest.TestCase):
                 ):
                     VannaClient(http, "key", endpoint=endpoint)
             with self.assertRaises(ValueError):
-                VannaClient(http, "key").validate_credentials()
+                VannaClient(http, "key", endpoint=RPC_URL).validate_credentials()
 
     def test_sql_only_training_can_generate_a_question(self):
         sql = "SELECT count(*) FROM customers"
@@ -303,7 +324,7 @@ class VannaClientTest(unittest.TestCase):
             return httpx2.Response(200, json={"result": {"data": "How many customers?"}})
 
         with httpx2.Client(transport=httpx2.MockTransport(respond)) as http:
-            self.assertEqual(VannaClient(http, "key").question_for_sql(sql), "How many customers?")
+            self.assertEqual(VannaClient(http, "key", endpoint=RPC_URL).question_for_sql(sql), "How many customers?")
 
 
 class VannaPromptTest(unittest.TestCase):

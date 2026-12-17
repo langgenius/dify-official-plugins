@@ -1,4 +1,5 @@
 import logging
+import os
 from collections.abc import Generator
 
 import requests
@@ -13,6 +14,14 @@ from dify_plugin.entities.datasource import (
 from dify_plugin.interfaces.datasource.online_drive import OnlineDriveDatasource
 
 logger = logging.getLogger(__name__)
+
+# Python 3.12's mimetypes has no built-in entry for the Office Open XML formats. On a runtime
+# without a system MIME database these files would be reported as application/octet-stream.
+_OFFICE_MIME_TYPES = {
+    ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+}
 
 
 class BoxDataSource(OnlineDriveDatasource):
@@ -126,7 +135,7 @@ class BoxDataSource(OnlineDriveDatasource):
                     "Authentication failed. The access token may have expired. "
                     "Please refresh or reauthorize the connection."
                 ) from e
-            return OnlineDriveBrowseFilesResponse(result=[])
+            raise ValueError(f"Failed to browse Box folder: {str(e)}") from e
 
     def _download_file(self, request: OnlineDriveDownloadFileRequest) -> Generator[DatasourceMessage, None, None]:
         credentials = self.runtime.credentials
@@ -224,4 +233,6 @@ class BoxDataSource(OnlineDriveDatasource):
         """Determine MIME type from file extension."""
         import mimetypes
         mime_type, _ = mimetypes.guess_type(filename)
+        if not mime_type:
+            mime_type = _OFFICE_MIME_TYPES.get(os.path.splitext(filename)[1].lower())
         return mime_type or "application/octet-stream"

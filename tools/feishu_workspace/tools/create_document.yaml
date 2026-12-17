@@ -1,0 +1,75 @@
+identity:
+  name: feishu_create_document
+  author: langgenius
+  label:
+    en_US: Create Document
+    zh_Hans: 创建文档
+    ja_JP: ドキュメントを作成
+    ko_KR: 문서 생성
+description:
+  human:
+    en_US: Create a Feishu document, optionally with text
+    zh_Hans: 创建飞书文档，可附带正文
+    ja_JP: Feishu ドキュメントを作成（本文の指定も可能）
+    ko_KR: Feishu 문서 생성(텍스트 포함 가능)
+  llm: Create a new Feishu docx document owned by the user, optionally with plain-text content (one paragraph per line).
+parameters:
+- name: title
+  type: string
+  required: true
+  form: llm
+  label:
+    en_US: Title
+    zh_Hans: 标题
+    ja_JP: タイトル
+    ko_KR: 제목
+  human_description:
+    en_US: Document title.
+    zh_Hans: Document title.
+    ja_JP: ドキュメントのタイトル。
+    ko_KR: 문서 제목입니다.
+  llm_description: Document title.
+- name: content
+  type: string
+  required: false
+  form: llm
+  label:
+    en_US: Content
+    zh_Hans: 正文
+    ja_JP: 内容
+    ko_KR: 내용
+  human_description:
+    en_US: Optional plain text; each line becomes a paragraph.
+    zh_Hans: Optional plain text; each line becomes a paragraph.
+    ja_JP: 任意。プレーンテキスト。各行が 1 つの段落になります。
+    ko_KR: 일반 텍스트입니다(선택 사항). 각 줄이 하나의 단락이 됩니다.
+  llm_description: Optional plain text; each line becomes a paragraph.
+- name: folder
+  type: string
+  required: false
+  form: llm
+  label:
+    en_US: Folder
+    zh_Hans: 文件夹
+    ja_JP: フォルダ
+    ko_KR: 폴더
+  human_description:
+    en_US: 'Optional folder URL (…/drive/folder/<token>) or folder token. Default: the owner''s root folder.'
+    zh_Hans: 'Optional folder URL (…/drive/folder/<token>) or folder token. Default: the owner''s root folder.'
+    ja_JP: 任意。フォルダの URL（…/drive/folder/<token>）またはフォルダ token。デフォルト：所有者のルートフォルダ。
+    ko_KR: '폴더 URL(…/drive/folder/<token>) 또는 폴더 토큰입니다(선택 사항). 기본값: 소유자의 루트 폴더.'
+  llm_description: 'Optional folder URL (…/drive/folder/<token>) or folder token. Default: the owner''s root folder.'
+output_schema:
+  type: object
+  properties:
+    document_id:
+      type: string
+    success:
+      type: boolean
+      description: True when the tool finished; false when it stopped with an error
+    error:
+      type: string
+      description: Why the tool stopped, empty on success
+extra:
+  python:
+    source: tools/create_document.py

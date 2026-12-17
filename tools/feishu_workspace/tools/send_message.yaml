@@ -1,0 +1,78 @@
+identity:
+  name: feishu_send_message
+  author: langgenius
+  label:
+    en_US: Send Message
+    zh_Hans: 发送消息
+    ja_JP: メッセージを送信
+    ko_KR: 메시지 보내기
+description:
+  human:
+    en_US: Send a text message to a chat or a person (as the signed-in user)
+    zh_Hans: 以当前用户身份向群聊或个人发送文本消息
+    ja_JP: チャットまたは個人にテキストメッセージを送信（サインイン中のユーザーとして）
+    ko_KR: 채팅 또는 개인에게 텍스트 메시지 보내기(로그인한 사용자로서)
+  llm: Send a Feishu text message. With per-user sign-in it is sent as the user; with app identity as the bot. Only send what the user asked to send.
+parameters:
+- name: receive_id
+  type: string
+  required: true
+  form: llm
+  label:
+    en_US: Recipient
+    zh_Hans: 接收者
+    ja_JP: 受信者
+    ko_KR: 수신자
+  human_description:
+    en_US: Chat ID, open_id, email, user_id or union_id of the recipient.
+    zh_Hans: Chat ID, open_id, email, user_id or union_id of the recipient.
+    ja_JP: 受信者のチャット ID、open_id、email、user_id または union_id。
+    ko_KR: 수신자의 채팅 ID, open_id, email, user_id 또는 union_id입니다.
+  llm_description: Chat ID, open_id, email, user_id or union_id of the recipient.
+- name: receive_id_type
+  type: string
+  required: false
+  form: llm
+  label:
+    en_US: Recipient type
+    zh_Hans: 接收者类型
+    ja_JP: 受信者の種類
+    ko_KR: 수신자 유형
+  human_description:
+    en_US: 'What receive_id is: chat_id (default), open_id, email, user_id or union_id.'
+    zh_Hans: 'What receive_id is: chat_id (default), open_id, email, user_id or union_id.'
+    ja_JP: receive_id の種類：chat_id（デフォルト）、open_id、email、user_id または union_id。
+    ko_KR: 'receive_id의 유형입니다: chat_id(기본값), open_id, email, user_id 또는 union_id.'
+  llm_description: 'What receive_id is: chat_id (default), open_id, email, user_id or union_id.'
+  default: chat_id
+- name: text
+  type: string
+  required: true
+  form: llm
+  label:
+    en_US: Text
+    zh_Hans: 内容
+    ja_JP: テキスト
+    ko_KR: 텍스트
+  human_description:
+    en_US: Message text.
+    zh_Hans: Message text.
+    ja_JP: メッセージのテキスト。
+    ko_KR: 메시지 텍스트입니다.
+  llm_description: Message text.
+output_schema:
+  type: object
+  properties:
+    message_id:
+      type: string
+    chat_id:
+      type: string
+    success:
+      type: boolean
+      description: True when the tool finished; false when it stopped with an error
+    error:
+      type: string
+      description: Why the tool stopped, empty on success
+extra:
+  python:
+    source: tools/send_message.py

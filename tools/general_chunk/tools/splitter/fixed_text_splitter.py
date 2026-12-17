@@ -48,7 +48,7 @@ class FixedRecursiveCharacterTextSplitter(EnhanceRecursiveCharacterTextSplitter)
     def __init__(self, fixed_separator: str = "\n\n", separators: Optional[list[str]] = None, **kwargs: Any):
         """Create a new TextSplitter."""
         super().__init__(**kwargs)
-        self._fixed_separator = codecs.decode(fixed_separator, "unicode_escape") 
+        self._fixed_separator = codecs.decode(fixed_separator.encode("raw_unicode_escape"), "unicode_escape")
         self._separators = separators or ["\n\n", "\n", " ", ""]
 
     def split_text(self, text: str) -> list[str]:
@@ -66,7 +66,9 @@ class FixedRecursiveCharacterTextSplitter(EnhanceRecursiveCharacterTextSplitter)
             else:
                 final_chunks.append(chunk)
 
-        return final_chunks
+        # Consecutive (or leading/trailing) separators yield empty chunks, which
+        # embedding models reject. Drop them here so indexing does not fail.
+        return [chunk for chunk in final_chunks if chunk and chunk.strip()]
 
     def recursive_split_text(self, text: str) -> list[str]:
         """Split incoming text and return chunks."""

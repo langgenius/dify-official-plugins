@@ -1,4 +1,7 @@
+- qwen4-max
+- qwen4-35b-a3b
 - qwen3.8-max
+- qwen3.8-max-0902
 - qwen3.8-flash
 - qwen3.7-max
 - qwen3.7-plus
@@ -16,6 +19,7 @@
 - kimi-k2.5
 - deepseek-v4-pro
 - deepseek-v4.1-flash
+- deepseek-v4.1-flash-1017
 - deepseek-v4-flash-0731
 - glm-5.2
 - glm-5.1

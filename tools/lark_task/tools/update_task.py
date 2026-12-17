@@ -1,14 +1,14 @@
 from typing import Any, Generator
 from dify_plugin.entities.tool import ToolInvokeMessage
 from dify_plugin import Tool
-from tools.lark_api_utils import LarkRequest
+from tools.lark_api_utils import SignInAware, LarkRequest
 
 
-class UpdateTaskTool(Tool):
+class UpdateTaskTool(SignInAware, Tool):
     def _invoke(self, tool_parameters: dict[str, Any]) -> Generator[ToolInvokeMessage, None, None]:
         app_id = self.runtime.credentials.get("app_id")
         app_secret = self.runtime.credentials.get("app_secret")
-        client = LarkRequest(app_id, app_secret)
+        client = LarkRequest.for_tool(self)
         task_guid = tool_parameters.get("task_guid")
         summary = tool_parameters.get("summary")
         start_time = tool_parameters.get("start_time")

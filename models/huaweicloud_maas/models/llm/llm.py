@@ -17,18 +17,26 @@ class HuaweiCloudMaasLargeLanguageModel(OAICompatLargeLanguageModel):
     _THINKING_PATH_VLLM = "chat_template_kwargs.enable_thinking.true"
     _THINK_PATTERN = re.compile(r"<think>(.*?)</think>", re.DOTALL | re.IGNORECASE)
 
+    # Kept for customizable models that reuse a built-in model name.
     thinking_mapping = {
         "qwen3-32b": _THINKING_PATH_VLLM,
         "qwen3-30b-a3b": _THINKING_PATH_VLLM,
         "glm-5.1": _THINKING_PATH_XDS,
         "glm-5.2": _THINKING_PATH_XDS,
         "glm-5.2-arkts-spark": _THINKING_PATH_XDS,
+        "glm-5.3": _THINKING_PATH_XDS,
         "kimi-k2.6": _THINKING_PATH_XDS,
         "deepseek-v4-flash": _THINKING_PATH_XDS,
         "deepseek-v4.1-flash": _THINKING_PATH_XDS,
+        "deepseek-v4.1-flash-1017": _THINKING_PATH_XDS,
         "openpangu-2.0-flash": _THINKING_PATH_XDS,
         "openpangu-2.0-pro": _THINKING_PATH_XDS,
     }
+
+    # Models whose thinking is always on (thinking.type=disabled is rejected/ignored)
+    # and whose depth is tuned via top-level ``reasoning_effort`` instead.
+    _ALWAYS_THINKING_MODELS = frozenset({"glm-5.3", "glm-5.4"})
+    _REASONING_EFFORT_OPTIONS = frozenset({"low", "high", "max"})
 
     def _invoke(
         self,
@@ -45,7 +53,9 @@ class HuaweiCloudMaasLargeLanguageModel(OAICompatLargeLanguageModel):
         self._add_function_call(model, credentials)
 
         enable_thinking = model_parameters.pop("enable_thinking", None)
-        if enable_thinking is not None:
+        if model in self._ALWAYS_THINKING_MODELS:
+            self._apply_reasoning_effort(model_parameters)
+        elif enable_thinking is not None:
             path = HuaweiCloudMaasLargeLanguageModel.thinking_mapping.get(
                 model, HuaweiCloudMaasLargeLanguageModel._THINKING_PATH_XDS
             ).split(".")
@@ -64,6 +74,20 @@ class HuaweiCloudMaasLargeLanguageModel(OAICompatLargeLanguageModel):
         return super()._invoke(
             model, credentials, prompt_messages, model_parameters, tools, stop, stream
         )
+
+    def _apply_reasoning_effort(self, model_parameters: dict) -> None:
+        # Never send thinking.type=disabled; an old saved enable_thinking=False is dropped above.
+        model_parameters["thinking"] = {"type": "enabled"}
+        reasoning_effort = model_parameters.pop("reasoning_effort", None)
+        if reasoning_effort is None or reasoning_effort == "":
+            return  # let the server use its default effort
+        reasoning_effort = str(reasoning_effort).strip().lower()
+        if reasoning_effort not in self._REASONING_EFFORT_OPTIONS:
+            raise ValueError(
+                f"Invalid reasoning_effort '{reasoning_effort}', "
+                f"expected one of: {', '.join(sorted(self._REASONING_EFFORT_OPTIONS))}"
+            )
+        model_parameters["reasoning_effort"] = reasoning_effort
 
     def validate_credentials(self, model: str, credentials: dict) -> None:
         self._add_custom_parameters(model, credentials)

@@ -1,0 +1,34 @@
+identity:
+  name: get_approval_request
+  author: langgenius
+  label:
+    en_US: Get Approval Request
+    zh_Hans: 查看审批实例
+    ja_JP: 承認申請を表示
+    ko_KR: 결재 요청 보기
+description:
+  human:
+    en_US: Status, form and progress of an approval request.
+    zh_Hans: 查看审批实例的状态、表单和进度。
+    ja_JP: 承認申請の状態・フォーム・進捗を表示します。
+    ko_KR: 결재 요청의 상태, 양식, 진행 상황을 봅니다.
+  llm: 'Get an approval request: status, form values, approval steps and their tasks.'
+parameters:
+- name: instance_code
+  type: string
+  required: true
+  form: llm
+  label:
+    en_US: Approval request
+    zh_Hans: 审批实例
+    ja_JP: 承認申請
+    ko_KR: 결재 요청
+  human_description:
+    en_US: Instance code of the approval request.
+    zh_Hans: 审批实例 Code。
+    ja_JP: 承認申請のインスタンスコード。
+    ko_KR: 결재 요청의 인스턴스 코드.
+  llm_description: instance_code of the approval request (from List Approval Tasks or List Approval Requests).
+extra:
+  python:
+    source: tools/get_approval_request.py

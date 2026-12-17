@@ -18,9 +18,10 @@ class JSONReplaceTool(Tool):
         query = tool_parameters.get("query", "")
         if not query:
             yield self.create_text_message("Invalid parameter query")
-        replace_value = tool_parameters.get("replace_value", "")
-        if not replace_value:
+        replace_value = tool_parameters.get("replace_value")
+        if replace_value is None:
             yield self.create_text_message("Invalid parameter replace_value")
+            return
         replace_model = tool_parameters.get("replace_model", "")
         if not replace_model:
             yield self.create_text_message("Invalid parameter replace_model")
@@ -56,7 +57,7 @@ class JSONReplaceTool(Tool):
                         new_value = json.loads(new_value)
                     except json.JSONDecodeError:
                         return "Cannot decode replace value to json object"
-                match.full_path.update(input_data, new_value)
+                input_data = match.full_path.update(input_data, new_value)
             return json.dumps(input_data, ensure_ascii=ensure_ascii)
         except Exception as e:
             return str(e)
@@ -95,7 +96,7 @@ class JSONReplaceTool(Tool):
                     return "Cannot decode replace value to json object"
             matches = expr.find(input_data)
             for match in matches:
-                match.full_path.update(input_data, replace_value)
+                input_data = match.full_path.update(input_data, replace_value)
             return json.dumps(input_data, ensure_ascii=ensure_ascii)
         except Exception as e:
             return str(e)

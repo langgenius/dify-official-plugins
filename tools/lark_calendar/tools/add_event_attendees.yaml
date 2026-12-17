@@ -2,6 +2,8 @@ description:
   human:
     en_US: Add Event Attendees
     zh_Hans: 添加日程参会人
+    ja_JP: 予定の参加者を追加
+    ko_KR: 일정 참석자 추가
   llm: A tool for adding attendees to events in Lark. (在 Lark 中添加日程参会人)
 extra:
   python:
@@ -11,20 +13,25 @@ identity:
   label:
     en_US: Add Event Attendees
     zh_Hans: 添加日程参会人
+    ja_JP: 予定の参加者を追加
+    ko_KR: 일정 참석자 추가
   name: add_event_attendees
 parameters:
 - form: llm
   human_description:
-    en_US: 'The ID of the event, which will be returned when the event is created.
-      For example: fb2a6406-26d6-4c8d-a487-6f0246c94d2f_0.
+    en_US: 'The ID of the event, which will be returned when the event is created. For example: fb2a6406-26d6-4c8d-a487-6f0246c94d2f_0.
 
       '
     zh_Hans: '创建日程时会返回日程 ID。例如: fb2a6406-26d6-4c8d-a487-6f0246c94d2f_0。
 
       '
+    ja_JP: 予定の ID。予定の作成時に返されます。例：fb2a6406-26d6-4c8d-a487-6f0246c94d2f_0。
+    ko_KR: '일정 ID로, 일정을 생성할 때 반환됩니다. 예: fb2a6406-26d6-4c8d-a487-6f0246c94d2f_0.'
   label:
     en_US: Event ID
     zh_Hans: 日程 ID
+    ja_JP: 予定 ID
+    ko_KR: 일정 ID
   llm_description: '日程 ID，创建日程时会返回日程 ID。例如: fb2a6406-26d6-4c8d-a487-6f0246c94d2f_0。
 
     '
@@ -34,16 +41,19 @@ parameters:
 - default: true
   form: form
   human_description:
-    en_US: 'Whether to send a Bot notification to attendees. true: send, false: do
-      not send.
+    en_US: 'Whether to send a Bot notification to attendees. true: send, false: do not send.
 
       '
     zh_Hans: '是否给参与人发送 Bot 通知，true: 发送，false: 不发送。
 
       '
+    ja_JP: 参加者にボット通知を送信するかどうか。true：送信する、false：送信しない。
+    ko_KR: '참석자에게 봇 알림을 보낼지 여부입니다. true: 전송, false: 전송 안 함.'
   label:
     en_US: Need Notification
     zh_Hans: 是否需要通知
+    ja_JP: 通知の要否
+    ko_KR: 알림 필요 여부
   llm_description: '是否给参与人发送 Bot 通知，true: 发送，false: 不发送。
 
     '
@@ -54,9 +64,13 @@ parameters:
   human_description:
     en_US: The list of attendee emails or phone numbers, separated by commas.
     zh_Hans: 日程参会人邮箱或者手机号列表，使用逗号分隔。
+    ja_JP: 参加者のメールアドレスまたは電話番号のリスト（カンマ区切り）。
+    ko_KR: 참석자 이메일 또는 전화번호 목록으로, 쉼표로 구분합니다.
   label:
     en_US: Attendee Phone or Email
     zh_Hans: 参会人电话或邮箱
+    ja_JP: 参加者の電話番号またはメールアドレス
+    ko_KR: 참석자 전화번호 또는 이메일
   llm_description: 日程参会人邮箱或者手机号列表，使用逗号分隔。
   name: attendee_phone_or_email
   required: true

@@ -13,3 +13,4 @@ pricing:
   currency: USD
 features:
   - vision
+deprecated: true

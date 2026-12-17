@@ -1,0 +1,38 @@
+identity:
+  name: feishu_current_user
+  author: langgenius
+  label:
+    en_US: Who Am I
+    zh_Hans: 当前登录账号
+    ja_JP: 現在のアカウント
+    ko_KR: 내 계정 확인
+description:
+  human:
+    en_US: Show which Feishu account the tools act as (signs the user in if needed)
+    zh_Hans: 显示工具以哪个飞书账号操作（如需会先登录）
+    ja_JP: ツールがどの Feishu アカウントとして操作するかを表示（必要に応じてユーザーをサインインさせます）
+    ko_KR: 도구가 어떤 Feishu 계정으로 작업하는지 표시(필요하면 사용자 로그인 진행)
+  llm: Show which Feishu / Lark account the tools act as. Call it when the user wants to sign in, or to check the account.
+parameters: []
+output_schema:
+  type: object
+  properties:
+    identity:
+      type: string
+    name:
+      type: string
+    email:
+      type: string
+    open_id:
+      type: string
+    union_id:
+      type: string
+    success:
+      type: boolean
+      description: True when the tool finished; false when it stopped with an error
+    error:
+      type: string
+      description: Why the tool stopped, empty on success
+extra:
+  python:
+    source: tools/current_user.py

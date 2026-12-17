@@ -5,6 +5,7 @@ from werkzeug import Request, Response
 from dify_plugin import Endpoint
 from slack_sdk import WebClient
 from slack_sdk.errors import SlackApiError
+from slack_sdk.signature import SignatureVerifier
 from markdown_to_mrkdwn import SlackMarkdownConverter
 
 converter = SlackMarkdownConverter()
@@ -15,6 +16,16 @@ class SlackEndpoint(Endpoint):
         """
         Invokes the endpoint with the given request.
         """
+        signing_secret = settings.get("signing_secret")
+        try:
+            verified = signing_secret and SignatureVerifier(signing_secret).is_valid_request(
+                body=r.get_data(), headers=r.headers
+            )
+        except (TypeError, ValueError, OverflowError):
+            verified = False
+        if not verified:
+            return Response("Invalid Slack request signature", status=401)
+
         retry_num = r.headers.get("X-Slack-Retry-Num")
         if (not settings.get("allow_retry") and (r.headers.get("X-Slack-Retry-Reason") == "http_timeout" or ((retry_num is not None and int(retry_num) > 0)))):
             return Response(status=200, response="ok")
@@ -64,7 +75,7 @@ class SlackEndpoint(Endpoint):
                             )
                             return Response(
                                 status=200,
-                                response=json.dumps(result),
+                                response=json.dumps(result.data),
                                 content_type="application/json"
                             )
                         except SlackApiError as e:

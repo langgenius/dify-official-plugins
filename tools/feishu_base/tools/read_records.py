@@ -2,14 +2,14 @@ from collections.abc import Generator
 from typing import Any
 from dify_plugin.entities.tool import ToolInvokeMessage
 from dify_plugin import Tool
-from tools.feishu_api_utils import FeishuRequest
+from tools.feishu_api_utils import SignInAware, FeishuRequest
 
 
-class ReadRecordsTool(Tool):
+class ReadRecordsTool(SignInAware, Tool):
     def _invoke(self, tool_parameters: dict[str, Any]) -> Generator[ToolInvokeMessage, None, None]:
         app_id = self.runtime.credentials.get("app_id")
         app_secret = self.runtime.credentials.get("app_secret")
-        client = FeishuRequest(app_id, app_secret)
+        client = FeishuRequest.for_tool(self)
         app_token = tool_parameters.get("app_token")
         table_id = tool_parameters.get("table_id")
         table_name = tool_parameters.get("table_name")

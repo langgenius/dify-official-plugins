@@ -8,8 +8,6 @@ import pandas as pd
 import sqlparse
 from pydantic import BaseModel
 
-DEFAULT_ENDPOINT = "https://ask.vanna.ai/rpc"
-
 
 class TextResult(BaseModel):
     data: str
@@ -34,10 +32,10 @@ class VannaClient:
     """The RPC operations used by the Dify plugin, without the Vanna SDK."""
 
     def __init__(
-        self, http: httpx2.Client, api_key: str, model: str = "", endpoint: str | None = None
+        self, http: httpx2.Client, api_key: str, model: str = "", *, endpoint: str
     ):
         self.http = http
-        url = httpx2.URL(endpoint or DEFAULT_ENDPOINT)
+        url = httpx2.URL(endpoint)
         if url.scheme not in {"http", "https"} or not url.host:
             raise ValueError("Vanna endpoint must be an HTTP or HTTPS URL")
         self.endpoint = url
@@ -79,7 +77,8 @@ class VannaClient:
         return result
 
     def validate_credentials(self) -> None:
-        self.call("list_my_models", [], Models)
+        if not self.call("list_my_models", [], Models).organizations:
+            raise ValueError("The Vanna RPC server did not return any models. Check the API key and model access.")
 
     def related_training(self, question: str) -> TrainingData:
         return self.call("get_related_training_data", [{"question": question}], TrainingData)

@@ -23,7 +23,7 @@ extra:
 credentials_for_provider:
     aistudio_access_token:
         type: secret-input
-        required: true
+        required: false
         label:
             en_US: AI Studio Access Token
             zh_Hans: 星河社区访问令牌
@@ -31,8 +31,8 @@ credentials_for_provider:
             en_US: AI Studio Access Token
             zh_Hans: 请输入您的星河社区访问令牌
         help:
-            en_US: Get your AI Studio access token
-            zh_Hans: 获取星河社区访问令牌
+            en_US: Required for models hosted by AI Studio.
+            zh_Hans: 使用星河社区托管模型时必填。
         url: https://aistudio.baidu.com/account/accessToken
     base_url:
         type: text-input
@@ -46,3 +46,24 @@ credentials_for_provider:
         help:
             en_US: Leave empty to use the default PaddleOCR service. Only needed for special gateway scenarios.
             zh_Hans: 留空则使用默认的 PaddleOCR 服务。仅特殊网关场景时需要填写。
+    self_hosted_vl_url:
+        type: text-input
+        required: false
+        label:
+            en_US: Self-hosted PaddleOCR-VL URL
+            zh_Hans: 自部署 PaddleOCR-VL 服务 URL
+        placeholder:
+            en_US: https://ocr.example.com/layout-parsing
+            zh_Hans: https://ocr.example.com/layout-parsing
+        help:
+            en_US: Service URL for the PaddleOCR-VL-1.8 pipeline. The service must be reachable from Dify.
+            zh_Hans: PaddleOCR-VL-1.8 产线的服务 URL，需确保 Dify 可以访问。
+    self_hosted_vl_token:
+        type: secret-input
+        required: false
+        label:
+            en_US: Self-hosted Access Token
+            zh_Hans: 自部署服务访问令牌
+        help:
+            en_US: Supply a token if your self-hosted service requires Bearer authentication.
+            zh_Hans: 自部署服务需要 Bearer 认证时填写。

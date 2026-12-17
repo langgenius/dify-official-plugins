@@ -48,7 +48,7 @@ class StepfunLargeLanguageModel(OAICompatLargeLanguageModel):
     ) -> LLMResult | Generator:
         self._add_custom_parameters(credentials)
         self._add_function_call(model, credentials)
-        if model in {"step-3.7-flash", "step-5-preview"}:
+        if model in {"step-3.7-flash", "step-5-preview", "step-5"}:
             model_parameters = {
                 **model_parameters,
                 "reasoning_format": "deepseek-style",

@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from client.database import connect_database
 from client.vanna import VannaClient, extract_sql, looks_like_sql, metadata_documents, sql_prompt
+from tools._endpoint import get_rpc_endpoint
 
 
 class Parameters(BaseModel):
@@ -39,6 +40,7 @@ class VannaTool(Tool):
         api_key = self.runtime.credentials.get("api_key")
         if not api_key:
             raise ToolProviderCredentialValidationError("Please input api key")
+        endpoint = get_rpc_endpoint(self.runtime.credentials)
         params = Parameters.model_validate(
             {key: value for key, value in tool_parameters.items() if value is not None}
         )
@@ -48,9 +50,7 @@ class VannaTool(Tool):
             raise ValueError("Please input database name, username and port")
 
         with httpx2.Client(timeout=httpx2.Timeout(120, connect=10)) as http:
-            client = VannaClient(
-                http, api_key, params.model, self.runtime.credentials.get("base_url")
-            )
+            client = VannaClient(http, api_key, params.model, endpoint=endpoint)
             with connect_database(params.model_dump(), http) as database:
                 if params.enable_training:
                     if params.reset_training_data:

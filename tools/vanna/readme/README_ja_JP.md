@@ -1,22 +1,5 @@
-# 概要
-Vanna.aiは、ユーザーと複雑なSQLデータベース間のやり取りを簡素化するために設計された、革新的なAI駆動プラットフォームです。
+# Vanna
 
-# 設定
-## APIキーの取得
-1. Vanna.aiでアカウントを作成してログインします。
-2. API KeysからAPIキーをコピーします。
+Vanna のホスト型サービスは終了しました。このプラグインを利用するには、旧 Vanna RPC プロトコルと互換性のあるサーバーが必要です。プラグイン設定で RPC の URL と、モデルへのアクセス権を持つ API キーを入力してください。
 
-## Vanna.AIツールの設定
-1. MarketplaceからVanna.AIをインストールします。
-![](../_assets/vanna_install.png)
-2. ワークフローにVanna.AIノードを追加します。
-3. Vanna.AI APIキーを入力します。
-4. データベース設定を入力します。
-![](../_assets/vanna_configure.png)
-
-## データベース接続
-
-SQLite と DuckDB は、既存のローカルデータベースファイルまたは HTTP(S) ダウンロード URL に対応しています。
-DuckDB は `:memory:`、`md:`、`motherduck:` 接続にも対応しています。
-Microsoft SQL Server では、URL/Host/DSN に ODBC 接続文字列を入力してください。
-プラグイン実行環境には unixODBC と対応する SQL Server ODBC ドライバーが必要です。
+[Vanna migration guide](https://vanna.ai/docs/migration)

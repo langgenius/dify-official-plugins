@@ -3,6 +3,7 @@ label:
   en_US: qwen3.6-flash
 model_type: llm
 features:
+  - structured-output
   - agent-thought
   - tool-call
   - multi-tool-call
@@ -58,7 +59,7 @@ parameter_rules:
       en_US: Whether to hide the thought process.
     required: false
 pricing:
-  input: "0.25"
-  output: "1.5"
+  input: "0.1875"
+  output: "1.125"
   unit: "0.000001"
   currency: USD

@@ -4,8 +4,8 @@ Official StepFun model provider plugin for Dify.
 
 ## Features
 - Provides llm models in Dify.
-- Adds predefined support for `step-5-preview` and `step-3.7-flash`.
-- Supports tool calling, reasoning controls, structured output, and multimodal input for Step 5 Preview and Step 3.7 Flash.
+- Adds predefined support for `step-5`, `step-5-preview`, and `step-3.7-flash`.
+- Supports tool calling, reasoning controls, structured output, and multimodal input for Step 5, Step 5 Preview, and Step 3.7 Flash.
 - Supports predefined model and customizable model configuration.
 
 ## Setup
@@ -26,6 +26,14 @@ Select **Stepfun** as the model provider in Dify, choose an available model, and
 
 ## Privacy
 This plugin sends the inputs required by the selected operation to the upstream service. Review the upstream service's privacy policy before use.
+
+## Step 5
+
+`step-5` supports a 1,048,576-token context window, up to 65,536 output tokens, text/image/video input, streaming and parallel tool calls, and JSON Schema output. Set `reasoning_effort` to `low`, `medium` (recommended), `high`, `xhigh`, or `max`.
+
+Per million tokens, the standard platform charges RMB 7 for uncached input, RMB 0.70 for cached input, and RMB 20 for output. The international platform charges USD 1.00, USD 0.10, and USD 2.70 respectively. Dify's pricing schema records the standard platform's uncached input and output rates.
+
+[Step 5 model specifications](https://platform.stepfun.com/docs/zh/guides/models/step-5) · [Standard pricing](https://platform.stepfun.com/docs/zh/guides/pricing/details) · [International pricing](https://platform.stepfun.ai/docs/en/guides/pricing/details)
 
 ## Step 5 Preview
 

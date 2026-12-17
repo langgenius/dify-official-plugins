@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 import duckdb
 import httpx2
+from dify_plugin.errors.tool import ToolProviderCredentialValidationError
 
 from tools.vanna import VannaTool
 
@@ -67,6 +68,11 @@ class VannaCompatibilityTest(unittest.TestCase):
                 return list(self.tool._invoke(self.parameters | parameters))
         finally:
             http.close()
+
+    def test_tool_rejects_retired_endpoint_before_opening_database(self):
+        tool = VannaTool.from_credentials({"api_key": "key", "base_url": "https://ask.vanna.ai/rpc"})
+        with self.assertRaisesRegex(ToolProviderCredentialValidationError, "hosted service has shut down"):
+            list(tool._invoke({"model": "example", "prompt": "List customers", "url": self.database}))
 
     def test_training_reset_metadata_explicit_training_and_output(self):
         messages = self.invoke(

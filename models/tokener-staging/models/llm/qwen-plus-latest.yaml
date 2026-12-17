@@ -1,0 +1,72 @@
+model: "qwen-plus-latest"
+label:
+  en_US: "qwen-plus-latest"
+  zh_Hans: "qwen-plus-latest"
+model_type: llm
+features:
+  - tool-call
+  - multi-tool-call
+  - stream-tool-call
+  - agent-thought
+  - structured-output
+model_properties:
+  mode: chat
+  context_size: 995904
+parameter_rules:
+  - name: max_tokens
+    use_template: max_tokens
+    type: int
+    default: 8192
+    min: 1
+    max: 32768
+  - name: seed
+    required: false
+    type: int
+    default: 1234
+  - name: enable_search
+    type: boolean
+    default: false
+  - name: enable_thinking
+    required: false
+    type: boolean
+    default: false
+  - name: thinking_budget
+    required: false
+    type: int
+    default: 2048
+    min: 1
+    max: 81920
+  - name: response_format
+    type: string
+    required: false
+    options:
+      - text
+      - json_object
+  - name: json_schema
+    use_template: json_schema
+  - name: temperature
+    use_template: temperature
+    type: float
+    default: 0.3
+    min: 0.0
+    max: 2.0
+  - name: top_p
+    use_template: top_p
+    type: float
+    default: 0.8
+    min: 0.1
+    max: 0.9
+  - name: top_k
+    type: int
+    min: 0
+    max: 99
+  - name: repetition_penalty
+    required: false
+    type: float
+    default: 1.1
+pricing:
+  input: "1.200000"
+  output: "12.000000"
+  unit: "0.000001"
+  currency: "USD"
+deprecated: false
