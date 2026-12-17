@@ -20,6 +20,7 @@ from dify_plugin.entities.model.message import (
 
 MODEL_ALIASES: Mapping[str, str] = MappingProxyType(
     {
+        "deepseek-flash": "DeepSeek-Flash",
         "minimax-m4": "MiniMax-M4",
         "minimax-m4-highspeed": "MiniMax-M4-Highspeed",
         "minimax-m3.1-flash": "MiniMax-M3.1-Flash",
@@ -86,6 +87,17 @@ def generation_options(parameters: Mapping[str, Any], request_model: str) -> Gen
 
     values = dict(parameters)
     default_max_tokens = 131072 if request_model in M3_M4_MODELS else 1024
+    if request_model == "DeepSeek-Flash":
+        effort = values.get("effort") or "high"
+        disabled = effort == "none"
+        values["thinking"] = {"type": "disabled" if disabled else "adaptive"}
+        values["effort"] = None if disabled else effort
+        values.setdefault("exclude_reasoning_tokens", True)
+        default_max_tokens = {"none": 8192, "max": 131072}.get(effort, 65536)
+        # MiniMax fixes top_p when thinking is off and temperature when it is on.
+        values.pop("top_p" if disabled else "temperature", None)
+        values.pop("top_k", None)
+
     raw_max_tokens = next(
         (
             values[name]
