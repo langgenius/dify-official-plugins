@@ -1,0 +1,17 @@
+[project]
+name = "dify-anysearch"
+version = "0.1.0"
+description = "AnySearch web search, source discovery and content extraction for Dify"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "dify-plugin>=0.11.1,<0.12",
+    "httpx>=0.28.1",
+    "pydantic>=2.12",
+]
+
+[dependency-groups]
+dev = ["pytest>=9", "pytest-httpserver>=1.1"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
