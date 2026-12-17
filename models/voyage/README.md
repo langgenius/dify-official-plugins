@@ -6,8 +6,9 @@ This plugin enables Dify to use Voyage text embedding and rerank models.
 
 ## Requirements
 
-`dify_plugin >= 0.10.0` is a hard floor. Earlier SDK releases dropped `input_type`
-between Dify and the plugin, so every search query was embedded with Voyage's
+This plugin requires `dify_plugin>=0.10.2,<0.11.0`.
+SDK releases before 0.10.0 dropped `input_type` between Dify and the plugin,
+so every search query was embedded with Voyage's
 *document* prompt instead of its *query* prompt. Voyage's two prompts are not
 interchangeable and the mismatch costs most of the retrieval quality.
 
