@@ -15,9 +15,11 @@ class RegexExpressionTool(Tool):
         content = tool_parameters.get("content", "")
         if not content:
             yield self.create_text_message("Invalid content")
+            return
         expression = tool_parameters.get("expression", "")
         if not expression:
             yield self.create_text_message("Invalid expression")
+            return
         try:
             result = re.findall(expression, content)
             yield self.create_text_message(str(result))
