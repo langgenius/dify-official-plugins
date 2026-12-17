@@ -110,8 +110,7 @@ METADATA_NETWORKS = (ipaddress.ip_network("100.100.100.200/32"), ipaddress.ip_ne
 NAT64_NETWORK = ipaddress.ip_network("64:ff9b::/96")
 MAX_ATTACHMENT_REDIRECTS = 3
 
-# Anthropic error types for errors the Vertex client raises as a plain APIStatusError:
-# SSE `error` events inside an HTTP 200 stream and status codes it has no class for (e.g. 413).
+# The Vertex client reports mid-stream SSE errors inside an HTTP 200 response.
 CLAUDE_ERROR_TYPE_MAPPING: dict[str, type[InvokeError]] = {
     "invalid_request_error": InvokeBadRequestError,
     "request_too_large": InvokeBadRequestError,
@@ -1863,12 +1862,12 @@ class VertexAiLargeLanguageModel(LargeLanguageModel):
             raise ValueError(f"Got unknown type {message}")
 
     def _transform_invoke_error(self, error: Exception) -> InvokeError:
-        # The Vertex client raises a plain APIStatusError for mid-stream SSE errors (HTTP 200)
-        # and for status codes it has no subclass for, so classify those by error type.
-        if type(error) is anthropic.APIStatusError:
-            invoke_error = CLAUDE_ERROR_TYPE_MAPPING.get(error.type or "") or CLAUDE_STATUS_MAPPING.get(
-                error.status_code
-            )
+        if isinstance(error, anthropic.APIStatusError):
+            # HTTP 413 can arrive as either APIStatusError or its ContentTooLargeError subclass.
+            invoke_error = CLAUDE_STATUS_MAPPING.get(error.status_code)
+            # Leave other SDK subclasses to the dedicated mappings below.
+            if invoke_error is None and type(error) is anthropic.APIStatusError:
+                invoke_error = CLAUDE_ERROR_TYPE_MAPPING.get(error.type or "")
             if invoke_error:
                 return invoke_error(description=f"[vertex_ai] {invoke_error.description}, {error}")
         return super()._transform_invoke_error(error)
