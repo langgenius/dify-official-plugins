@@ -54,18 +54,6 @@ parameter_rules:
     help:
       en_US: Use the Gemini Flex service tier (lower cost, best-effort latency). See https://ai.google.dev/gemini-api/docs/flex-inference
       zh_Hans: 使用 Gemini Flex 服务层级（约半价、尽力而为型延迟）。详见 https://ai.google.dev/gemini-api/docs/flex-inference?hl=zh-cn
-  - name: max_output_tokens
-    type: float
-    required: true
-    default: 32768
-    min: 1
-    max: 32768
-    label:
-        en_US: Output length
-        zh_Hans: 输出长度
-    help:
-      en_US: Maximum number of tokens in response
-      zh_Hans: 最大生成 tokens 数
 # https://ai.google.dev/gemini-api/docs/pricing#gemini-2.5-flash-image
 pricing:
   input: '0.30'
