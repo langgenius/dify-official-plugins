@@ -318,7 +318,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
-    { name = "atlassian-python-api", specifier = ">=5.0.4" },
+    { name = "atlassian-python-api", specifier = ">=5.0.6" },
     { name = "cryptography", specifier = ">=42.0.0" },
     { name = "dify-plugin", specifier = "==0.10.2" },
     { name = "markdown", specifier = ">=3.5" },
