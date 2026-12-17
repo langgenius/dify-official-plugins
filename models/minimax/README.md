@@ -19,3 +19,12 @@ The [Messages API](https://platform.minimax.cn/docs/api-reference/text-anthropic
 The M3 and M4 series accept text, images and video. Their default output budget is 128K tokens. Set a lower limit explicitly to cap generation costs.
 The plugin uses [mainland standard prices](https://platform.minimax.cn/docs/pricing/overview) in RMB.
 M3 estimates use the first input tier. Requests above 512K input tokens cost twice that rate.
+
+## DeepSeek-Flash
+
+Use your M Plan subscription key or pay-as-you-go API key in the API Key field with the matching MiniMax endpoint.
+[DeepSeek-Flash](https://platform.minimax.io/docs/guides/text-models-matrix) accepts text and images and uses the same request metadata settings as MiniMax models.
+Select `none` to turn thinking off and adjust temperature, or choose an effort level to adjust top_p.
+The plugin estimates costs using [mainland peak rates](https://platform.minimax.cn/docs/pricing/overview) of RMB 2 per million input tokens and RMB 8 per million output tokens.
+Off-peak rates are RMB 1 and RMB 4.
+[International rates](https://platform.minimax.io/docs/pricing/overview) are USD 0.30 and USD 1.20 at peak, or USD 0.15 and USD 0.60 off peak.

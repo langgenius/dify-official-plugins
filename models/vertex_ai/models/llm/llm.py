@@ -7,6 +7,7 @@ import logging
 import socket
 import time
 from collections.abc import Generator, Mapping, Sequence
+from decimal import Decimal
 from typing import Any, Optional, Union, cast
 from urllib.parse import urljoin, urlsplit
 
@@ -54,6 +55,9 @@ from google import genai
 from google.api_core import exceptions
 from google.genai import types
 from google.oauth2 import service_account
+
+GEMINI_4_XHIGH = {"gemini-4-neon", "gemini-4-hydrogen"}
+GEMINI_4_MODELS = {"gemini-4-argon", "gemini-4-carbon"} | GEMINI_4_XHIGH
 
 GLOBAL_ONLY_MODELS_DEFAULT = [
     "gemini-2.5-computer-use-preview-10-2025",
@@ -1192,6 +1196,15 @@ class VertexAiLargeLanguageModel(LargeLanguageModel):
         except Exception as ex:
             raise CredentialsValidateFailedError(str(ex))
 
+    def _gemini_location(self, model: str, credentials: dict) -> str:
+        if model in self._get_global_only_models(credentials):
+            return "global"
+        if model in GEMINI_4_MODELS and credentials.get("vertex_location") not in {"us", "eu"}:
+            return "global"
+        if "preview" in model:
+            return "us-central1"
+        return credentials["vertex_location"]
+
     def _get_global_only_models(self, credentials: dict) -> list[str]:
         if not "vertex_global_models" in credentials:
             return GLOBAL_ONLY_MODELS_DEFAULT
@@ -1280,8 +1293,8 @@ class VertexAiLargeLanguageModel(LargeLanguageModel):
         :return: full response or stream response chunk generator result
         """
         config_kwargs = model_parameters.copy()
-        if model == "gemini-3.8-flash":
-            # Gemini 3.8 uses thinking levels instead of budgets or sampling controls.
+        if model == "gemini-3.8-flash" or model in GEMINI_4_MODELS:
+            # These models use thinking levels instead of budgets or sampling controls.
             for unsupported in (
                 "temperature", "top_p", "top_k", "frequency_penalty",
                 "presence_penalty", "candidate_count", "thinking_budget",
@@ -1331,7 +1344,6 @@ class VertexAiLargeLanguageModel(LargeLanguageModel):
         if model in IMAGE_GENERATION_MODELS:
             thinking_config = {}
         if thinking_config:
-            # Handle thinking_level conversion for Gemini 3
             thinking_level_str = thinking_config.get("thinking_level")
             if isinstance(thinking_level_str, str):
                 # Build level_map dynamically to handle SDK version differences
@@ -1345,7 +1357,13 @@ class VertexAiLargeLanguageModel(LargeLanguageModel):
                 if hasattr(types.ThinkingLevel, "HIGH"):
                     level_map["High"] = types.ThinkingLevel.HIGH
 
-                if thinking_level_str in level_map:
+                if thinking_level_str == "Xhigh" and model in GEMINI_4_XHIGH:
+                    # google-genai 2.x lacks the XHIGH enum. Preserve other thinking settings.
+                    thinking_config.pop("thinking_level")
+                    config_kwargs["http_options"] = types.HttpOptions(
+                        extra_body={"generationConfig": {"thinkingConfig": {"thinkingLevel": "XHIGH"}}}
+                    )
+                elif thinking_level_str in level_map:
                     thinking_config["thinking_level"] = level_map[thinking_level_str]
                 else:
                     # Fallback: remove unsupported thinking_level
@@ -1390,13 +1408,7 @@ class VertexAiLargeLanguageModel(LargeLanguageModel):
             else None
         )
         project_id = credentials["vertex_project_id"]
-        global_only_models = self._get_global_only_models(credentials)
-        if model in global_only_models:
-            location = "global"
-        elif "preview" in model:
-            location = "us-central1"
-        else:
-            location = credentials["vertex_location"]
+        location = self._gemini_location(model, credentials)
 
         # Initialize GenAI client
         if service_account_info:
@@ -1493,6 +1505,31 @@ class VertexAiLargeLanguageModel(LargeLanguageModel):
 
         return prompt_tokens, completion_tokens
 
+    def _gemini_usage(
+        self, model: str, credentials: dict, response: types.GenerateContentResponse,
+        prompt_messages: list[PromptMessage], assistant: AssistantPromptMessage,
+    ) -> LLMUsage:
+        # Prefer reported counts, including zero. Local estimates can overcount inline media.
+        metadata = getattr(response, "usage_metadata", None)
+        if metadata is not None:
+            prompt, completion = self._calculate_tokens_from_usage_metadata(metadata)
+        else:
+            prompt = self.get_num_tokens(model, credentials, prompt_messages)
+            completion = self.get_num_tokens(model, credentials, [assistant])
+        usage = self._calc_response_usage(model, credentials, prompt, completion)
+        if model in GEMINI_4_MODELS:
+            # https://cloud.google.com/model-garden/pricing
+            # Regional rates are 10% higher. Cache reads cost 5% of the input rate.
+            if self._gemini_location(model, credentials) != "global":
+                usage.prompt_unit_price *= Decimal("1.1")
+                usage.completion_unit_price *= Decimal("1.1")
+                usage.prompt_price *= Decimal("1.1")
+                usage.completion_price *= Decimal("1.1")
+            cached = getattr(metadata, "cached_content_token_count", None) or 0
+            usage.prompt_price -= cached * usage.prompt_unit_price * usage.prompt_price_unit * Decimal("0.95")
+            usage.total_price = usage.prompt_price + usage.completion_price
+        return usage
+
     def _handle_generate_response(
         self, model: str, credentials: dict, response: types.GenerateContentResponse,
         prompt_messages: list[PromptMessage]
@@ -1572,27 +1609,7 @@ class VertexAiLargeLanguageModel(LargeLanguageModel):
                                 is_thinking = False
                             assistant_prompt_message.content += part.text
 
-        # Prefer Google's reported usage so we don't recompute prompt_tokens
-        # locally on a base64-inlined PDF/audio/video and over-report by orders
-        # of magnitude. Branch on usage_metadata presence (not on token=0) so a
-        # legitimate zero-token reply doesn't silently fall back to the broken
-        # local path.
-        response_usage_metadata = getattr(response, "usage_metadata", None)
-        if response_usage_metadata is not None:
-            prompt_tokens, completion_tokens = self._calculate_tokens_from_usage_metadata(
-                response_usage_metadata
-            )
-        else:
-            # Defensive only — the GenAI SDK always populates usage_metadata on
-            # successful responses, so in practice this branch only fires on
-            # SDK regressions or hand-rolled test fixtures. The local
-            # get_num_tokens path here is itself a known source of inflated
-            # counts on multimodal inputs (see commit message); we preserve it
-            # only because deleting it would be a behaviour regression for
-            # unknown-shape responses.
-            prompt_tokens = self.get_num_tokens(model, credentials, prompt_messages)
-            completion_tokens = self.get_num_tokens(model, credentials, [assistant_prompt_message])
-        usage = self._calc_response_usage(model, credentials, prompt_tokens, completion_tokens)
+        usage = self._gemini_usage(model, credentials, response, prompt_messages, assistant_prompt_message)
         result = LLMResult(model=model, prompt_messages=prompt_messages, message=assistant_prompt_message, usage=usage)
         return result
 
@@ -1625,10 +1642,14 @@ class VertexAiLargeLanguageModel(LargeLanguageModel):
 
             candidate = chunk.candidates[0]
 
-            if not hasattr(candidate, 'content') or not candidate.content or not candidate.content.parts:
-                continue
+            parts = candidate.content.parts if candidate.content else None
+            if not parts:
+                if not candidate.finish_reason:
+                    continue
+                # A final, usage-only event can follow the last text segment.
+                parts = [types.Part()]
 
-            for part in candidate.content.parts:
+            for part_index, part in enumerate(parts):
                 assistant_prompt_message = AssistantPromptMessage(content="", tool_calls=[])
 
                 # Check for function call
@@ -1680,7 +1701,7 @@ class VertexAiLargeLanguageModel(LargeLanguageModel):
                 index += 1
 
                 # Check if this is the final chunk
-                has_finish_reason = hasattr(candidate, "finish_reason") and candidate.finish_reason
+                has_finish_reason = candidate.finish_reason and part_index == len(parts) - 1
 
                 if not has_finish_reason:
                     yield LLMResultChunk(
@@ -1689,21 +1710,9 @@ class VertexAiLargeLanguageModel(LargeLanguageModel):
                         delta=LLMResultChunkDelta(index=index, message=assistant_prompt_message),
                     )
                 else:
-                    # Prefer Google's reported usage (see non-stream handler above
-                    # for rationale). The GenAI SDK only populates
-                    # usage_metadata on the terminal chunk, so we only consult
-                    # it inside this finish-reason branch — no risk of reading
-                    # partial usage from intermediate chunks.
-                    chunk_usage_metadata = getattr(chunk, "usage_metadata", None)
-                    if chunk_usage_metadata is not None:
-                        prompt_tokens, completion_tokens = self._calculate_tokens_from_usage_metadata(
-                            chunk_usage_metadata
-                        )
-                    else:
-                        # Defensive only; same caveat as the non-stream handler.
-                        prompt_tokens = self.get_num_tokens(model, credentials, prompt_messages)
-                        completion_tokens = self.get_num_tokens(model, credentials, [assistant_prompt_message])
-                    usage = self._calc_response_usage(model, credentials, prompt_tokens, completion_tokens)
+                    usage = self._gemini_usage(
+                        model, credentials, chunk, prompt_messages, assistant_prompt_message
+                    )
 
                     # For image responses (list content), skip grounding/reference processing
                     if isinstance(assistant_prompt_message.content, list):
