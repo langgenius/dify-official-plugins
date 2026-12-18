@@ -1,0 +1,36 @@
+name: Plugin tools
+description: Install the pinned Python, uv and Dify CLI toolchain
+inputs:
+  cli:
+    description: Install the packaging CLI
+    default: 'true'
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+      with:
+        python-version: '3.12.14'
+    - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
+      with:
+        version: '0.13.9'
+        enable-cache: 'true'
+        cache-dependency-glob: '*/*/uv.lock'
+    - shell: bash
+      run: uv pip install --system PyYAML==6.0.3 pytest==9.1.1
+    - if: inputs.cli == 'true'
+      uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+      with:
+        path: ${{ runner.temp }}/plugin-bin
+        key: dify-linux-amd64-0.6.18
+    - if: inputs.cli == 'true'
+      shell: bash
+      run: |
+        dir="$RUNNER_TEMP/plugin-bin"
+        mkdir -p "$dir"
+        if ! test -f "$dir/dify"; then
+          curl --retry 3 -fsSL https://github.com/langgenius/dify-plugin-daemon/releases/download/0.6.18/dify-plugin-linux-amd64 -o "$dir/dify"
+        fi
+        echo "5af89a4050b7fdebfa09dd0123be872770d8c627dd42e6c50c2915229c33f498  $dir/dify" | sha256sum -c -
+        chmod +x "$dir/dify"
+        echo "$dir" >> "$GITHUB_PATH"
+        echo "DIFY_CLI_PATH=$dir/dify" >> "$GITHUB_ENV"

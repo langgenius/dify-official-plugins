@@ -1,0 +1,88 @@
+name: Plugin validation
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review, converted_to_draft]
+  merge_group:
+    types: [checks_requested]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: plugin-ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+      count: ${{ steps.plan.outputs.count }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ github.sha }}
+      - uses: ./.github/actions/plugin-tools
+        with:
+          cli: 'false'
+      - name: Validate selection and lock files
+        id: plan
+        env:
+          BASE: ${{ github.event.merge_group.base_sha || github.event.pull_request.base.sha || github.sha }}
+          FULL: ${{ github.event_name == 'workflow_dispatch' }}
+        run: |
+          args=()
+          if [[ "$FULL" == true ]]; then args+=(--all); fi
+          python -m plugin_ci plan --base "$BASE" --github --quick "${args[@]}"
+      - name: Run repository checks
+        if: github.event.pull_request.draft != true
+        run: |
+          python -m unittest discover -s tests/ci
+          python -m pytest -q tests/triggers/test_trigger_hardening.py
+  verify:
+    needs: plan
+    if: github.event.pull_request.draft != true && needs.plan.outputs.count != '0'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+      - uses: ./.github/actions/plugin-tools
+      - name: Test source and packaged runtime
+        env:
+          PLUGINS: ${{ matrix.paths }}
+        run: |
+          read -ra paths <<< "$PLUGINS"
+          python -m plugin_ci check "${paths[@]}"
+  result:
+    name: ${{ github.event.pull_request.draft && 'Plugin quick checks' || 'Plugin CI' }}
+    needs: [plan, verify]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Require every planned check
+        env:
+          PLAN: ${{ needs.plan.result }}
+          COUNT: ${{ needs.plan.outputs.count }}
+          CHECKS: ${{ needs.verify.result }}
+          DRAFT: ${{ github.event.pull_request.draft == true }}
+        run: |
+          [[ "$PLAN" == success && "$COUNT" =~ ^[0-9]+$ ]] || exit 1
+          if [[ "$DRAFT" == true || "$COUNT" == 0 ]]; then
+            [[ "$CHECKS" == skipped ]] || exit 1
+            echo "Full validation not applicable (draft=$DRAFT, plugins=$COUNT)."
+          else
+            [[ "$CHECKS" == success ]] || exit 1
+            echo "All $COUNT plugin checks passed for $GITHUB_SHA."
+          fi

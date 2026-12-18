@@ -3,7 +3,7 @@ import json
 import os
 
 from .check import check_many, quick
-from .plan import git, groups, inventory, plan
+from .plan import git, groups, inventory, plan, validate
 
 
 def main():
@@ -26,6 +26,10 @@ def main():
     else:
         base = args.base or git("merge-base", "origin/main", "HEAD").strip()
         result = plan(base, scaffold=args.action == "notes")
+        if args.all:
+            result["check"] = sorted(map(str, inventory()))
+            for path in inventory():
+                validate(path)
         print(json.dumps(result, indent=2))
         paths = result["check"]
         if args.github:
@@ -36,7 +40,7 @@ def main():
                     + json.dumps(
                         {
                             "include": [
-                                {"group": i, "paths": part}
+                                {"group": i, "paths": " ".join(part)}
                                 for i, part in enumerate(shards)
                             ]
                         }

@@ -32,3 +32,19 @@ A plugin with no suite still has to start successfully.
 
 When moving onto a new SDK minor line at or above 0.11, include the locked SDK version and tested Dify version (e.g. Dify 1.21.0) in `plugin_ci/sdk-exceptions/<manifest-name>.md` for review.
 Do not include credentials.
+
+## Merge gate
+
+The PR workflow validates the simulated merge commit.
+Draft pushes run the quick checks only.
+Marking the PR ready and entering the merge queue each trigger a full run.
+Use the manual workflow on main for an all-plugin regression run.
+
+Observe Plugin CI alongside the legacy jobs for at least seven days and 20 real PRs.
+Compare selected paths, tests, unexpected skips and compute time.
+Fix failures before enforcing the result.
+Then require the GitHub Actions check named **Plugin CI** on main, with one independent approval, dismissal of stale approvals and a squash merge queue limited to one PR per group.
+Leave **Plugin quick checks** informational.
+Remove any legacy required status names at cutover.
+Keep both the PR and merge_group triggers enabled.
+If the queue cannot run, temporarily require up-to-date branches and the same full check.
