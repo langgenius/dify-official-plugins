@@ -1,6 +1,7 @@
 import io
 import logging
 from collections.abc import Generator
+from functools import partial
 from typing import Any
 
 import pandas as pd
@@ -52,14 +53,18 @@ class QAChunkTool(Tool):
         try:
             file_stream = io.BytesIO(file.blob)
 
-            df = pd.read_csv(file_stream, encoding='utf-8')
+            # Keep leading zeros, literal NA values and empty fields as text.
+            read_csv = partial(
+                pd.read_csv, file_stream, dtype=str, keep_default_na=False
+            )
+            df = read_csv(encoding="utf-8")
         except UnicodeDecodeError:
             file_stream.seek(0)
             try:
-                df = pd.read_csv(file_stream, encoding='gbk')
+                df = read_csv(encoding="gbk")
             except Exception as e:
                 file_stream.seek(0)
-                df = pd.read_csv(file_stream, encoding='latin-1')
+                df = read_csv(encoding="latin-1")
         except Exception as e:
             logger.error(f"Get CSV file failed: {e}", exc_info=True)
             yield self.create_text_message(f"Get CSV file failed: {e}")
