@@ -4,6 +4,7 @@ import hashlib
 import http.client
 import json
 import os
+import platform
 import shutil
 import socket
 import subprocess
@@ -15,14 +16,83 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from xml.etree import ElementTree
 
-from .plan import IGNORE, manifest, plugin_path, test_file, validate
+import requests
+from plan import IGNORE, manifest, plugin_path, suites, validate
 
 PYTHON = "3.12"
-PYTEST = "pytest==9.1.1"
+SCRIPT = Path(__file__).resolve().with_name("run.py")
+CLI_URL = "https://github.com/langgenius/dify-plugin-daemon/releases/download/0.6.18/dify-plugin-linux-amd64"
+CLI_SHA = "5af89a4050b7fdebfa09dd0123be872770d8c627dd42e6c50c2915229c33f498"
+
+
+def cli():
+    """Reuse the pinned executable for one job. Local developers may supply a native build."""
+    if not os.getenv("GITHUB_ACTIONS"):
+        local = os.getenv("DIFY_CLI_PATH") or shutil.which("dify")
+        if local:
+            return str(Path(local).resolve())
+    if (sys.platform, platform.machine()) != ("linux", "x86_64"):
+        raise RuntimeError("Set DIFY_CLI_PATH to a native Dify CLI 0.6.18")
+    folder = Path(os.environ.get("RUNNER_TEMP", Path.home() / ".cache")) / "plugin-ci"
+    folder.mkdir(exist_ok=True, parents=True)
+    binary = folder / f"dify-{CLI_SHA}"
+    if not binary.exists():
+        with (
+            requests.get(CLI_URL, stream=True, timeout=90) as response,
+            tempfile.TemporaryDirectory(dir=folder) as temp,
+        ):
+            response.raise_for_status()
+            download = Path(temp) / "dify"
+            with download.open("wb") as f:
+                for chunk in response.iter_content(1024 * 1024):
+                    f.write(chunk)
+            verify_cli(download)
+            download.chmod(0o700)
+            download.replace(binary)
+    verify_cli(binary)
+    return str(binary)
+
+
+def verify_cli(path):
+    if digest(path) != CLI_SHA:
+        raise ValueError("Unexpected Dify CLI SHA-256")
+
+
+def plugin_env(**values):
+    # Keep the script interpreter, workflow output files and release credentials
+    # out of plugin installs, startup and tests.
+    env = {
+        k: v
+        for k, v in os.environ.items()
+        if k
+        not in {
+            "VIRTUAL_ENV",
+            "PYTHONPATH",
+            "UV_PROJECT_ENVIRONMENT",
+            "GEMINI_API_KEY",
+            "GH_TOKEN",
+            "GITHUB_TOKEN",
+            "MARKET_TOKEN",
+            "ACTIONS_RUNTIME_TOKEN",
+            "GITHUB_ENV",
+            "GITHUB_PATH",
+            "GITHUB_OUTPUT",
+            "GITHUB_STATE",
+            "GITHUB_STEP_SUMMARY",
+        }
+    }
+    env.update(values)
+    return env
 
 
 def run(*args, cwd=None, env=None, timeout=900):
-    subprocess.run(args, cwd=cwd, env=env, timeout=timeout, check=True)
+    subprocess.run(
+        args,
+        cwd=cwd,
+        env=env if env is not None else plugin_env(),
+        timeout=timeout,
+        check=True,
+    )
 
 
 def quick(paths):
@@ -80,8 +150,7 @@ def install(package, expected):
             z.extractall(unpack)
         if manifest(unpack) != expected:
             raise ValueError("Unexpected manifest in built plugin")
-        env = dict(
-            os.environ,
+        env = plugin_env(
             UV_PROJECT_ENVIRONMENT=str(root / "runtime"),
             PYTHONDONTWRITEBYTECODE="1",
         )
@@ -100,36 +169,47 @@ def install(package, expected):
         start(unpack, python, env)
 
 
-# Interactive scripts consume CLI arguments / real customer resources, not pytest fixtures.
-MANUAL_SCRIPTS = {
-    "models/opencode-go/test_local.py",
-    "models/opencode-go/test_smoke_live.py",
-    "tests/tools/plivo_verify/test_manual_full_flow.py",
-}
+def ensure_pytest(tmp, env):
+    """Use the plugin's own pytest if available, otherwise install the locked test tools."""
+    if (tmp / "dev/bin/pytest").is_file():
+        return
+    req = tmp / "pytest.txt"
+    run(
+        "uv",
+        "export",
+        "--script",
+        SCRIPT,
+        "--locked",
+        "--prune",
+        "pyyaml",
+        "--prune",
+        "requests",
+        "--quiet",
+        "--output-file",
+        req,
+        env=env,
+    )
+    run(
+        "uv",
+        "pip",
+        "install",
+        "--python",
+        tmp / "dev/bin/python",
+        "--require-hashes",
+        "--no-deps",
+        "-r",
+        req,
+        env=env,
+    )
 
 
-def suites(path):
-    # Always pass explicit files. Some projects configure a narrower pytest testpaths.
-    for root, cwd in [(path, path), (Path("tests") / path, Path("."))]:
-        files = sorted(
-            f.relative_to(cwd)
-            for f in root.rglob("*.py")
-            if test_file(f)
-            and not IGNORE.intersection(f.parts)
-            and str(f) not in MANUAL_SCRIPTS
-        )
-        if files:
-            yield cwd, files
-
-
-def test(path, package, tmp, live=()):
-    env = dict(
-        os.environ,
+def test(path, package, tmp, live=(), key=None):
+    env = plugin_env(
         UV_PROJECT_ENVIRONMENT=str(tmp / "dev"),
         PLUGIN_FILE_PATH=str(package.resolve()),
         PYTHONDONTWRITEBYTECODE="1",
         CI="true",
-        DIFY_CLI_PATH=os.getenv("DIFY_CLI_PATH", shutil.which("dify") or "dify"),
+        DIFY_CLI_PATH=cli(),
     )
     run("uv", "sync", "--all-groups", "--frozen", "--python", PYTHON, cwd=path, env=env)
     run("uv", "pip", "check", "--python", tmp / "dev/bin/python")
@@ -137,17 +217,16 @@ def test(path, package, tmp, live=()):
     cases = [(path, live)] if live else list(suites(path))
     if not cases:
         print(f"{path}: no tests, installation and startup are still required")
+    else:
+        ensure_pytest(tmp, env)
+    if live:
+        if not key:
+            raise ValueError("Required live credential missing")
+        env["GEMINI_API_KEY"] = key
     for cwd, files in cases:
         xml = tmp / "result.xml"
         run(
-            "uv",
-            "run",
-            "--project",
-            path.resolve(),
-            "--frozen",
-            "--with",
-            PYTEST,
-            "python",
+            tmp / "dev/bin/python",
             "-m",
             "pytest",
             "-p",
@@ -179,13 +258,25 @@ def package_plugin(path, tmp, output):
         ignore=shutil.ignore_patterns(*IGNORE, ".env", "*.pyc", "*.difypkg"),
     )
     run(
-        "bash",
-        Path(".github/scripts/export-legacy-requirements.sh").resolve(),
+        "uv",
+        "export",
+        "--project",
         path,
+        "--frozen",
+        "--format",
+        "requirements.txt",
+        "--no-hashes",
+        "--no-header",
+        "--no-annotate",
+        "--no-emit-project",
+        "--no-dev",
+        "--quiet",
+        "--output-file",
+        path / "requirements.txt",
         cwd=source,
     )
     run(
-        os.getenv("DIFY_CLI_PATH", "dify"),
+        cli(),
         "plugin",
         "package",
         path,
