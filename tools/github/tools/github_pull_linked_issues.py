@@ -20,7 +20,7 @@ query ($owner: String!, $repo: String!, $number: Int!, $limit: Int!) {
   repository(owner: $owner, name: $repo) {
     pullRequest(number: $number) {
       closingIssuesReferences(first: $limit) {
-        nodes { number title body state url }
+        nodes { number title body state url author { login } }
       }
     }
   }
@@ -63,7 +63,8 @@ class GithubPullLinkedIssuesTool(Tool):
                 raise InvokeError("; ".join(e.get("message", str(e)) for e in answer["errors"]))
             # An issue in a repository the token cannot read is null.
             nodes = answer["data"]["repository"]["pullRequest"]["closingIssuesReferences"]["nodes"]
-            issues = [node for node in nodes if node]
+            # The author is null for an account that is gone.
+            issues = [node | {"author": (node["author"] or {}).get("login") or ""} for node in nodes if node]
             yield from report(self, json.dumps(issues, ensure_ascii=False, indent=2), issues=issues)
         except InvokeError as e:
             yield from report_failure(self, tool_parameters, f"❌ {e}", issues=[])

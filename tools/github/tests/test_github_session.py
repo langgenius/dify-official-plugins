@@ -22,6 +22,7 @@ PARAMETERS = {
     "query": "q",
     "path": "p",
     "paths": "p",
+    "numbers": "7",
     "pull_number": 7,
     "issue_number": 7,
     "title": "t",

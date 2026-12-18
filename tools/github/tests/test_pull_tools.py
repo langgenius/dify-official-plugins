@@ -19,6 +19,7 @@ from tools.github_pull_detail import GithubPullDetailTool
 from tools.github_pull_files import GithubPullFilesTool
 from tools.github_pull_hunks import GithubPullHunksTool
 from tools.github_path_contributors import GithubPathContributorsTool
+from tools.github_issues_by_number import GithubIssuesByNumberTool
 from tools.github_pull_linked_issues import GithubPullLinkedIssuesTool
 
 PULL = {"owner": "o", "repo": "r", "pull_number": 7}
@@ -271,10 +272,13 @@ def linked(nodes):
 
 def test_linked_issues():
     issue = {"number": 1, "title": "T", "body": "B", "state": "OPEN", "url": "https://x/1"}
-    # GitHub gives null for an issue the token cannot read.
-    text, request = run(GithubPullLinkedIssuesTool, {**PULL, "pull_number": 7.0}, linked([issue, None]))
-    assert request.variables == {"success": True, "issues": [issue], "error": ""}
-    assert json.loads(text) == [issue]
+    gone = {**issue, "number": 2, "author": None}
+    # GitHub gives null for an issue the token cannot read, and for the account of someone who left.
+    reply = linked([{**issue, "author": {"login": "ann"}}, None, gone])
+    text, request = run(GithubPullLinkedIssuesTool, {**PULL, "pull_number": 7.0}, reply)
+    issues = [{**issue, "author": "ann"}, {**gone, "author": ""}]
+    assert request.variables == {"success": True, "issues": issues, "error": ""}
+    assert json.loads(text) == issues
     sent = request.call_args.kwargs["json"]["variables"]
     assert sent == {"owner": "o", "repo": "r", "number": 7, "limit": 10}
 
@@ -397,6 +401,39 @@ def test_path_contributors_looks_at_the_folders_around():
     refused = response(200, {"data": None, "errors": [{"message": "Timeout"}]})
     _, request = run(GithubPathContributorsTool, parameters, [replies[0], refused, refused])
     assert request.variables["success"] and scores(request) == [("ann", 1.0)]
+
+
+def test_issues_by_number():
+    found = {
+        "i0": {"number": 3, "title": "t", "state": "OPEN", "url": "u", "author": {"login": "ann"}},
+        "i1": {},
+        "i2": None,
+        "i3": {"number": 9, "title": "t", "state": "CLOSED", "url": "u", "author": None},
+    }
+    refused = [{"type": "NOT_FOUND", "message": "Could not resolve to an issue or pull request with the number of 5."}]
+    reply = response(200, {"data": {"repository": found}, "errors": refused})
+    _, request = run(GithubIssuesByNumberTool, {"owner": "o", "repo": "r", "numbers": "#3, 4\n5\n9\n3"}, reply)
+    assert [(i["number"], i["author"]) for i in request.variables["issues"]] == [(3, "ann"), (9, "")]
+    sent = request.call_args.kwargs["json"]["variables"]
+    assert sent == {"owner": "o", "repo": "r", "n0": 3, "n1": 4, "n2": 5, "n3": 9}
+
+
+@pytest.mark.parametrize(
+    ("numbers", "reply", "error"),
+    [
+        ("x", [], "Numbers must be whole numbers, one per line"),
+        ("1", response(200, {"data": None, "errors": [{"message": "Timeout"}]}), "❌ Timeout"),
+    ],
+)
+def test_issues_by_number_failing(numbers, reply, error):
+    _, request = run(GithubIssuesByNumberTool, {"owner": "o", "repo": "r", "numbers": numbers}, reply)
+    assert request.variables == {"success": False, "issues": [], "error": error}
+
+
+def test_issues_by_number_without_numbers_asks_nothing():
+    _, request = run(GithubIssuesByNumberTool, {"owner": "o", "repo": "r", "numbers": " "}, [])
+    assert request.variables == {"success": True, "issues": [], "error": ""}
+    assert not request.called
 
 
 def test_path_contributors_without_paths_asks_nothing():

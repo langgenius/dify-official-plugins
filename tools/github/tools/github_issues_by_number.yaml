@@ -1,0 +1,98 @@
+description:
+  human:
+    en_US: Get issues by their numbers, leaving out pull requests and numbers that do not exist
+    pt_BR: Obter issues pelos números, deixando de fora pull requests e números que não existem
+    zh_Hans: 按编号获取 Issue，跳过 Pull Request 和不存在的编号
+  llm: A tool to get issues of a repository by their numbers, each with its title, state, URL and author
+extra:
+  python:
+    source: tools/github_issues_by_number.py
+identity:
+  author: langgenius
+  icon: icon.svg
+  label:
+    en_US: Get Issues by Number
+    pt_BR: Obter Issues por Número
+    zh_Hans: 按编号获取Issue
+  name: github_issues_by_number
+parameters:
+  - form: llm
+    human_description:
+      en_US: The account owner of the repository. The name is not case sensitive.
+      pt_BR: O proprietário da conta do repositório. O nome não diferencia maiúsculas de minúsculas.
+      zh_Hans: 仓库的账户所有者。名称不区分大小写。
+    label:
+      en_US: Owner
+      pt_BR: Proprietário
+      zh_Hans: 所有者
+    llm_description: The account owner of the repository. The name is not case sensitive.
+    name: owner
+    required: true
+    type: string
+  - form: llm
+    human_description:
+      en_US: The name of the repository without the .git extension. The name is not case sensitive.
+      pt_BR: O nome do repositório sem a extensão .git. O nome não diferencia maiúsculas de minúsculas.
+      zh_Hans: 仓库名称不带.git扩展名。名称不区分大小写。
+    label:
+      en_US: Repository
+      pt_BR: Repositório
+      zh_Hans: 仓库
+    llm_description: The name of the repository without the .git extension. The name is not case sensitive.
+    name: repo
+    required: true
+    type: string
+  - form: llm
+    human_description:
+      en_US: Issue numbers, one per line or separated by commas, up to 50.
+      pt_BR: Números de issues, um por linha ou separados por vírgulas, até 50.
+      zh_Hans: Issue 编号，每行一个或用逗号分隔，最多 50 个。
+    label:
+      en_US: Numbers
+      pt_BR: Números
+      zh_Hans: 编号
+    llm_description: Issue numbers, one per line or separated by commas, up to 50.
+    name: numbers
+    required: true
+    type: string
+  - default: false
+    form: llm
+    human_description:
+      en_US: Fail the node when GitHub refuses or cannot be reached, so its error handling applies. Otherwise the node succeeds and `success` and `error` tell.
+      pt_BR: Fazer o nó falhar quando o GitHub recusar ou não puder ser alcançado, para que o tratamento de erros dele se aplique. Caso contrário, o nó é concluído com sucesso, e `success` e `error` informam o resultado.
+      zh_Hans: GitHub 拒绝请求或无法访问时让节点失败，从而使用节点的异常处理。否则节点仍然成功，由 `success` 和 `error` 说明结果。
+    label:
+      en_US: Fail on Error
+      pt_BR: Falhar em Caso de Erro
+      zh_Hans: 出错时节点失败
+    llm_description: Set to true to raise an error when GitHub refuses the request or cannot be reached, instead of returning the error as text.
+    name: fail_on_error
+    required: false
+    type: boolean
+output_schema:
+  type: object
+  properties:
+    success:
+      type: boolean
+      description: Whether GitHub answered
+    issues:
+      type: array
+      items:
+        type: object
+        properties:
+          number:
+            type: number
+          title:
+            type: string
+          state:
+            type: string
+            description: OPEN or CLOSED
+          url:
+            type: string
+          author:
+            type: string
+            description: The login of whoever opened it, empty when GitHub does not know
+      description: The issues found, in no particular order
+    error:
+      type: string
+      description: What went wrong, empty on success
