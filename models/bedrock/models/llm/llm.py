@@ -242,6 +242,15 @@ class BedrockLargeLanguageModel(LargeLanguageModel):
                 saw_content = True
             yield chunk
 
+    _THINK_TAG_RE = re.compile(r"<think>.*?</think>\s*", re.DOTALL)
+
+    @classmethod
+    def _strip_think_tags(cls, text: str) -> str:
+        """Remove folded ``<think>...</think>`` reasoning blocks from assistant history text."""
+        if "<think>" not in text:
+            return text
+        return cls._THINK_TAG_RE.sub("", text)
+
     @staticmethod
     def _fold_reasoning_content(content: list) -> tuple[list, str]:
         """
@@ -261,6 +270,7 @@ class BedrockLargeLanguageModel(LargeLanguageModel):
             and isinstance(block.get("reasoningContent"), dict)
             and isinstance(block["reasoningContent"].get("reasoningText"), dict)
             and isinstance(block["reasoningContent"]["reasoningText"].get("text"), str)
+            and block["reasoningContent"]["reasoningText"]["text"]
         ]
         filtered = [b for b in content if not isinstance(b, dict) or "reasoningContent" not in b]
         reasoning_prefix = f"<think>\n{''.join(reasoning_texts)}\n</think>\n" if reasoning_texts else ""
@@ -580,7 +590,11 @@ class BedrockLargeLanguageModel(LargeLanguageModel):
 
         # Claude 5 refusal fallback (pop BEFORE parameter conversion)
         refusal_fallback = model_parameters.pop("refusal_fallback", True)
-        is_claude5 = model_ids.is_claude5_profile_id(model_info["model"])
+        is_claude5_direct = model_ids.is_claude5_profile_id(model_info["model"])
+        is_claude5 = is_claude5_direct or model_ids.is_claude5_profile_id(
+            model_info.get("underlying_model_id", "")
+        )
+        can_refusal_fallback = refusal_fallback and is_claude5_direct
 
         model_id = model_info["model"]
         logger.debug(f"Model: {model_id}, Cache checkpoints - System: {system_cache_checkpoint}, Penultimate: {latest_two_messages_cache_checkpoint}")
@@ -620,7 +634,7 @@ class BedrockLargeLanguageModel(LargeLanguageModel):
             "additionalModelRequestFields": additional_model_fields,
         }
 
-        if is_claude5:
+        if is_claude5_direct:
             parameters["additionalModelResponseFieldPaths"] = self.CLAUDE5_RESPONSE_FIELD_PATHS
 
         # Bedrock native Structured Outputs via Converse API outputConfig.
@@ -709,7 +723,7 @@ class BedrockLargeLanguageModel(LargeLanguageModel):
                 )
                 if is_claude5:
                     fallback_factory = None
-                    if refusal_fallback:
+                    if can_refusal_fallback:
                         def fallback_factory():
                             fb_params, fb_credentials, fb_id = self._claude5_fallback_call_inputs(
                                 parameters, credentials
@@ -746,7 +760,7 @@ class BedrockLargeLanguageModel(LargeLanguageModel):
                     response.get("stopReason"), response.get("additionalModelResponseFields")
                 ):
                     detail = self._extract_refusal_detail(response)
-                    if refusal_fallback:
+                    if can_refusal_fallback:
                         fb_params, fb_credentials, fallback_model_id = (
                             self._claude5_fallback_call_inputs(parameters, credentials)
                         )
@@ -997,12 +1011,16 @@ class BedrockLargeLanguageModel(LargeLanguageModel):
                             # Get reasoning content text
                             reasoning_text = delta["reasoningContent"]["text"] or ""
 
-                            # start point of reasoningContent
-                            if not reasoning_header_added:
-                                formatted_reasoning = "<think>\n" + reasoning_text
-                                reasoning_header_added = True
-                            else:
-                                formatted_reasoning = reasoning_text
+                            if reasoning_text:
+                                # start point of reasoningContent
+                                if not reasoning_header_added:
+                                    formatted_reasoning = "<think>\n" + reasoning_text
+                                    reasoning_header_added = True
+                                else:
+                                    formatted_reasoning = reasoning_text
+
+                        if not formatted_reasoning:
+                            continue
 
                         # Update complete content, although it may not be needed here, but maintains code consistency
                         full_assistant_content += formatted_reasoning
@@ -1301,7 +1319,12 @@ class BedrockLargeLanguageModel(LargeLanguageModel):
                         }
                     })
             else:
-                message_dict = {"role": "assistant", "content": [{"text": message.content}]}
+                content = (
+                    self._strip_think_tags(message.content)
+                    if isinstance(message.content, str)
+                    else message.content
+                )
+                message_dict = {"role": "assistant", "content": [{"text": content}]}
         elif isinstance(message, SystemPromptMessage):
             message = cast(SystemPromptMessage, message)
             message_dict = [{"text": message.content}]
