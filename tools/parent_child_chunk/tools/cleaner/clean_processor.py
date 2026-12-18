@@ -14,15 +14,11 @@ class CleanProcessor:
         # Unicode  U+FFFE
         text = re.sub("\ufffe", "", text)
 
-        if rules.remove_extra_spaces:
-            # Remove extra spaces
-            pattern = r"\n{3,}"
-            text = re.sub(pattern, "\n\n", text)
-            pattern = (
-                r"[\t\f\r\x20\u00a0\u1680\u180e\u2000-\u200a\u202f\u205f\u3000]{2,}"
-            )
-            text = re.sub(pattern, " ", text)
-        elif rules.remove_urls_emails:
+        return cls.apply_cleaning_options(text, rules)
+
+    @staticmethod
+    def apply_cleaning_options(text: str, rules: Rule) -> str:
+        if rules.remove_urls_emails:
             # Remove email
             pattern = r"([a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+)"
             text = re.sub(pattern, "", text)
@@ -47,6 +43,15 @@ class CleanProcessor:
             # Finally, restore the Markdown image URLs
             for i, url in enumerate(placeholders):
                 text = text.replace(f"__MARKDOWN_IMAGE_URL_{i}__", url)
+
+        if rules.remove_extra_spaces:
+            # Also collapse whitespace left by removed URLs and emails.
+            pattern = r"\n{3,}"
+            text = re.sub(pattern, "\n\n", text)
+            pattern = (
+                r"[\t\f\r\x20\u00a0\u1680\u180e\u2000-\u200a\u202f\u205f\u3000]{2,}"
+            )
+            text = re.sub(pattern, " ", text)
         return text
 
     def filter_string(self, text):
