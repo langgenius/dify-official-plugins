@@ -1,0 +1,16 @@
+[project]
+name = "exa"
+version = "0.1.0"
+description = "Exa web search, content extraction and cited answers for Dify"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "dify_plugin>=0.10.2,<0.11.0",
+    "httpx>=0.28.1",
+]
+
+[dependency-groups]
+dev = ["pytest>=8.0"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
