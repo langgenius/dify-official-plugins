@@ -50,11 +50,21 @@ def test_no_hardcoded_host_left_in_api_calls():
                     )
 
 
-def test_validation_401_names_the_endpoint_it_hit():
-    """Unmocked, real-network: both SiliconFlow hosts return 401 for a junk
-    key, so the validation error must name the base URL that rejected it.
-    Asserts provider validation flows through the endpoint switch."""
+def test_validation_401_names_the_endpoint_it_hit(monkeypatch):
+    """Exercise both region URLs without requiring a live SiliconFlow response."""
     import pytest
+    import requests
+
+    requested = []
+
+    def unauthorized(session, request, **kwargs):
+        requested.append(request.url)
+        response = requests.Response()
+        response.status_code = 401
+        response._content = b'{"code": "InvalidApiKey"}'
+        return response
+
+    monkeypatch.setattr(requests.Session, "send", unauthorized)
 
     from dify_plugin.errors.tool import ToolProviderCredentialValidationError
     from provider.siliconflow import SiliconflowProvider
@@ -70,6 +80,7 @@ def test_validation_401_names_the_endpoint_it_hit():
         }
         with pytest.raises(ToolProviderCredentialValidationError) as excinfo:
             provider._validate_credentials(credentials)
+        assert requested.pop() == f"https://{host}/v1/models"
         assert host in str(excinfo.value), (
             f"validation error must name {host}: {excinfo.value}"
         )

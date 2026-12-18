@@ -64,9 +64,31 @@ def main():
             cmd.add_argument("--changed", action="store_true")
             cmd.add_argument("paths", nargs="*")
     commands.add_parser("gate", help="Check the aggregate workflow result")
+    for name in (
+        "scan",
+        "claim",
+        "build",
+        "stage",
+        "verify",
+        "observe",
+        "guard",
+        "promote",
+        "block",
+    ):
+        commands.add_parser(name)
     args = parser.parse_args()
     if args.action == "gate":
         return gate()
+    if args.action in {"build", "verify"}:
+        import market
+
+        operation = market.build if args.action == "build" else market.accept
+        return operation(os.environ["PLUGIN"], os.environ["NUMBER"])
+    if args.action not in {"check", "plan", "notes"}:
+        import release
+
+        return release.handle("production" if args.action == "promote" else args.action)
+
     if args.action == "check" and not args.changed:
         if args.github:
             paths = json.loads(os.environ["PLUGINS"])
@@ -80,11 +102,7 @@ def main():
             parser.error("Specify paths, --changed or --all")
     else:
         base = args.base or git("merge-base", "origin/main", "HEAD").strip()
-        result = plan(
-            base,
-            scaffold=args.action == "notes",
-            legacy=args.action == "plan" and args.github,
-        )
+        result = plan(base, scaffold=args.action == "notes")
         if args.action == "notes":
             print(json.dumps(result, indent=2))
             return
