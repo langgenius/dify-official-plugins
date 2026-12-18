@@ -849,7 +849,7 @@ wheels = [
 
 [[package]]
 name = "opencode-go"
-version = "0.5.3"
+version = "0.5.4"
 source = { virtual = "." }
 dependencies = [
     { name = "dify-plugin" },

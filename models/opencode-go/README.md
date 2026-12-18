@@ -6,14 +6,14 @@ OpenCode Go is a subscription gateway for curated open coding models with two ti
 
 ## Features
 
-- Predefined models from the OpenCode Go catalog (GLM, Kimi, DeepSeek, MiMo, MiniMax, Qwen, LongCat (incl. LongCat 2.5), Claude, Hy, Grok, GPT Luna, Muse Spark, Space Bunny)
+- Predefined models from the OpenCode Go catalog (GLM, Kimi, DeepSeek, MiMo, MiniMax, Qwen, LongCat (incl. LongCat 2.5), Claude, Hy, Grok, GPT Luna, Muse Spark)
 - Customizable model support with an **API Protocol** selector (`chat` / `anthropic` / `responses`)
 - Three upstream protocols in one provider:
   - **Chat Completions** (`{base}/chat/completions` + `Authorization: Bearer`) — default for most models
   - **Anthropic Messages** (`{base}/messages` + `x-api-key`) — models that only expose `/messages` (e.g. `minimax-m2.7`, `claude-haiku-5-5`)
   - **OpenAI Responses** (`{base}/responses` + `Authorization: Bearer`) — models that only expose `/responses` (e.g. `grok-4.7`, `grok-4.6`, `gpt-6-luna`, `gpt-5.6-luna`, `muse-spark-*`)
 - Sends OpenCode-required headers on **all three** paths:
-  - `User-Agent`: `dify-opencode-go-plugin/0.5.0` (not a generic SDK name)
+  - `User-Agent` defaults to `dify-opencode-go-plugin/<plugin-version>`. You can override it in the provider settings.
   - `x-opencode-session`: stable id for routing / prompt-cache affinity
 - Upstream quirks handled automatically:
   - `kimi-k2.7-code` — forces `temperature=1` / `top_p=0.95` (gateway only accepts these)
@@ -105,7 +105,7 @@ When adding a custom model you can now set:
 | --- | --- | --- |
 | Claude Haiku 5.5 (`claude-haiku-5-5`) | anthropic | Messages-only (`/messages`). Base $0.10 / $0.50 (≤ 100K input); long-context tier > 100K $0.50 / $2.50. Context 1M, max output 128K. Prompts are **not used for training**; 30-day data retention. Listed in the official catalog and on the provider page, but as of 2026-10-08 the gateway `/v1/models` did not return this id yet (may require billing activation). **Not smoke-tested.** |
 | LongCat 2.5 Preview Free (`longcat-2.5-preview-free`) | chat | **Free for a limited time** (Unlimited during the promo) — may be removed anytime. Context 1M, max output 131,072. Do not rely on it for production. |
-| Space Bunny (`space-bunny`) | chat | Renamed from `space-bunny-free` (see removal table below) and now paid: $0.15 / $0.60, cache read $0.03, $30 monthly allowance. |
+| Space Bunny (`space-bunny`) | chat | Formerly `space-bunny-free`. Deprecated by OpenCode. |
 
 ### Predefined models added in 0.3.0
 
@@ -115,7 +115,7 @@ When adding a custom model you can now set:
 | MiMo-V2.6-Flash (`mimo-v2.6-flash`) | chat | Aligns with MiMo-V2.5 multimodal flags (vision / video / audio) |
 | MiMo-V2.6-Pro (`mimo-v2.6-pro`) | chat | Aligns with MiMo-V2.5-Pro |
 | GPT 6 Luna (`gpt-6-luna`) | responses | Documented Responses-only. **Region-restricted** in some territories. |
-| Space Bunny Free (`space-bunny-free`) | chat | **Free for a limited time** — may be removed anytime. Do not rely on it for production. |
+| Space Bunny Free (`space-bunny-free`) | chat | Removed in 0.5.0. |
 
 ### Predefined models added in 0.2.0
 
@@ -138,7 +138,7 @@ Qwen and MiniMax M3 remain on Chat Completions (oa-compat) even though OpenCode 
 
 | Model | Reason |
 | --- | --- |
-| Space Bunny Free (`space-bunny-free`) | Upstream renamed the model id to `space-bunny` — the gateway `/v1/models` now only returns `space-bunny`, so `space-bunny-free` no longer resolves. The model also became paid ($0.15 / $0.60). If you had added it as a custom model, re-create it with the id `space-bunny`. |
+| Space Bunny Free (`space-bunny-free`) | OpenCode renamed `space-bunny-free` to `space-bunny`. The [OpenCode Go catalog](https://models.opencode.ai/providers/opencode-go) now marks `space-bunny` as deprecated. |
 
 ### Models kept outside the official catalog
 
@@ -285,7 +285,7 @@ python test_smoke_live.py
 Package:
 
 ```bash
-dify plugin package models/opencode-go -o dist/opencode_go-0.5.0.difypkg
+dify plugin package models/opencode-go -o dist/opencode_go.difypkg
 ```
 
 ## Links
