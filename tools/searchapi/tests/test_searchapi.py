@@ -397,3 +397,113 @@ def test_google_request_exception_yields_friendly_message():
     assert any(m[0] == "text" and "boom" in m[1] for m in messages), (
         f"expected friendly error message containing 'boom', got {messages!r}"
     )
+
+
+# =============================================================================
+# Bug 4: empty result collections must not raise IndexError.
+# =============================================================================
+
+
+def test_google_text_empty_organic_results_returns_no_result():
+    result = google.SearchAPI._process_response(
+        {"organic_results": []}, type="text"
+    )
+    assert result == "No good search result found"
+
+
+def test_google_link_empty_organic_results_uses_related_questions():
+    result = google.SearchAPI._process_response(
+        {
+            "organic_results": [],
+            "related_questions": [
+                {"title": "Example question", "link": "https://example.com/question"}
+            ],
+        },
+        type="link",
+    )
+    assert result == "[Example question](https://example.com/question)\n"
+
+
+def test_google_link_empty_related_questions_uses_related_searches():
+    result = google.SearchAPI._process_response(
+        {
+            "organic_results": [],
+            "related_questions": [],
+            "related_searches": [
+                {"title": "Example search", "link": "https://example.com/search"}
+            ],
+        },
+        type="link",
+    )
+    assert result == "[Example search](https://example.com/search)\n"
+
+
+def test_google_link_all_empty_collections_returns_no_result():
+    result = google.SearchAPI._process_response(
+        {
+            "organic_results": [],
+            "related_questions": [],
+            "related_searches": [],
+        },
+        type="link",
+    )
+    assert result == "No good search result found"
+
+
+def test_google_news_text_empty_organic_results_uses_top_stories():
+    result = google_news.SearchAPI._process_response(
+        {
+            "organic_results": [],
+            "top_stories": [
+                {"title": "Example headline", "link": "https://example.com/news"}
+            ],
+        },
+        type="text",
+    )
+    assert result == (
+        "title: Example headline\n"
+        "link: https://example.com/news\n"
+    )
+
+
+def test_google_news_link_empty_organic_results_uses_top_stories():
+    result = google_news.SearchAPI._process_response(
+        {
+            "organic_results": [],
+            "top_stories": [
+                {"title": "Example headline", "link": "https://example.com/news"}
+            ],
+        },
+        type="link",
+    )
+    assert result == "[Example headline](https://example.com/news)\n"
+
+
+def test_google_news_text_all_empty_collections_returns_no_result():
+    result = google_news.SearchAPI._process_response(
+        {"organic_results": [], "top_stories": []},
+        type="text",
+    )
+    assert result == "No good search result found"
+
+
+def test_google_news_link_all_empty_collections_returns_no_result():
+    result = google_news.SearchAPI._process_response(
+        {"organic_results": [], "top_stories": []},
+        type="link",
+    )
+    assert result == "No good search result found"
+
+
+def test_google_jobs_text_empty_jobs_returns_no_result():
+    result = google_jobs.SearchAPI._process_response(
+        {"jobs": []}, type="text"
+    )
+    assert result == "No good search result found"
+
+
+def test_google_jobs_link_empty_jobs_returns_no_result():
+    result = google_jobs.SearchAPI._process_response(
+        {"jobs": []}, type="link"
+    )
+    assert result == "No good search result found"
