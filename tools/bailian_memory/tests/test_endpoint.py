@@ -53,12 +53,21 @@ def test_no_hardcoded_full_url_left():
                     f"dashscope URL outside base.py: {py.name}:{node.lineno}")
 
 
-def test_validation_401_names_the_endpoint_it_hit():
-    """Unmocked, real-network: both DashScope regions return byte-identical
-    InvalidApiKey bodies for a foreign or junk key, so the validation error
-    must name the host that rejected it. Asserts the provider's validation
-    path flows through the endpoint switch for both settings."""
+def test_validation_401_names_the_endpoint_it_hit(monkeypatch):
+    """Exercise both region URLs without requiring a live DashScope response."""
     import pytest
+    import requests
+
+    requested = []
+
+    def unauthorized(session, request, **kwargs):
+        requested.append(request.url)
+        response = requests.Response()
+        response.status_code = 401
+        response._content = b'{"code": "InvalidApiKey"}'
+        return response
+
+    monkeypatch.setattr(requests.Session, "send", unauthorized)
 
     from dify_plugin.errors.tool import ToolProviderCredentialValidationError
     from provider.bailian_memory import BailianMemoryProvider
@@ -74,6 +83,7 @@ def test_validation_401_names_the_endpoint_it_hit():
         }
         with pytest.raises(ToolProviderCredentialValidationError) as excinfo:
             provider._validate_credentials(credentials)
+        assert requested.pop() == f"https://{host}/api/v2/apps/memory/memory_nodes/search"
         assert host in str(excinfo.value), (
             f"validation error must name {host}: {excinfo.value}"
         )

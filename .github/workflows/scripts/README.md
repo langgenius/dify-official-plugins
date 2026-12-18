@@ -29,13 +29,7 @@ The runtime check installs the extracted package and expects HTTP 200 from its h
 Source tests run from the plugin directory and matching repository tests from the repository root.
 A plugin with no suite still has to start successfully.
 
-## During observation
-
-Use the existing PR body release notes while the legacy uploader is active.
-Keep version files out of main until the staging-first workflow takes over.
-The local CLI can preview the future note requirement.
-
-## Preparing a version after cutover
+## Preparing a version
 
 1. Bump the top-level manifest version for changes to code, models, dependencies, icons or configuration.
    Documentation and test changes may ship with a later release.

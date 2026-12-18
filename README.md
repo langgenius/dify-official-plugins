@@ -65,7 +65,9 @@ In the future, all new official plugins developed by Dify will be updated and ma
 
 Python plugins should declare dependencies in `pyproject.toml` and commit the generated `uv.lock`. After changing dependencies, run `uv lock` and commit both files. Use `uv sync --frozen` from the plugin directory to reproduce the locked environment.
 
-During the migration from `requirements.txt`, legacy plugins without `uv.lock` may keep using `requirements.txt`. CI/CD uses `uv.lock` first and falls back to `requirements.txt` only when no lock file is present.
+All plugins use a committed lockfile.
+The packaging step exports runtime requirements for older installers.
+See [plugin checks](.github/workflows/scripts/README.md) for local validation and release notes, and the [release guide](.github/workflows/scripts/RELEASING.md) for Staging and production.
 
 ### Security disclosure
 

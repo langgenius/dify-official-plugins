@@ -398,7 +398,7 @@ def sign_in(module, tool, monkeypatch, issued):
         assert url == module.API_HOST + "/open-apis/authen/v2/oauth/token"
         issued.append(json)
         n = len(issued)
-        return httpx.Response(200, json={"code": 0, "access_token": f"u-{n}", "refresh_token": f"r-{n}", "expires_in": 7200, "scope": "offline_access docx:document"})
+        return httpx.Response(200, json={"code": 0, "access_token": f"test.access.token.{n}", "refresh_token": f"r-{n}", "expires_in": 7200, "scope": "offline_access docx:document"})
 
     monkeypatch.setattr(httpx, "post", post)
     return request_class.for_tool(tool)
@@ -411,9 +411,10 @@ def test_per_user_sign_in_then_calls_act_as_the_user(platform, monkeypatch):
     assert issued[0]["grant_type"] == "authorization_code" and issued[0]["code_verifier"] and issued[0]["client_secret"] == "secret"
     fake.on("GET", "/open-apis/bitable/v1/apps/app1", {"app": {}})
     client.get_base_info("app1")
-    assert fake.calls[-1]["headers"]["Authorization"] == "Bearer u-1"
-    # Nothing readable is stored: tokens are encrypted.
-    assert not any(b"u-1" in v for v in storage.data.values() if isinstance(v, bytes))
+    assert fake.calls[-1]["headers"]["Authorization"] == "Bearer test.access.token.1"
+    # Dots distinguish the plaintext fixture from random URL-safe ciphertext.
+    stored = [v for v in storage.data.values() if isinstance(v, bytes)]
+    assert stored and all(b"test.access.token.1" not in v for v in stored)
 
 
 def test_per_user_tokens_are_per_user_and_tied_to_the_secret(platform, monkeypatch):

@@ -46,14 +46,22 @@ def test_no_hardcoded_host_left_in_api_calls():
                             )
 
 
-def test_validation_rejects_junk_key_and_names_the_endpoint():
-    """Unmocked, real-network: every MiniMax host answers HTTP 200 with a
-    base_resp error for a bad key, so before this change credential validation
-    PASSED with any junk key on any endpoint. Asserts the invoke path the
-    provider validates through now raises, naming the configured host."""
-    import dify_plugin  # noqa: F401  (gevent-patches ssl; must precede requests)
+def test_validation_rejects_junk_key_and_names_the_endpoint(monkeypatch):
+    """MiniMax sends HTTP 200 with an application error for an invalid key."""
+    import dify_plugin  # noqa: F401
     import pytest
+    import requests
 
+    requested = []
+
+    def rejected(session, request, **kwargs):
+        requested.append(request.url)
+        response = requests.Response()
+        response.status_code = 200
+        response._content = b'{"base_resp":{"status_code":1004,"status_msg":"login fail"}}'
+        return response
+
+    monkeypatch.setattr(requests.Session, "send", rejected)
     from tools.tts import MinimaxTTS
 
     for choice, host in (
@@ -70,3 +78,4 @@ def test_validation_rejects_junk_key_and_names_the_endpoint():
         with pytest.raises(Exception, match=host):
             for _ in tool.invoke(tool_parameters={"text": "test"}):
                 pass
+        assert requested.pop() == f"https://{host}/v1/t2a_v2?GroupId=1234567890"

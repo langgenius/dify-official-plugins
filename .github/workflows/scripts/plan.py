@@ -152,7 +152,7 @@ def is_doc(p):
     )
 
 
-def plan(base, *, scaffold=False, legacy=False):
+def plan(base, *, scaffold=False):
     base = git("rev-parse", "--verify", "--end-of-options", base + "^{commit}").strip()
     original = git("ls-tree", "-r", "--name-only", "-z", base).split("\0")
     before = {
@@ -206,10 +206,6 @@ def plan(base, *, scaffold=False, legacy=False):
     for path in removed_tests:
         if not any(suites(path)):
             raise ValueError(f"{path}: all plugin tests were removed")
-    if legacy and note_paths:
-        raise ValueError(
-            "Use PR body release notes until the legacy publisher is retired"
-        )
     if shared:
         check = current | check
     if not check <= current:
@@ -246,7 +242,7 @@ def plan(base, *, scaffold=False, legacy=False):
         if scaffold and not file.exists():
             file.parent.mkdir(parents=True, exist_ok=True)
             file.write_text("<!-- Describe the user-facing change in English. -->\n")
-        if not scaffold and not legacy:
+        if not scaffold:
             if (
                 file not in note_paths
                 or subprocess.run(
@@ -259,7 +255,6 @@ def plan(base, *, scaffold=False, legacy=False):
                 raise ValueError(f"Add a new {file}")
             read_notes(file)
             note_paths.remove(file)
-        if not scaffold:
             locked = sdk((path / "uv.lock").read_text())
             previous = sdk(git("show", f"{base}:{path}/uv.lock")) if old else "0.10.0"
             if version(locked)[:2] != version(previous)[:2] and version(locked) >= (

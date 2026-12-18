@@ -1,0 +1,234 @@
+name: Plugin release
+run-name: "${{ inputs.operation || 'scan' }} ${{ inputs.plugin }} ${{ inputs.number }}"
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '17,47 * * * *'
+  workflow_dispatch:
+    inputs:
+      operation:
+        type: choice
+        options: [scan, pause, resume, withdraw, retry, deliver]
+        default: scan
+        description: Choose deliver only for the oldest pending version
+      plugin:
+        description: Plugin directory, required except for scan
+      number:
+        description: Manifest version
+      reason:
+        description: Required for pause and withdraw
+
+permissions:
+  contents: read
+env:
+  PLUGIN: ${{ inputs.plugin }}
+  NUMBER: ${{ inputs.number }}
+  OPERATION: ${{ inputs.operation }}
+  REASON: ${{ inputs.reason }}
+  LIVE_PRODUCTION_URL: ${{ vars.PRODUCTION_URL }}
+  REHEARSAL_HOST: ${{ vars.REHEARSAL_HOST }}
+  RELEASE_MODE: ${{ vars.PLUGIN_RELEASE_MODE }}
+
+# Only a delivery holds this lock over the observation period. A maintainer
+# can still pause or withdraw it using another workflow dispatch.
+concurrency:
+  group: release-${{ inputs.operation == 'deliver' && inputs.plugin || github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  control:
+    if: github.ref == 'refs/heads/main' && inputs.operation != 'deliver' && contains(fromJSON('["live","rehearsal"]'), vars.PLUGIN_RELEASE_MODE)
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      deployments: write
+      actions: write
+    concurrency: &write-lock
+      group: release-write-${{ inputs.plugin || github.run_id }}
+      cancel-in-progress: false
+    steps:
+      - &checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - &setup-uv
+        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
+        with:
+          version: '0.13.9'
+          python-version: '3.12.14'
+          enable-cache: false
+      - run: uv run --locked .github/workflows/scripts/run.py scan
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  claim:
+    if: github.ref == 'refs/heads/main' && inputs.operation == 'deliver' && contains(fromJSON('["live","rehearsal"]'), vars.PLUGIN_RELEASE_MODE)
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+      deployments: write
+    concurrency: *write-lock
+    outputs:
+      sha: ${{ steps.claim.outputs.sha }}
+      source: ${{ steps.claim.outputs.source }}
+    steps:
+      - *checkout
+      - *setup-uv
+      - id: claim
+        run: uv run --locked .github/workflows/scripts/run.py claim
+        env:
+          MARKET_URL: ${{ vars.PLUGIN_RELEASE_MODE == 'live' && vars.PRODUCTION_URL || vars.REHEARSAL_URL }}
+          GH_TOKEN: ${{ github.token }}
+
+  build:
+    needs: claim
+    if: needs.claim.outputs.sha != ''
+    runs-on: ubuntu-24.04
+    steps:
+      - *checkout
+      - *setup-uv
+      - &source
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          path: source
+          ref: ${{ needs.claim.outputs.sha }}
+      - name: Build and validate from the version's original commit
+        if: needs.claim.outputs.source == ''
+        working-directory: source
+        run: uv run --locked ../.github/workflows/scripts/run.py build
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: needs.claim.outputs.source == ''
+        with:
+          name: release
+          path: source/bundle/
+          if-no-files-found: error
+          retention-days: 90
+
+  stage:
+    needs: [claim, build]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      deployments: write
+      actions: read
+    environment: plugin-${{ vars.PLUGIN_RELEASE_MODE }}-staging
+    concurrency: *write-lock
+    outputs:
+      checksum: ${{ steps.transfer.outputs.checksum }}
+    steps:
+      - *checkout
+      - *setup-uv
+      - &toolkit
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          repository: langgenius/dify-marketplace-toolkit
+          ref: 83ee707c1dde758678f94a311f15b42d74f8c402
+          path: .scripts
+          persist-credentials: false
+      - &artifact
+        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          name: release
+          path: bundle
+          github-token: ${{ github.token }}
+          run-id: ${{ needs.claim.outputs.source || github.run_id }}
+      - name: Upload the verified artifact and confirm the signed version
+        id: transfer
+        env:
+          ARTIFACT_RUN: ${{ needs.claim.outputs.source }}
+          MARKET_URL: ${{ vars.STAGING_URL }}
+          MARKET_TOKEN: ${{ secrets.STAGING_UPLOAD_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+        run: uv run --locked .github/workflows/scripts/run.py stage
+
+  accept:
+    needs: [claim, stage]
+    runs-on: ubuntu-24.04
+    environment: plugin-${{ vars.PLUGIN_RELEASE_MODE }}-tests
+    steps:
+      - *checkout
+      - *setup-uv
+      - *source
+      - &verify
+        name: Verify the exact staged download and run selected calls
+        working-directory: source
+        env:
+          MARKET_URL: ${{ vars.STAGING_URL }}
+          CHECKSUM: ${{ needs.stage.outputs.checksum }}
+          GEMINI_API_KEY: ${{ inputs.plugin == 'models/gemini' && secrets.GEMINI_API_KEY || '' }}
+        run: uv run --locked ../.github/workflows/scripts/run.py verify
+
+  observe:
+    needs: accept
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      deployments: write
+    concurrency: *write-lock
+    steps:
+      - *checkout
+      - *setup-uv
+      - run: uv run --locked .github/workflows/scripts/run.py observe
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  recheck:
+    needs: [claim, stage, observe]
+    # A protected GitHub environment delays this job before runner allocation.
+    environment: plugin-${{ vars.PLUGIN_RELEASE_MODE }}-observation
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      deployments: read
+    steps:
+      - *checkout
+      - *setup-uv
+      - *source
+      - name: Require a full 120 minutes and an active release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: uv run --locked .github/workflows/scripts/run.py guard
+      - *verify
+
+  production:
+    needs: [claim, recheck]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      deployments: write
+      actions: read
+    environment: plugin-${{ vars.PLUGIN_RELEASE_MODE }}-production
+    concurrency: *write-lock
+    steps:
+      - *checkout
+      - *setup-uv
+      - *toolkit
+      - *artifact
+      - name: Upload the verified artifact and confirm the signed version
+        id: transfer
+        env:
+          ARTIFACT_RUN: ${{ needs.claim.outputs.source }}
+          MARKET_URL: ${{ vars.PLUGIN_RELEASE_MODE == 'live' && vars.PRODUCTION_URL || vars.REHEARSAL_URL }}
+          MARKET_TOKEN: ${{ secrets.PRODUCTION_UPLOAD_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+        run: uv run --locked .github/workflows/scripts/run.py promote
+
+  record-failure:
+    needs: [claim, build, stage, accept, observe, recheck, production]
+    if: failure() && inputs.operation == 'deliver' && github.ref == 'refs/heads/main' && needs.claim.result != 'skipped'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      deployments: write
+    concurrency: *write-lock
+    steps:
+      - *checkout
+      - *setup-uv
+      - run: uv run --locked .github/workflows/scripts/run.py block
+        env:
+          GH_TOKEN: ${{ github.token }}
