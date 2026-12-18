@@ -8,10 +8,14 @@ Once the plugin is installed, configure your Azure OpenAI Service Model by provi
 
 The Base Model field determines how the plugin routes requests and handles model parameters. You can choose from predefined base models (e.g., gpt-4o, gpt-4-turbo) or use the **Custom** option for unlisted Azure OpenAI model families.
 
+For `gpt-6.2-astra`, `gpt-6.2-sol`, and `gpt-6.1-terra`, select the matching predefined **Base Model**.
+Enter the name you assigned in Azure under **Deployment Name**, even if it differs from the model name.
+For all three models, the plugin uses the Responses API and sets a context window of 1,050,000 tokens and a maximum output of 128,000 tokens.
+
 #### When to Use Custom
 
 Select **Custom** when:
-- Your Azure OpenAI resource has a model family not yet available in the predefined list (e.g., gpt-6.1-sol, gpt-7, or other future model generations)
+- Your Azure OpenAI resource has a model family not yet available in the predefined list
 - You want to use a deployment without waiting for a plugin release that adds explicit support
 
 When **Custom** is selected, you must provide:

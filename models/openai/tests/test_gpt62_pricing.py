@@ -9,20 +9,21 @@ from dify_plugin.entities.model.llm import LLMUsage
 from dify_plugin.errors.model import InvokeBadRequestError
 from models.llm import chat, responses
 from models.llm.llm import OpenAILargeLanguageModel
-from models.common_openai import apply_gpt62_pricing
+from models.common_openai import apply_gpt6_pricing
 
 
 @pytest.mark.parametrize(
-    ("prompt", "tier", "timestamp", "input_rate", "output_rate"),
+    ("model", "prompt", "tier", "timestamp", "input_rate", "output_rate"),
     [
-        (272_000, "default", None, "8", "40"),
-        (272_001, "priority", None, "32", "120"),
-        (272_001, "ultrafast", "2027-03-01T07:59:59", "48", "180"),
-        (272_001, "ultrafast", "2027-03-01T08:00:00", "96", "360"),
+        ("gpt-6.3-astra", 272_001, "fast", None, "32", "120"),
+        ("gpt-6.2-astra", 272_000, "default", None, "8", "40"),
+        ("gpt-6.2-astra", 272_001, "priority", None, "32", "120"),
+        ("gpt-6.2-astra", 272_001, "ultrafast", "2027-03-01T07:59:59", "48", "180"),
+        ("gpt-6.2-astra", 272_001, "ultrafast", "2027-03-01T08:00:00", "96", "360"),
     ],
 )
-def test_gpt62_usage_charges_each_token_once(
-    prompt, tier, timestamp, input_rate, output_rate
+def test_gpt6_usage_charges_each_token_once(
+    model, prompt, tier, timestamp, input_rate, output_rate
 ):
     usage = LLMUsage.empty_usage()
     usage.prompt_tokens = prompt
@@ -43,7 +44,7 @@ def test_gpt62_usage_charges_each_token_once(
         if timestamp
         else None
     )
-    result = apply_gpt62_pricing(usage, "gpt-6.2-astra", details, tier, created)
+    result = apply_gpt6_pricing(usage, model, details, tier, created)
     assert result.prompt_tokens == prompt
     assert (
         result.prompt_price

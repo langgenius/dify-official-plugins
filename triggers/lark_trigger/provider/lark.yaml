@@ -61,6 +61,7 @@ subscription_schema:
 
 events:
   # IM Events
+  - events/im/card_action_trigger.yaml
   - events/im/message_receive_v1.yaml
   - events/im/chat_disbanded_v1.yaml
   - events/im/chat_updated_v1.yaml

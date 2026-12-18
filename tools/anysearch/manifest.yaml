@@ -1,0 +1,40 @@
+version: 0.1.0
+type: plugin
+author: langgenius
+name: anysearch
+repo: https://github.com/langgenius/dify-official-plugins
+label:
+  en_US: AnySearch
+  zh_Hans: AnySearch
+  ja_JP: AnySearch
+  pt_BR: AnySearch
+description:
+  en_US: Search the web, discover specialized sources and extract page content with AnySearch.
+  zh_Hans: 使用 AnySearch 搜索网页、发现垂类数据源并提取网页正文。
+  ja_JP: AnySearch でウェブを検索し、専門分野の情報源を探し、ページ本文を抽出します。
+  pt_BR: Pesquise na web, descubra fontes especializadas e extraia conteúdo de páginas com o AnySearch.
+icon: icon.svg
+icon_dark: icon-dark.svg
+tags:
+  - search
+resource:
+  memory: 268435456
+  permission: {}
+plugins:
+  tools:
+    - provider/anysearch.yaml
+meta:
+  version: 0.0.1
+  arch:
+    - amd64
+    - arm64
+  runner:
+    language: python
+    version: "3.12"
+    entrypoint: main
+  minimum_dify_version: 1.17.1
+created_at: "2026-09-21T19:15:06.6989919+08:00"
+privacy: PRIVACY.md
+network:
+  domains:
+    - api.anysearch.com
