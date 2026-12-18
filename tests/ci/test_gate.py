@@ -1,4 +1,4 @@
-"""Run the same final check that GitHub reports for each candidate."""
+"""Check the same command GitHub runs for the final check."""
 
 import os
 import subprocess
@@ -20,7 +20,7 @@ class Gate(unittest.TestCase):
             ("skipped", "0", "skipped", "false", False),
             ("success", "", "skipped", "false", False),
             ("success", "0", "skipped", "false", True),
-            ("success", "272", "skipped", "true", True),
+            ("success", "274", "skipped", "true", True),
             ("success", "34", "skipped", "false", False),
             ("success", "34", "cancelled", "false", False),
             ("success", "34", "failure", "false", False),
@@ -29,16 +29,12 @@ class Gate(unittest.TestCase):
         for plan, count, checks, draft, ok in cases:
             with self.subTest(plan=plan, count=count, checks=checks, draft=draft):
                 result = subprocess.run(
-                    ["bash", "-eu", "-c", gate],
+                    gate.split(),
                     env=dict(
-                        os.environ,
-                        PLAN=plan,
-                        COUNT=count,
-                        CHECKS=checks,
-                        DRAFT=draft,
-                        GITHUB_SHA="candidate",
+                        os.environ, PLAN=plan, COUNT=count, CHECKS=checks, DRAFT=draft
                     ),
                     capture_output=True,
+                    text=True,
                     check=False,
                 )
                 self.assertEqual(result.returncode == 0, ok, result.stderr)

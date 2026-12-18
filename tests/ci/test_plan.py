@@ -3,8 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from plugin_ci.check import suites
-from plugin_ci.plan import git, groups, notes, plan
+from plan import git, groups, notes, plan, suites
 
 
 class Planning(unittest.TestCase):
@@ -62,6 +61,13 @@ class Planning(unittest.TestCase):
         with self.assertRaises(ValueError):
             plan("HEAD")
 
+    def test_observation_uses_legacy_release_notes(self):
+        self.bump(self.plugin)
+        self.assertEqual(plan("HEAD", legacy=True)["check"], ["tools/alpha"])
+        plan("HEAD", scaffold=True)
+        with self.assertRaisesRegex(ValueError, "PR body"):
+            plan("HEAD", legacy=True)
+
     def test_file_moves_touch_both_plugins(self):
         other = Path("tools/beta")
         (self.plugin / "main.py").rename(other / "helper.py")
@@ -99,11 +105,31 @@ class Planning(unittest.TestCase):
         self.assertEqual(result["release"], [])
         self.assertEqual([len(files) for _, files in suites(self.plugin)], [3, 1])
 
+    def test_last_test_cannot_disappear_but_can_move(self):
+        source = self.plugin / "test_example.py"
+        source.touch()
+        self.commit()
+        source.unlink()
+        with self.assertRaisesRegex(ValueError, "all plugin tests"):
+            plan("HEAD")
+        replacement = Path("tests") / self.plugin / source.name
+        replacement.parent.mkdir(parents=True)
+        replacement.touch()
+        self.assertEqual(plan("HEAD")["check"], ["tools/alpha"])
+
     def test_shared_vs_repository_docs(self):
         Path("README.md").touch()
         self.assertEqual(plan("HEAD")["check"], [])
         Path(".difyignore").touch()
         self.assertEqual(plan("HEAD")["check"], ["tools/alpha", "tools/beta"])
+
+    def test_ci_lock_change_checks_every_plugin_without_release(self):
+        lock = Path(".github/workflows/scripts/run.py.lock")
+        lock.parent.mkdir(parents=True)
+        lock.touch()
+        result = plan("HEAD")
+        self.assertEqual(result["check"], ["tools/alpha", "tools/beta"])
+        self.assertEqual(result["release"], [])
 
     def test_removal_needs_review(self):
         (self.plugin / "manifest.yaml").unlink()

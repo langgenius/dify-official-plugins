@@ -21,28 +21,26 @@ jobs:
       matrix: ${{ steps.plan.outputs.matrix }}
       count: ${{ steps.plan.outputs.count }}
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - &checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
           fetch-depth: 0
           ref: ${{ github.sha }}
-      - uses: ./.github/actions/plugin-tools
+      - &setup-uv
+        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
         with:
-          cli: 'false'
+          version: '0.13.9'
+          python-version: '3.12.14'
+          enable-cache: false
       - name: Validate selection and lock files
         id: plan
         env:
           BASE: ${{ github.event.merge_group.base_sha || github.event.pull_request.base.sha || github.sha }}
           FULL: ${{ github.event_name == 'workflow_dispatch' }}
-        run: |
-          args=()
-          if [[ "$FULL" == true ]]; then args+=(--all); fi
-          python -m plugin_ci plan --base "$BASE" --github --quick "${args[@]}"
+        run: uv run --locked .github/workflows/scripts/run.py plan --base "$BASE" --github --quick
       - name: Run repository checks
-        if: github.event.pull_request.draft != true
-        run: |
-          python -m unittest discover -s tests/ci
-          python -m pytest -q tests/triggers/test_trigger_hardening.py
+        run: uv run --locked .github/workflows/scripts/run.py test
   verify:
     needs: plan
     if: github.event.pull_request.draft != true && needs.plan.outputs.count != '0'
@@ -53,17 +51,12 @@ jobs:
       max-parallel: 8
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-        with:
-          persist-credentials: false
-          ref: ${{ github.sha }}
-      - uses: ./.github/actions/plugin-tools
+      - *checkout
+      - *setup-uv
       - name: Test source and packaged runtime
         env:
-          PLUGINS: ${{ matrix.paths }}
-        run: |
-          read -ra paths <<< "$PLUGINS"
-          python -m plugin_ci check "${paths[@]}"
+          PLUGINS: ${{ toJSON(matrix.paths) }}
+        run: uv run --locked .github/workflows/scripts/run.py check --github
   result:
     name: ${{ github.event.pull_request.draft && 'Plugin quick checks' || 'Plugin CI' }}
     needs: [plan, verify]
@@ -71,18 +64,12 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     steps:
+      - *checkout
+      - *setup-uv
       - name: Require every planned check
         env:
           PLAN: ${{ needs.plan.result }}
           COUNT: ${{ needs.plan.outputs.count }}
           CHECKS: ${{ needs.verify.result }}
           DRAFT: ${{ github.event.pull_request.draft == true }}
-        run: |
-          [[ "$PLAN" == success && "$COUNT" =~ ^[0-9]+$ ]] || exit 1
-          if [[ "$DRAFT" == true || "$COUNT" == 0 ]]; then
-            [[ "$CHECKS" == skipped ]] || exit 1
-            echo "Full validation not applicable (draft=$DRAFT, plugins=$COUNT)."
-          else
-            [[ "$CHECKS" == success ]] || exit 1
-            echo "All $COUNT plugin checks passed for $GITHUB_SHA."
-          fi
+        run: uv run --locked .github/workflows/scripts/run.py gate

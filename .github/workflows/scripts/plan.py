@@ -113,6 +113,28 @@ def test_file(p):
     return p.match("test_*.py") or p.match("*_test.py")
 
 
+# Interactive scripts consume CLI arguments / real customer resources, not pytest fixtures.
+MANUAL_SCRIPTS = {
+    "models/opencode-go/test_local.py",
+    "models/opencode-go/test_smoke_live.py",
+    "tests/tools/plivo_verify/test_manual_full_flow.py",
+}
+
+
+def suites(path):
+    # Always pass explicit files. Some projects configure a narrower pytest testpaths.
+    for root, cwd in [(path, path), (Path("tests") / path, Path("."))]:
+        files = sorted(
+            f.relative_to(cwd)
+            for f in root.rglob("*.py")
+            if test_file(f)
+            and not IGNORE.intersection(f.parts)
+            and str(f) not in MANUAL_SCRIPTS
+        )
+        if files:
+            yield cwd, files
+
+
 def is_test(p):
     return (
         p.parts[0] == "tests"
@@ -130,7 +152,7 @@ def is_doc(p):
     )
 
 
-def plan(base, *, scaffold=False):
+def plan(base, *, scaffold=False, legacy=False):
     base = git("rev-parse", "--verify", "--end-of-options", base + "^{commit}").strip()
     original = git("ls-tree", "-r", "--name-only", "-z", base).split("\0")
     before = {
@@ -148,6 +170,7 @@ def plan(base, *, scaffold=False):
     check = set()
     required = set()
     note_paths = set()
+    removed_tests = set()
     shared = False
     for name in sorted(paths):
         p = Path(name)
@@ -169,11 +192,24 @@ def plan(base, *, scaffold=False):
             if not (is_test(inner) or is_doc(inner)):
                 required.add(target)
         elif top == "tests" and len(p.parts) >= 3 and Path(*p.parts[1:3]) in current:
-            check.add(Path(*p.parts[1:3]))
-        elif top in {"tests", "plugin_ci", ".difyignore"} or name.startswith(
+            target = Path(*p.parts[1:3])
+            check.add(target)
+        elif top in {"tests", ".difyignore"} or name.startswith(
             (".github/workflows/", ".github/scripts/", ".github/actions/")
         ):
             shared = True
+            continue
+        else:
+            continue
+        if test_file(p) and not p.exists() and name not in MANUAL_SCRIPTS:
+            removed_tests.add(target)
+    for path in removed_tests:
+        if not any(suites(path)):
+            raise ValueError(f"{path}: all plugin tests were removed")
+    if legacy and note_paths:
+        raise ValueError(
+            "Use PR body release notes until the legacy publisher is retired"
+        )
     if shared:
         check = current | check
     if not check <= current:
@@ -210,7 +246,7 @@ def plan(base, *, scaffold=False):
         if scaffold and not file.exists():
             file.parent.mkdir(parents=True, exist_ok=True)
             file.write_text("<!-- Describe the user-facing change in English. -->\n")
-        if not scaffold:
+        if not scaffold and not legacy:
             if (
                 file not in note_paths
                 or subprocess.run(
@@ -223,6 +259,7 @@ def plan(base, *, scaffold=False):
                 raise ValueError(f"Add a new {file}")
             read_notes(file)
             note_paths.remove(file)
+        if not scaffold:
             locked = sdk((path / "uv.lock").read_text())
             previous = sdk(git("show", f"{base}:{path}/uv.lock")) if old else "0.10.0"
             if version(locked)[:2] != version(previous)[:2] and version(locked) >= (
@@ -230,7 +267,9 @@ def plan(base, *, scaffold=False):
                 11,
                 0,
             ):
-                evidence = Path("plugin_ci/sdk-exceptions") / (m["name"] + ".md")
+                evidence = Path(".github/workflows/scripts/sdk-exceptions") / (
+                    m["name"] + ".md"
+                )
                 if (
                     str(evidence) not in paths
                     or locked not in evidence.read_text()
