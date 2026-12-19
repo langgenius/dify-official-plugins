@@ -16,7 +16,7 @@ identity:
     zh_Hans: GPT 图像 2 / 2.5 / 2.6 生成
   name: gpt_image_2_generate
 parameters:
-- default: gpt-image-2
+- default: auto
   form: form
   human_description:
     en_US: Select GPT Image 2, 2.5, or 2.6. Flare prioritizes speed; Sunburst prioritizes image quality.
@@ -26,6 +26,10 @@ parameters:
     zh_Hans: 模型
   name: model
   options:
+  - label:
+      en_US: Auto (provider default)
+      zh_Hans: 自动（服务商默认）
+    value: auto
   - label:
       en_US: GPT Image 2
       zh_Hans: GPT Image 2

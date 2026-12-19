@@ -18,8 +18,9 @@ logger = logging.getLogger(__name__)
 
 class GPTImage2EditTool(Tool):
     def _invoke(self, tool_parameters: dict) -> Generator[ToolInvokeMessage, None, None]:
+        base_url = normalize_openai_base_url(self.runtime.credentials.get("openai_base_url"))
         try:
-            edit_args = build_image_args(tool_parameters, edit=True)
+            edit_args = build_image_args(tool_parameters, edit=True, base_url=base_url)
         except ValueError as e:
             yield self.create_text_message(str(e))
             return
@@ -83,7 +84,7 @@ class GPTImage2EditTool(Tool):
 
             client = OpenAI(
                 api_key=self.runtime.credentials["openai_api_key"],
-                base_url=normalize_openai_base_url(self.runtime.credentials.get("openai_base_url")),
+                base_url=base_url,
                 organization=self.runtime.credentials.get("openai_organization_id") or None,
             )
             logger.info(

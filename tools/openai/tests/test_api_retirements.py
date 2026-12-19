@@ -70,3 +70,63 @@ def test_dalle_remains_available_with_compatible_endpoint(
     monkeypatch.setattr(f"{module}.OpenAI", lambda **kwargs: client)
     list(tool._invoke({"prompt": "test"}))
     assert generate.call_args.kwargs["model"] == model
+
+
+@pytest.mark.parametrize(
+    ("base_url", "env_url", "model", "expected"),
+    [
+        (None, None, None, "gpt-image-2.6-flare"),
+        ("https://api.openai.com/v1", "https://gateway.example/v1", "auto", "gpt-image-2.6-flare"),
+        ("https://gateway.example/v1", None, "auto", "gpt-image-2"),
+        (None, "https://gateway.example/v1", None, "gpt-image-2"),
+        (None, None, "gpt-image-2", "gpt-image-2"),
+        ("https://gateway.example/v1", None, "gpt-image-2.6-sunburst", "gpt-image-2.6-sunburst"),
+    ],
+)
+def test_numbered_gpt_image_tools_resolve_default(base_url, env_url, model, expected, monkeypatch):
+    from tools.gpt_image_2_edit import GPTImage2EditTool
+    from tools.gpt_image_2_generate import GPTImage2GenerateTool
+
+    monkeypatch.delenv("OPENAI_BASE_URL", raising=False)
+    if env_url:
+        monkeypatch.setenv("OPENAI_BASE_URL", env_url)
+    credentials = {"openai_api_key": "test"}
+    if base_url:
+        credentials["openai_base_url"] = base_url
+    runtime = ToolRuntime(user_id="test", session_id=None, credentials=credentials)
+    generate = MagicMock(return_value=SimpleNamespace(data=[], model_dump=lambda **_: {}))
+    edit = MagicMock(return_value=SimpleNamespace(data=[], model_dump=lambda **_: {}))
+    client = SimpleNamespace(images=SimpleNamespace(generate=generate, edit=edit))
+    monkeypatch.setattr("tools.gpt_image_2_generate.OpenAI", lambda **_: client)
+    monkeypatch.setattr("tools.gpt_image_2_edit.OpenAI", lambda **_: client)
+
+    class Image:
+        blob = b"test-image"
+        filename = "input.png"
+
+    monkeypatch.setattr("tools.gpt_image_2_edit.File", Image)
+    parameters = {"prompt": "Test", "size": "1536x1024", "quality": "medium"}
+    if model is not None:
+        parameters["model"] = model
+    list(GPTImage2GenerateTool(runtime=runtime, session=None)._invoke(parameters))
+    list(GPTImage2EditTool(runtime=runtime, session=None)._invoke({**parameters, "image": Image()}))
+    for call in (generate, edit):
+        call.assert_called_once()
+        assert call.call_args.kwargs["model"] == expected
+        assert call.call_args.kwargs["size"] == "1536x1024"
+        assert call.call_args.kwargs["quality"] == "medium"
+
+
+def test_numbered_gpt_image_tools_offer_the_automatic_model():
+    from pathlib import Path
+
+    import yaml
+
+    for filename in ("gpt_image_2_generate.yaml", "gpt_image_2_edit.yaml"):
+        path = Path(__file__).resolve().parent.parent / "tools" / filename
+        config = yaml.safe_load(path.read_text())
+        model = next(param for param in config["parameters"] if param["name"] == "model")
+        assert model["default"] == "auto"
+        assert {"auto", "gpt-image-2", "gpt-image-2.6-flare"} <= {
+            option["value"] for option in model["options"]
+        }
