@@ -1,5 +1,4 @@
 import base64
-import json
 import time
 from decimal import Decimal
 from typing import Optional
@@ -24,13 +23,18 @@ from dify_plugin.entities.model.text_embedding import (
     MultiModalEmbeddingResult,
     TextEmbeddingResult,
 )
-from dify_plugin.errors.model import CredentialsValidateFailedError
+from dify_plugin.errors.model import CredentialsValidateFailedError, InvokeError
 from google import genai
 from google.genai import types
 from google.oauth2 import service_account
 from vertexai.vision_models import Image, MultiModalEmbeddingModel
 
-from models.common import CommonVertexAi
+from models.common import CommonVertexAi, decode_service_account_info
+
+# Vertex serves gemini-embedding-001 through :predict, which accepts exactly
+# one input text per request; other embedding models accept batched inputs.
+EMBEDDING_BATCH_LIMITS = {"gemini-embedding-001": 1}
+DEFAULT_EMBEDDING_BATCH_SIZE = 25
 
 
 class VertexAiTextEmbeddingModel(CommonVertexAi, TextEmbeddingModel):
@@ -60,13 +64,7 @@ class VertexAiTextEmbeddingModel(CommonVertexAi, TextEmbeddingModel):
             result = self._invoke_multimodal(model, credentials, [MultiModalContent(content=text, content_type=MultiModalContentType.TEXT) for text in texts], user, input_type)
             return TextEmbeddingResult(embeddings=result.embeddings, usage=result.usage, model=model)
         else:
-            service_account_info = (
-                json.loads(base64.b64decode(service_account_key))
-                if (
-                    service_account_key := credentials.get("vertex_service_account_key", "")
-                )
-                else None
-            )
+            service_account_info = decode_service_account_info(credentials)
             project_id = credentials["vertex_project_id"]
             location = credentials["vertex_location"]
             
@@ -132,13 +130,7 @@ class VertexAiTextEmbeddingModel(CommonVertexAi, TextEmbeddingModel):
         :return:
         """
         try:
-            service_account_info = (
-                json.loads(base64.b64decode(service_account_key))
-                if (
-                    service_account_key := credentials.get("vertex_service_account_key", "")
-                )
-                else None
-            )
+            service_account_info = decode_service_account_info(credentials)
             project_id = credentials["vertex_project_id"]
             location = credentials["vertex_location"]
             
@@ -196,34 +188,42 @@ class VertexAiTextEmbeddingModel(CommonVertexAi, TextEmbeddingModel):
         embeddings = []
         token_usage = 0
 
-        # Process each text individually with GenAI SDK
-        for text in texts:
+        # Batch within each model's per-request input limit. A short or
+        # misaligned response must fail loudly: silently dropping texts
+        # would shift every later embedding onto the wrong source text.
+        batch_size = EMBEDDING_BATCH_LIMITS.get(model, DEFAULT_EMBEDDING_BATCH_SIZE)
+        for start in range(0, len(texts), batch_size):
+            batch = texts[start:start + batch_size]
             response = client.models.embed_content(
                 model=model,
-                contents=text,
+                contents=batch,
                 config=types.EmbedContentConfig(
                     task_type=task_type
                 )
             )
-            
-            # Extract embeddings
-            if hasattr(response, 'embeddings') and response.embeddings:
-                embedding_values = response.embeddings[0].values
-                embeddings.append(embedding_values)
-                
-                # Estimate token count (GenAI SDK doesn't always provide token count)
-                # Use tiktoken as fallback
-                if response.metadata and response.metadata.billable_character_count:
-                    token_usage += int(response.metadata.billable_character_count)
-                else:
-                    # Fallback to estimation
-                    try:
-                        enc = tiktoken.get_encoding("cl100k_base")
-                        token_usage += len(enc.encode(text))
-                    except Exception:
-                        # Rough estimation: 1 token ≈ 4 characters
-                        token_usage += len(text) // 4
-        
+
+            batch_embeddings = getattr(response, "embeddings", None) or []
+            if len(batch_embeddings) != len(batch):
+                raise InvokeError(
+                    f"Embedding model {model} returned {len(batch_embeddings)} embeddings "
+                    f"for {len(batch)} texts"
+                )
+            embeddings.extend(embedding.values for embedding in batch_embeddings)
+
+            # billable_character_count is a character count, not tokens; the
+            # model yamls price per 1K characters, so it drives the price
+            # correctly even though EmbeddingUsage labels the field "tokens".
+            if response.metadata and response.metadata.billable_character_count:
+                token_usage += int(response.metadata.billable_character_count)
+            else:
+                # Fallback to estimation (GenAI SDK doesn't always provide a count)
+                try:
+                    enc = tiktoken.get_encoding("cl100k_base")
+                    token_usage += sum(len(enc.encode(text)) for text in batch)
+                except Exception:
+                    # Rough estimation: 1 token ≈ 4 characters
+                    token_usage += sum(len(text) // 4 for text in batch)
+
         return (embeddings, token_usage)
 
     def _calc_response_usage(self, model: str, credentials: dict, tokens: int) -> EmbeddingUsage:
@@ -281,13 +281,7 @@ class VertexAiTextEmbeddingModel(CommonVertexAi, TextEmbeddingModel):
         """
         Invoke multimodal embedding model
         """
-        service_account_info = (
-            json.loads(base64.b64decode(service_account_key))
-            if (
-                service_account_key := credentials.get("vertex_service_account_key", "")
-            )
-            else None
-        )
+        service_account_info = decode_service_account_info(credentials)
         project_id = credentials["vertex_project_id"]
         location = credentials["vertex_location"]
 
