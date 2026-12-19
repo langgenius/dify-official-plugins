@@ -20,7 +20,9 @@ from dify_plugin.entities.model.message import (
 
 MODEL_ALIASES: Mapping[str, str] = MappingProxyType(
     {
+        "deepseek-flash": "DeepSeek-Flash",
         "minimax-m4": "MiniMax-M4",
+        "minimax-m4-highspeed": "MiniMax-M4-Highspeed",
         "minimax-m3.1-flash": "MiniMax-M3.1-Flash",
         "minimax-m3": "MiniMax-M3",
         "minimax-m2.7": "MiniMax-M2.7",
@@ -39,7 +41,8 @@ MODEL_ALIASES: Mapping[str, str] = MappingProxyType(
 )
 
 EFFORT_LEVELS = ("low", "medium", "high", "xhigh", "max")
-HIDDEN_THINKING_MODELS = ("MiniMax-M4", "MiniMax-M3", "MiniMax-M3.1-Flash")
+ALWAYS_ADAPTIVE_MODELS = {"MiniMax-M4", "MiniMax-M4-Highspeed", "MiniMax-M3.1-Flash"}
+M3_M4_MODELS = ALWAYS_ADAPTIVE_MODELS | {"MiniMax-M3"}
 
 FINISH_REASONS: Mapping[str, str] = MappingProxyType(
     {"end_turn": "stop", "stop_sequence": "stop", "max_tokens": "length", "tool_use": "tool_calls"}
@@ -83,32 +86,44 @@ def generation_options(parameters: Mapping[str, Any], request_model: str) -> Gen
     """Normalize parameters without changing the caller-owned mapping."""
 
     values = dict(parameters)
+    default_max_tokens = 131072 if request_model in M3_M4_MODELS else 1024
+    if request_model == "DeepSeek-Flash":
+        effort = values.get("effort") or "high"
+        disabled = effort == "none"
+        values["thinking"] = {"type": "disabled" if disabled else "adaptive"}
+        values["effort"] = None if disabled else effort
+        values.setdefault("exclude_reasoning_tokens", True)
+        default_max_tokens = {"none": 8192, "max": 131072}.get(effort, 65536)
+        # MiniMax fixes top_p when thinking is off and temperature when it is on.
+        values.pop("top_p" if disabled else "temperature", None)
+        values.pop("top_k", None)
+
     raw_max_tokens = next(
         (
             values[name]
             for name in ("max_tokens", "max_tokens_to_sample", "max_output_tokens")
             if name in values
         ),
-        1024,
+        default_max_tokens,
     )
-    max_tokens = int(raw_max_tokens or 1024)
+    max_tokens = int(raw_max_tokens or default_max_tokens)
 
     return GenerationOptions(
-        max_tokens=max_tokens if max_tokens > 0 else 1024,
+        max_tokens=max_tokens if max_tokens > 0 else default_max_tokens,
         thinking=values.get("thinking"),
         thinking_budget=int(values.get("thinking_budget", 1024) or 1024),
         effort=(
             values.get("effort")
-            if values.get("effort") in EFFORT_LEVELS
-            else "max" if request_model == "MiniMax-M4" else None
+            if request_model != "MiniMax-M3" and values.get("effort") in EFFORT_LEVELS
+            else "max" if request_model in ALWAYS_ADAPTIVE_MODELS else None
         ),
         exclude_reasoning_tokens=(
-            values.get("exclude_reasoning_tokens", request_model in HIDDEN_THINKING_MODELS) is True
+            values.get("exclude_reasoning_tokens", request_model in M3_M4_MODELS) is True
         ),
         sampling=tuple(
             (name, values[name])
             for name in ("temperature", "top_p", "top_k")
-            if values.get(name) is not None
+            if request_model not in M3_M4_MODELS and values.get(name) is not None
         ),
     )
 
@@ -116,8 +131,8 @@ def generation_options(parameters: Mapping[str, Any], request_model: str) -> Gen
 def normalize_thinking_payload(
     *, thinking: Any, thinking_budget: int, request_model: str
 ) -> dict[str, Any] | None:
-    if request_model == "MiniMax-M4":
-        return {"type": "adaptive"}  # M4 always thinks adaptively.
+    if request_model in ALWAYS_ADAPTIVE_MODELS:
+        return {"type": "adaptive"}
     if isinstance(thinking, dict):
         return dict(thinking)
 

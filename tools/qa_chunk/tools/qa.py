@@ -1,6 +1,7 @@
 import io
 import logging
 from collections.abc import Generator
+from functools import partial
 from typing import Any
 
 import pandas as pd
@@ -9,6 +10,17 @@ from dify_plugin.entities.tool import ToolInvokeMessage
 from dify_plugin.file.file import File
 
 logger = logging.getLogger(__name__)
+
+
+def _read_csv(blob: bytes) -> pd.DataFrame:
+    # Keep leading zeros, literal NA values and empty fields as text.
+    read_csv = partial(pd.read_csv, dtype=str, keep_default_na=False)
+    for encoding in ("utf-8", "gbk"):
+        try:
+            return read_csv(io.BytesIO(blob), encoding=encoding)
+        except UnicodeDecodeError:
+            continue
+    return read_csv(io.BytesIO(blob), encoding="latin-1")
 
 
 def _get_cell_by_column(row: pd.Series, column: Any) -> Any:
@@ -48,18 +60,9 @@ class QAChunkTool(Tool):
         
         question_column = tool_parameters.get("question_column", 0)
         answer_column = tool_parameters.get("answer_column", 1)
-        
-        try:
-            file_stream = io.BytesIO(file.blob)
 
-            df = pd.read_csv(file_stream, encoding='utf-8')
-        except UnicodeDecodeError:
-            file_stream.seek(0)
-            try:
-                df = pd.read_csv(file_stream, encoding='gbk')
-            except Exception as e:
-                file_stream.seek(0)
-                df = pd.read_csv(file_stream, encoding='latin-1')
+        try:
+            df = _read_csv(file.blob)
         except Exception as e:
             logger.error(f"Get CSV file failed: {e}", exc_info=True)
             yield self.create_text_message(f"Get CSV file failed: {e}")

@@ -84,18 +84,6 @@ parameter_rules:
       en_US: Use Google Search
       zh_Hans: 使用 Google 搜索
       ja_JP: 事実チェック
-  - name: max_output_tokens
-    type: int
-    required: true
-    default: 32768
-    min: 1
-    max: 32768
-    label:
-        en_US: Output length
-        zh_Hans: 输出长度
-    help:
-      en_US: Maximum output tokens, including thinking.
-      zh_Hans: 输出上限，包含思考 token。
 # https://aistudio.google.com/docs/pricing#gemini-nano-banana-2-1
 # Image output is charged separately at $30 per million tokens.
 pricing:

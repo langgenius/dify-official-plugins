@@ -160,3 +160,4 @@ pricing:
   output: '3.75'
   unit: '0.000001'
   currency: USD
+deprecated: true
