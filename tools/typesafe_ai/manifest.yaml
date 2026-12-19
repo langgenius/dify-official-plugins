@@ -1,0 +1,37 @@
+version: 0.0.1
+type: plugin
+author: langgenius
+name: typesafe_ai_tool
+label:
+  en_US: TypeSafe AI Jev
+  zh_Hans: TypeSafe AI Jev
+  ja_JP: TypeSafe AI Jev
+  pt_BR: TypeSafe AI Jev
+description:
+  en_US: Ask Jev typed questions about any content and get every answer with its probability
+  zh_Hans: 就任意内容向 Jev 提出类型化问题，得到每个问题的答案及其概率
+  ja_JP: 任意の内容について Jev に型付きの質問をし、すべての回答を確率付きで取得します
+  pt_BR: Faça perguntas tipadas ao Jev sobre qualquer conteúdo e receba cada resposta com sua probabilidade
+icon: icon.svg
+tags:
+- utilities
+resource:
+  memory: 268435456
+  permission:
+    tool:
+      enabled: true
+plugins:
+  tools:
+  - provider/typesafe_ai.yaml
+meta:
+  version: 0.0.1
+  arch:
+  - amd64
+  - arm64
+  runner:
+    language: python
+    version: '3.12'
+    entrypoint: main
+created_at: 2026-12-14T00:00:00Z
+privacy: PRIVACY.md
+verified: false

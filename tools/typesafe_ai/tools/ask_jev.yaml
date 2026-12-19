@@ -1,0 +1,77 @@
+identity:
+  name: ask_jev
+  author: langgenius
+  label:
+    en_US: Ask Jev
+    zh_Hans: 向 Jev 提问
+    ja_JP: Jev に質問
+    pt_BR: Perguntar ao Jev
+description:
+  human:
+    en_US: Ask one or more typed questions about some content. Every question gets its own answer and probability.
+    zh_Hans: 就一段内容提出一个或多个类型化问题，每个问题都有各自的答案和概率。
+    ja_JP: 内容について型付きの質問を 1 つ以上行います。質問ごとに回答と確率が返ります。
+    pt_BR: Faça uma ou mais perguntas tipadas sobre um conteúdo. Cada pergunta recebe sua resposta e probabilidade.
+  llm: Ask fast typed questions (yes/no, pick one label, score) about some content. Returns each answer with its probability.
+parameters:
+- name: state
+  type: string
+  required: true
+  form: llm
+  label:
+    en_US: Content
+    zh_Hans: 内容
+    ja_JP: 内容
+    pt_BR: Conteúdo
+  human_description:
+    en_US: What the questions are about. Text, or a JSON object or array, which Jev then sees as structured data.
+    zh_Hans: 问题所针对的内容。可以是文本，也可以是 JSON 对象或数组，此时 Jev 会把它当作结构化数据。
+    ja_JP: 質問の対象となる内容。テキスト、または JSON オブジェクトや配列（Jev は構造化データとして扱います）。
+    pt_BR: O assunto das perguntas. Texto, ou um objeto ou array JSON, que o Jev vê como dados estruturados.
+  llm_description: The content the questions are about, as text or as a JSON object or array.
+# Text, not an object: Dify's plugin daemon sorts an object's keys, and Jev sees the options in order.
+- name: questions
+  type: string
+  required: true
+  form: llm
+  label:
+    en_US: Questions
+    zh_Hans: 问题
+    ja_JP: 質問
+    pt_BR: Perguntas
+  human_description:
+    en_US: 'A JSON object: your name for each question, and the question. For example {"urgent": {"type": "noul", "instructions": "Is this urgent?"}}. Types: noul (yes or no), choice (criteria: label to description), score (criteria: list of levels from zero).'
+    zh_Hans: 'JSON 对象：键是你给问题起的名字，值是问题。例如 {"urgent": {"type": "noul", "instructions": "这件事紧急吗？"}}。类型：noul（是或否）、choice（criteria 为标签到说明的映射）、score（criteria 为从零开始的等级列表）。'
+    ja_JP: 'JSON オブジェクト：キーは質問の名前、値は質問です。例：{"urgent": {"type": "noul", "instructions": "緊急ですか？"}}。種類：noul（はい・いいえ）、choice（criteria はラベルと説明の対応）、score（criteria は 0 からのレベルのリスト）。'
+    pt_BR: 'Um objeto JSON: seu nome para cada pergunta, e a pergunta. Por exemplo {"urgent": {"type": "noul", "instructions": "Isto é urgente?"}}. Tipos: noul (sim ou não), choice (criteria: rótulo e descrição), score (criteria: lista de níveis a partir de zero).'
+  llm_description: 'A JSON object from a name to a question. Each question has "type" and "instructions". Type "noul" is yes/no. Type "choice" picks a label and needs "criteria", an object from label to description. Type "score" rates and needs "criteria", a list of level descriptions from zero.'
+- name: model
+  type: string
+  required: false
+  default: jev-latest
+  form: form
+  label:
+    en_US: Model
+    zh_Hans: 模型
+    ja_JP: モデル
+    pt_BR: Modelo
+  human_description:
+    en_US: The Jev model to ask. Name a version to keep scores comparable over time.
+    zh_Hans: 使用的 Jev 模型。指定具体版本可以让分数长期可比。
+    ja_JP: 使用する Jev モデル。バージョンを指定すると、スコアを長期的に比較できます。
+    pt_BR: O modelo Jev a usar. Indique uma versão para manter as pontuações comparáveis ao longo do tempo.
+output_schema:
+  type: object
+  properties:
+    answers:
+      type: object
+      description: Each question's answer under its name. noul has noul (0 to 1); choice has choice and confidence
+    usage:
+      type: object
+      description: The request's input_tokens and output_tokens
+    model:
+      type: string
+      description: The model that answered
+extra:
+  python:
+    source: tools/ask_jev.py

@@ -1,0 +1,15 @@
+[project]
+name = "typesafe-ai-tool"
+version = "0.0.1"
+description = "Ask TypeSafe AI's Jev typed questions from a Dify workflow"
+requires-python = ">=3.12"
+dependencies = ["dify_plugin>=0.10.2,<0.11.0", "httpx>=0.28.1"]
+
+[dependency-groups]
+dev = ["pytest>=8", "ruff>=0.12"]
+
+[tool.ruff]
+line-length = 100
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
