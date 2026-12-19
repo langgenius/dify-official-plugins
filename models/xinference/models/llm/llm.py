@@ -194,12 +194,6 @@ class XinferenceAILargeLanguageModel(LargeLanguageModel):
         for message in messages_dict:
             num_tokens += tokens_per_message
             for key, value in message.items():
-                if isinstance(value, list):
-                    text = ""
-                    for item in value:
-                        if isinstance(item, dict) and item["type"] == "text":
-                            text += item["text"]
-                    value = text
                 if key == "tool_calls":
                     for tool_call in value:
                         for t_key, t_value in tool_call.items():
@@ -209,9 +203,8 @@ class XinferenceAILargeLanguageModel(LargeLanguageModel):
                                     num_tokens += tokens(f_key)
                                     num_tokens += tokens(f_value)
                             else:
-                                num_tokens += tokens(t_key)
                                 num_tokens += tokens(t_value)
-                if key == "function_call":
+                elif key == "function_call":
                     for t_key, t_value in value.items():
                         num_tokens += tokens(t_key)
                         if t_key == "function":
@@ -221,6 +214,13 @@ class XinferenceAILargeLanguageModel(LargeLanguageModel):
                         else:
                             num_tokens += tokens(t_key)
                             num_tokens += tokens(t_value)
+                elif key == "content" and isinstance(value, list):
+                    text = "".join(
+                        item["text"]
+                        for item in value
+                        if isinstance(item, dict) and item["type"] == "text"
+                    )
+                    num_tokens += tokens(text)
                 else:
                     num_tokens += tokens(str(value))
                 if key == "name":
@@ -323,10 +323,17 @@ class XinferenceAILargeLanguageModel(LargeLanguageModel):
             message = cast(AssistantPromptMessage, message)
             message_dict = {"role": "assistant", "content": message.content}
             if message.tool_calls and len(message.tool_calls) > 0:
-                message_dict["function_call"] = {
-                    "name": message.tool_calls[0].function.name,
-                    "arguments": message.tool_calls[0].function.arguments,
-                }
+                message_dict["tool_calls"] = [
+                    {
+                        "id": tool_call.id,
+                        "type": tool_call.type or "function",
+                        "function": {
+                            "name": tool_call.function.name,
+                            "arguments": tool_call.function.arguments,
+                        },
+                    }
+                    for tool_call in message.tool_calls
+                ]
         elif isinstance(message, SystemPromptMessage):
             message = cast(SystemPromptMessage, message)
             message_dict = {"role": "system", "content": message.content}
