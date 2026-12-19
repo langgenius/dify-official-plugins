@@ -19,6 +19,14 @@ from dify_plugin.interfaces.agent import (
 from strategies.ReAct import ReActAgentStrategy
 
 
+def _tool_counts(messages):
+    return {
+        m.message.variable_name: m.message.variable_value
+        for m in messages
+        if m.type == ToolInvokeMessage.MessageType.VARIABLE
+    }
+
+
 class TestReActFileForwarding(unittest.TestCase):
     @staticmethod
     def _tool() -> ToolEntity:
@@ -213,6 +221,7 @@ class TestReActSilentRoundTermination(unittest.TestCase):
         strategy = self._strategy([self._llm_chunks(raw)])
         messages = self._run(strategy)
 
+        self.assertEqual(_tool_counts(messages), {"tool_calls": 0, "tool_errors": 0})
         strategy.session.tool.invoke.assert_not_called()
         self.assertEqual(self._error_logs(messages), [])
         self.assertEqual(self._texts(messages)[-1], "The capital of France is Paris.")
@@ -434,6 +443,7 @@ class TestReActToolErrorLogStatus(unittest.TestCase):
             ),
         )
 
+        self.assertEqual(_tool_counts(messages), {"tool_calls": 1, "tool_errors": 1})
         log = self._finished_call_log(messages, "slow_api")
         self.assertEqual(log.status, ToolInvokeMessage.LogMessage.LogStatus.ERROR)
         self.assertIn("timed out", log.error)
@@ -442,6 +452,7 @@ class TestReActToolErrorLogStatus(unittest.TestCase):
     def test_successful_tool_call_is_logged_as_success(self):
         messages = self._run("slow_api")
 
+        self.assertEqual(_tool_counts(messages), {"tool_calls": 1, "tool_errors": 0})
         log = self._finished_call_log(messages, "slow_api")
         self.assertEqual(log.status, ToolInvokeMessage.LogMessage.LogStatus.SUCCESS)
         self.assertIsNone(log.error)
@@ -449,6 +460,7 @@ class TestReActToolErrorLogStatus(unittest.TestCase):
     def test_unknown_tool_call_is_logged_as_error(self):
         messages = self._run("missing_tool")
 
+        self.assertEqual(_tool_counts(messages), {"tool_calls": 1, "tool_errors": 1})
         log = self._finished_call_log(messages, "missing_tool")
         self.assertEqual(log.status, ToolInvokeMessage.LogMessage.LogStatus.ERROR)
         self.assertIn("there is not a tool named missing_tool", log.error)
