@@ -194,12 +194,6 @@ class XinferenceAILargeLanguageModel(LargeLanguageModel):
         for message in messages_dict:
             num_tokens += tokens_per_message
             for key, value in message.items():
-                if isinstance(value, list):
-                    text = ""
-                    for item in value:
-                        if isinstance(item, dict) and item["type"] == "text":
-                            text += item["text"]
-                    value = text
                 if key == "tool_calls":
                     for tool_call in value:
                         for t_key, t_value in tool_call.items():
@@ -209,9 +203,8 @@ class XinferenceAILargeLanguageModel(LargeLanguageModel):
                                     num_tokens += tokens(f_key)
                                     num_tokens += tokens(f_value)
                             else:
-                                num_tokens += tokens(t_key)
                                 num_tokens += tokens(t_value)
-                if key == "function_call":
+                elif key == "function_call":
                     for t_key, t_value in value.items():
                         num_tokens += tokens(t_key)
                         if t_key == "function":
@@ -221,6 +214,13 @@ class XinferenceAILargeLanguageModel(LargeLanguageModel):
                         else:
                             num_tokens += tokens(t_key)
                             num_tokens += tokens(t_value)
+                elif key == "content" and isinstance(value, list):
+                    text = "".join(
+                        item["text"]
+                        for item in value
+                        if isinstance(item, dict) and item["type"] == "text"
+                    )
+                    num_tokens += tokens(text)
                 else:
                     num_tokens += tokens(str(value))
                 if key == "name":

@@ -73,3 +73,33 @@ def test_tool_response_keeps_the_matching_tool_call_id() -> None:
         "content": "Sunny, 22 C",
         "name": "get_weather",
     }
+
+
+def test_token_count_includes_each_tool_call_argument_once(monkeypatch) -> None:
+    monkeypatch.setattr(
+        XinferenceAILargeLanguageModel, "_get_num_tokens_by_gpt2", lambda _self, text: len(text)
+    )
+    model = make_model()
+
+    def count(first: str, second: str) -> int:
+        calls = [
+            AssistantPromptMessage.ToolCall(
+                id=f"call_{index}",
+                type="function",
+                function=AssistantPromptMessage.ToolCall.ToolCallFunction(
+                    name="lookup", arguments=arguments
+                ),
+            )
+            for index, arguments in enumerate((first, second))
+        ]
+        return model.get_num_tokens(
+            "test", {}, [AssistantPromptMessage(content="", tool_calls=calls)]
+        )
+
+    short = "{}"
+    long = '{"query":"' + "x" * 250 + '"}'
+    difference = len(long) - len(short)
+    baseline = count(short, short)
+    assert count(long, short) == baseline + difference
+    assert count(short, long) == baseline + difference
+    assert count(long, long) == baseline + 2 * difference
