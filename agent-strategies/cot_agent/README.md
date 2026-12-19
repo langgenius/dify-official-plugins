@@ -3,6 +3,17 @@ The Agent node in Dify Chatflow/Workflow lets LLMs autonomously use tools. This 
 
 The Agent node also accepts an optional **Allowed tools** list (`array[string]`). If the list has names, only those tools from the node’s tool list are sent to the model and allowed to run. Leave it unset or empty to keep the full tool list.
 
+## Tool call results
+
+Both strategies return two numeric outputs for each Agent node run.
+
+- `tool_calls` counts attempts across all rounds, including retries and failed calls. Calls skipped at the iteration limit are excluded.
+- `tool_errors` counts attempts marked as errors in the tool log, including timeouts and unknown tool names.
+
+Both values are zero when the agent answers without calling a tool. A run can succeed even if a tool fails. To flag these runs, add an IF/ELSE node after the Agent and check whether `tool_errors` is greater than zero.
+
+A timeout stops the agent waiting for a response. The remote service may still complete the request. For tools that create tickets, send messages, or perform other side effects, make retries idempotent. For example, reuse the same idempotency key for every attempt to create a particular ticket.
+
 ## Strategies
 
 ### 1. Function Calling
