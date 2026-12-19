@@ -68,13 +68,17 @@ __snapshots__
 
 `Get Issues Linked to Pull Request` returns the issues that merging the pull request closes, with their text: what the change is meant to solve.
 
-`Get Contributors of Paths` returns who wrote or reviewed the latest commits at some files or folders, most commits first: whom to ask about a change. Give it the base commit of a pull request as `Ref`, so the change itself does not count, and the folder of a file the change adds, because the file has no history yet.
+`Get Code Owners of Paths` returns the owners of files by the repository's CODEOWNERS, read at a commit the way GitHub does: whom to ask about a change. Give it the base commit of a pull request as `Ref`, so the change cannot name its own owners. With `Logins`, only those people count, and a rule that names none of them leaves a file to the rule before it.
 
-`Get Pull Request Detail`, `Get Pull Request Files`, `Get Pull Request Hunks`, `Get Issues Linked to Pull Request`, `Get Contributors of Paths` and `Get Pull Request Comments` also return their result as variables, so a workflow can use, for example, `pull.head.sha` without parsing text.
+`Get Commit Checks` returns the check runs and statuses of a commit, and whether CI passed: nothing failed, nothing is still running, and every check named in `Required Checks` ran and succeeded. A skipped check has not passed.
+
+`Create Issue Comment` takes a `Marker`, such as an HTML comment in the body: when these credentials wrote a comment with it before, that comment is updated instead of another added, so a workflow can keep one comment current.
+
+`Get Pull Request Detail`, `Get Pull Request Files`, `Get Pull Request Hunks`, `Get Issues Linked to Pull Request`, `Get Code Owners of Paths`, `Get Commit Checks` and `Get Pull Request Comments` also return their result as variables, so a workflow can use, for example, `pull.head.sha` without parsing text.
 
 ##### When GitHub refuses
 
-`Get Pull Request Hunks` fails its node when GitHub refuses the request or cannot be reached, so the node's retries and error handling apply. The other five and `Create Pull Request Review` succeed all the same, and their variables `success` and `error` tell; turn on `Fail on Error` to fail the node instead.
+`Get Pull Request Hunks` fails its node when GitHub refuses the request or cannot be reached, so the node's retries and error handling apply. The other six and `Create Pull Request Review` succeed all the same, and their variables `success` and `error` tell; turn on `Fail on Error` to fail the node instead.
 
 #### Agent applications
 

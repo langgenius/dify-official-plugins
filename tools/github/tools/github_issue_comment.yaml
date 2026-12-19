@@ -1,9 +1,9 @@
 description:
   human:
-    en_US: Create a comment on an issue
+    en_US: Create a comment on an issue or pull request, or update one by a marker
     pt_BR: Criar um comentário em uma issue
     zh_Hans: 在Issue上创建评论
-  llm: A tool to create a comment on a GitHub issue
+  llm: A tool to create a comment on a GitHub issue or pull request. With a marker, it updates the comment it wrote earlier with that marker instead of adding another.
 extra:
   python:
     source: tools/github_issue_comment.py
@@ -68,3 +68,28 @@ parameters:
     name: body
     required: true
     type: string
+  - form: llm
+    human_description:
+      en_US: Text the body contains, such as an HTML comment, by which the comment is found again. When these credentials wrote a comment with it before, that comment is updated instead of a new one added.
+      pt_BR: Texto contido no corpo, como um comentário HTML, pelo qual o comentário é encontrado de novo. Quando essas credenciais já escreveram um comentário com ele, esse comentário é atualizado em vez de adicionar outro.
+      zh_Hans: 评论内容里包含的一段文字（例如 HTML 注释），用来再次找到这条评论。如果这组凭据之前写过带它的评论，就更新那条评论，而不是新加一条。
+    label:
+      en_US: Marker
+      pt_BR: Marcador
+      zh_Hans: 标记
+    llm_description: Text the body contains, such as an HTML comment. When set, the comment written earlier with it is updated instead of a new one added.
+    name: marker
+    required: false
+    type: string
+output_schema:
+  type: object
+  properties:
+    success:
+      type: boolean
+      description: Whether the comment was written, or was already as given
+    url:
+      type: string
+      description: The comment's address, empty on failure
+    error:
+      type: string
+      description: What went wrong, empty on success

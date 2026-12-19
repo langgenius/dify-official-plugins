@@ -1,7 +1,6 @@
 """Creating a review with inline comments, and paging through a pull request's files."""
 
 import json
-from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -9,17 +8,19 @@ from unittest.mock import patch
 import pytest
 import requests
 import yaml
-
 from dify_plugin.entities.tool import ToolInvokeMessage
 from dify_plugin.errors.model import InvokeError
+
+from tools.github_code_owners import GithubCodeOwnersTool, Rule
+from tools.github_commit_checks import GithubCommitChecksTool
 from tools.github_create_pull_review import GithubCreatePullReviewTool
-from tools.github_pull_commits import GithubPullCommitsTool
+from tools.github_issue_comment import GithubIssueCommentTool
+from tools.github_issues_by_number import GithubIssuesByNumberTool
 from tools.github_pull_comments import GithubPullCommentsTool
+from tools.github_pull_commits import GithubPullCommitsTool
 from tools.github_pull_detail import GithubPullDetailTool
 from tools.github_pull_files import GithubPullFilesTool
 from tools.github_pull_hunks import GithubPullHunksTool
-from tools.github_path_contributors import GithubPathContributorsTool
-from tools.github_issues_by_number import GithubIssuesByNumberTool
 from tools.github_pull_linked_issues import GithubPullLinkedIssuesTool
 
 PULL = {"owner": "o", "repo": "r", "pull_number": 7}
@@ -297,112 +298,6 @@ def test_linked_issues_refused_with_status_200():
         run(GithubPullLinkedIssuesTool, {**PULL, "fail_on_error": True}, refused)
 
 
-PATHS = {"owner": "o", "repo": "r", "paths": "a.py\n\n b/ \na.py"}
-
-
-def commit(oid, author, files=1, days=0, title="feat: x"):
-    """As GitHub gives it: null stands for an account it does not know."""
-    date = datetime.now(timezone.utc) - timedelta(days=days)
-    user = {"user": author and {"login": author}}
-    return {
-        "oid": oid,
-        "message": f"{title}\n\nchore: not the title",
-        "committedDate": date.strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "changedFilesIfAvailable": files,
-        "author": user,
-    }
-
-
-def histories(*paths):
-    found = {f"p{i}": {"nodes": nodes} for i, nodes in enumerate(paths)}
-    return response(200, {"data": {"repository": {"object": found}}})
-
-
-def scores(request):
-    return [(p["login"], round(p["score"], 2)) for p in request.variables["people"]]
-
-
-def test_path_contributors():
-    sweep = commit("1", "ann", files=100)
-    nobody = {**commit("5", None), "author": None}
-    reply = histories(
-        [sweep, commit("2", "bob", files=9), commit("3", "Cy", days=364), commit("4", None), nobody],
-        [sweep, commit("6", "ann", title="chore: tidy")],
-    )
-    parameters = {**PATHS, "weights": "0.75\n0.25\n0.75", "ignore_titles": "CHORE"}
-    _, request = run(GithubPathContributorsTool, parameters, reply)
-    assert request.variables["success"] and request.variables["error"] == ""
-    assert scores(request) == [("bob", 0.25), ("Cy", 0.19), ("ann", 0.1)]
-    assert [(p["path"], p["weight"], p["read_at"]) for p in request.variables["paths"]] == [
-        ("a.py", 0.75, "a.py"),
-        ("b/", 0.25, "b/"),
-    ]
-    (person,) = request.variables["paths"][1]["people"]
-    assert (person["login"], round(person["score"], 2), person["commits"]) == ("ann", 0.1, 1)
-    sent = request.call_args.kwargs["json"]
-    assert sent["variables"] == {"owner": "o", "repo": "r", "ref": "HEAD", "limit": 30, "p0": "a.py", "p1": "b/"}
-    assert "$p1: String!" in sent["query"] and "$p2" not in sent["query"]
-
-
-@pytest.mark.parametrize(
-    "slow",
-    [requests.Timeout("slow"), response(502, {}), response(200, {"data": None, "errors": [{"message": "Timeout"}]})],
-)
-def test_path_contributors_does_without_sizes_when_they_take_too_long(slow):
-    plain = commit("1", "ann")
-    del plain["changedFilesIfAvailable"]
-    _, request = run(GithubPathContributorsTool, PATHS, [slow, histories([plain], [])])
-    assert scores(request) == [("ann", 1.0)]
-    queries = [call.kwargs["json"]["query"] for call in request.call_args_list]
-    assert ["changedFilesIfAvailable" in q for q in queries] == [True, False]
-
-
-def test_path_contributors_asks_for_many_paths_in_parts():
-    paths = "\n".join(f"{i}.py" for i in range(7))
-    nothing = [[]] * 4
-    replies = [
-        histories([commit("1", "ann")], *nothing),
-        histories([commit("1", "ann")], [commit("2", "ann")]),
-    ]
-    _, request = run(GithubPathContributorsTool, {**PATHS, "paths": paths}, replies)
-    sent = [call.kwargs["json"]["variables"] for call in request.call_args_list]
-    assert [[v for k, v in s.items() if k.startswith("p")] for s in sent] == [
-        ["0.py", "1.py", "2.py", "3.py", "4.py"],
-        ["5.py", "6.py"],
-    ]
-    assert scores(request) == [("ann", 3.0)]
-
-
-def test_path_contributors_looks_at_the_folders_around():
-    parameters = {
-        **PATHS,
-        "paths": "w/a/b/c.py\nx/y/z/new.py\nx/y/q.py\ntop.py",
-        "logins": "Ann\nbob",
-        "look_around": True,
-    }
-    stranger = commit("9", "eve")
-    replies = [
-        histories([commit("1", "ann")], [stranger], [stranger], []),
-        # x/y/z and x/y; nothing is around top.py.
-        histories([commit("2", "bob", files=10_000)], [commit("3", "Bob", files=4)]),
-        # x/y again, for x/y/z/new.py.
-        histories([commit("3", "Bob", files=4)]),
-    ]
-    _, request = run(GithubPathContributorsTool, parameters, replies)
-    sent = [call.kwargs["json"]["variables"] for call in request.call_args_list]
-    assert [[v for k, v in s.items() if k.startswith("p")] for s in sent[1:]] == [["x/y/z", "x/y"], ["x/y"]]
-    found = [
-        (p["read_at"], [(who["login"], round(who["score"], 3)) for who in p["people"]])
-        for p in request.variables["paths"]
-    ]
-    assert found == [("w/a/b/c.py", [("ann", 1.0)]), ("x/y", [("Bob", 0.125)]), ("x/y", [("Bob", 0.25)]), ("top.py", [])]
-
-    # What the paths say holds when the folders cannot be read.
-    refused = response(200, {"data": None, "errors": [{"message": "Timeout"}]})
-    _, request = run(GithubPathContributorsTool, parameters, [replies[0], refused, refused])
-    assert request.variables["success"] and scores(request) == [("ann", 1.0)]
-
-
 def test_issues_by_number():
     found = {
         "i0": {"number": 3, "title": "t", "state": "OPEN", "url": "u", "author": {"login": "ann"}},
@@ -436,29 +331,198 @@ def test_issues_by_number_without_numbers_asks_nothing():
     assert not request.called
 
 
-def test_path_contributors_without_paths_asks_nothing():
-    _, request = run(GithubPathContributorsTool, {**PATHS, "paths": " \n"}, [])
-    assert request.variables == {"success": True, "people": [], "paths": [], "error": ""}
-    assert not request.called
+OWNERS = {"owner": "o", "repo": "r", "ref": "base", "paths": "api/a.py\n\nweb/b.tsx\napi/tests/t.py\nREADME.md\napi/a.py"}
+CODEOWNERS = """
+# comment
+*               @root
+/api/           @Ann @bob  # trailing comment
+/api/tests/     @eve
+*.tsx           @cy someone@example.com
+docs/           @org/docs
+"""
+
+
+def raw(status, text=""):
+    return SimpleNamespace(status_code=status, text=text, json=lambda: {"message": "x"}, links={})
+
+
+def owned(request):
+    return [(p["path"], p["owners"]) for p in request.variables["paths"]]
+
+
+def test_code_owners():
+    _, request = run(GithubCodeOwnersTool, OWNERS, [raw(404), raw(200, CODEOWNERS)])
+    assert request.variables["file"] == "CODEOWNERS"
+    assert owned(request) == [
+        ("api/a.py", ["Ann", "bob"]),
+        ("web/b.tsx", ["cy"]),
+        ("api/tests/t.py", ["eve"]),
+        ("README.md", ["root"]),
+    ]
+    urls = [(call.kwargs["url"], call.kwargs["params"]) for call in request.call_args_list]
+    assert urls == [
+        ("https://api.github.com/repos/o/r/contents/.github/CODEOWNERS", {"ref": "base"}),
+        ("https://api.github.com/repos/o/r/contents/CODEOWNERS", {"ref": "base"}),
+    ]
+
+
+def test_code_owners_of_some_people_fall_back_to_the_rule_before():
+    _, request = run(GithubCodeOwnersTool, {**OWNERS, "logins": "@ann, root"}, raw(200, CODEOWNERS))
+    assert owned(request) == [
+        ("api/a.py", ["Ann"]),
+        ("web/b.tsx", ["root"]),
+        ("api/tests/t.py", ["Ann"]),
+        ("README.md", ["root"]),
+    ]
 
 
 @pytest.mark.parametrize(
-    ("changed", "reply", "error"),
+    ("pattern", "path", "matches"),
     [
-        ({"paths": "\n".join(map(str, range(21)))}, [], "Too many paths: 21, at most 20"),
-        ({"repo": ""}, [], "Please input repo"),
-        ({"weights": "1"}, [], "3 paths but 1 weights"),
-        ({"weights": "a"}, [], "Weights must be numbers, one per line"),
-        ({"ignore_titles": "("}, [], "Ignored titles is not a regular expression: missing ), unterminated subpattern at position 0"),
-        ({"ref": "x"}, response(200, {"data": {"repository": {"object": None}}}), "❌ x is not a commit, branch or tag of o/r"),
-        ({}, response(200, {"data": None, "errors": [{"message": "Timeout"}]}), "❌ Timeout"),
+        ("*.js", "a/b/c.js", True),
+        ("/build/logs/", "build/logs/x/y.log", True),
+        ("/build/logs/", "x/build/logs/y.log", False),
+        ("docs/*", "docs/a.md", True),
+        ("docs/*", "docs/a/b.md", False),
+        ("apps/", "x/apps/a.js", True),
+        ("**/logs", "a/b/logs/x", True),
+        ("/a/**/b.py", "a/b.py", True),
+        ("/a/**/b.py", "a/x/y/b.py", True),
+        ("a?.py", "ab.py", True),
+        ("a?.py", "a/.py", False),
+        ("api", "api/x.py", True),
+        ("/api/tests/*/services/test_trigger*", "api/tests/e2e/services/test_trigger_x.py", True),
+        ("my\\ file.txt", "my file.txt", True),
     ],
 )
-def test_path_contributors_failing(changed, reply, error):
-    _, request = run(GithubPathContributorsTool, {**PATHS, **changed}, reply)
-    assert request.variables == {"success": False, "people": [], "paths": [], "error": error}
+def test_code_owner_patterns(pattern, path, matches):
+    assert Rule(pattern, []).matches(path) is matches
+
+
+def test_code_owners_without_the_file():
+    _, request = run(GithubCodeOwnersTool, OWNERS, [raw(404)] * 3)
+    assert request.variables["file"] == ""
+    assert owned(request)[0] == ("api/a.py", [])
+
+
+def test_code_owners_without_paths_asks_nothing():
+    _, request = run(GithubCodeOwnersTool, {**OWNERS, "paths": " \n"}, [])
+    assert request.variables == {"success": True, "file": "", "paths": [], "error": ""}
+    assert not request.called
+
+
+def test_code_owners_failing():
+    _, request = run(GithubCodeOwnersTool, OWNERS, raw(403))
+    assert not request.variables["success"] and request.variables["paths"] == []
     with pytest.raises(InvokeError):
-        run(GithubPathContributorsTool, {**PATHS, **changed, "fail_on_error": True}, reply)
+        run(GithubCodeOwnersTool, {**OWNERS, "fail_on_error": True}, raw(403))
+    _, request = run(GithubCodeOwnersTool, {**OWNERS, "paths": "\n".join(map(str, range(3001)))}, [])
+    assert request.variables["error"] == "Too many paths: 3001, at most 3000"
+
+
+CHECKS = {"owner": "o", "repo": "r", "sha": "abc"}
+
+
+def rollup(nodes, after=None):
+    page = {"hasNextPage": after is not None, "endCursor": after}
+    found = {"statusCheckRollup": {"contexts": {"pageInfo": page, "nodes": nodes}}}
+    return response(200, {"data": {"repository": {"object": found}}})
+
+
+def check_run(name, conclusion="SUCCESS", status="COMPLETED"):
+    return {"__typename": "CheckRun", "name": name, "status": status, "conclusion": conclusion}
+
+
+def test_commit_checks():
+    status = {"__typename": "StatusContext", "context": "ci/x", "state": "SUCCESS"}
+    replies = [rollup([check_run("api / test"), None], after="c1"), rollup([check_run("lint", "NEUTRAL"), status])]
+    _, request = run(GithubCommitChecksTool, {**CHECKS, "required": "api / *\nci/x"}, replies)
+    assert request.variables["state"] == "passed" and request.variables["detail"] == ""
+    assert [c["state"] for c in request.variables["checks"]] == ["success", "skipped", "success"]
+    assert request.call_args.kwargs["json"]["variables"]["after"] == "c1"
+
+
+@pytest.mark.parametrize(
+    ("nodes", "required", "state", "detail"),
+    [
+        ([check_run("a", "FAILURE"), check_run("b", None, "IN_PROGRESS")], "", "failed", "failed: `a`"),
+        ([check_run("a"), check_run("b", None, "QUEUED")], "", "pending", "still running: `b`"),
+        ([check_run("web / test", "SKIPPED")], "web / *", "pending", "did not run: `web / *`"),
+        ([check_run("a")], "web / *, b", "pending", "did not run: `web / *`, `b`"),
+        (
+            [check_run(f"j{i}", "FAILURE") for i in range(7)],
+            "",
+            "failed",
+            "failed: `j0`, `j1`, `j2`, `j3`, `j4` (+2 more)",
+        ),
+        ([], "", "passed", ""),
+    ],
+)
+def test_commit_checks_state(nodes, required, state, detail):
+    _, request = run(GithubCommitChecksTool, {**CHECKS, "required": required}, rollup(nodes))
+    assert (request.variables["state"], request.variables["detail"]) == (state, detail)
+
+
+def test_commit_checks_of_a_commit_without_any():
+    nothing = response(200, {"data": {"repository": {"object": {"statusCheckRollup": None}}}})
+    _, request = run(GithubCommitChecksTool, CHECKS, nothing)
+    assert (request.variables["state"], request.variables["checks"]) == ("passed", [])
+
+
+def test_commit_checks_failing():
+    refused = response(200, {"data": None, "errors": [{"message": "Bad"}]})
+    _, request = run(GithubCommitChecksTool, CHECKS, refused)
+    assert request.variables == {"success": False, "checks": [], "state": "", "detail": "", "error": "❌ Bad"}
+
+
+COMMENT = {"owner": "o", "repo": "r", "issue_number": 7, "body": "hi <!-- m -->", "marker": "<!-- m -->"}
+
+
+def comment(number, body, login="me", kind="User"):
+    return {"id": number, "body": body, "user": {"login": login, "type": kind}, "html_url": f"u{number}"}
+
+
+def test_comment_with_a_marker_updates_its_own():
+    theirs = comment(1, "<!-- m --> copied", login="eve")
+    mine = comment(2, "old <!-- m -->", login="Me")
+    replies = [
+        response(200, {"login": "me"}),
+        response(200, [theirs, mine]),
+        response(200, comment(2, COMMENT["body"])),
+    ]
+    _, request = run(GithubIssueCommentTool, COMMENT, replies)
+    assert request.variables == {"success": True, "url": "u2", "error": ""}
+    last = request.call_args.kwargs
+    assert (last["method"], last["url"]) == ("PATCH", "https://api.github.com/repos/o/r/issues/comments/2")
+
+
+def test_comment_with_a_marker_adds_one_when_there_is_none():
+    replies = [
+        response(200, {"login": "me"}),
+        response(200, [comment(1, "<!-- m -->", login="eve")]),
+        response(201, comment(3, "x")),
+    ]
+    _, request = run(GithubIssueCommentTool, COMMENT, replies)
+    assert request.call_args.kwargs["method"] == "POST" and request.variables["url"] == "u3"
+
+
+def test_comment_with_a_marker_leaves_one_that_says_the_same():
+    replies = [response(200, {"login": "me"}), response(200, [comment(2, COMMENT["body"])])]
+    _, request = run(GithubIssueCommentTool, COMMENT, replies)
+    assert request.call_count == 2 and request.variables["url"] == "u2"
+
+
+def test_comment_as_an_app_updates_its_bot_comment():
+    bot = comment(2, "<!-- m -->", "x[bot]", "Bot")
+    replies = [response(200, [comment(1, "<!-- m -->"), bot]), response(200, comment(2, "x"))]
+    with patch("tools.github_issue_comment.is_github_app", return_value=True):
+        _, request = run(GithubIssueCommentTool, COMMENT, replies)
+    assert request.call_args.kwargs["url"].endswith("/issues/comments/2")
+
+
+def test_comment_body_must_hold_its_marker():
+    _, request = run(GithubIssueCommentTool, {**COMMENT, "body": "hi"}, [])
+    assert request.variables["error"] == "❌ The body must contain the marker, or the comment cannot be found again"
 
 
 def test_commits():

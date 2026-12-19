@@ -90,6 +90,11 @@ output_schema:
           type: boolean
         merged:
           type: boolean
+        mergeable:
+          type: boolean
+          description: False when it conflicts with its base branch; null while GitHub works it out
+        mergeable_state:
+          type: string
         url:
           type: string
         user:

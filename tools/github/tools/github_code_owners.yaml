@@ -1,0 +1,122 @@
+description:
+  human:
+    en_US: Get the owners of files by the repository's CODEOWNERS
+    pt_BR: Obter os responsáveis por arquivos pelo CODEOWNERS do repositório
+    zh_Hans: 按仓库的 CODEOWNERS 获取文件的负责人
+  llm: "A tool to get the owners of files by the repository's CODEOWNERS, read the way GitHub does: the last rule that matches a file wins"
+extra:
+  python:
+    source: tools/github_code_owners.py
+identity:
+  author: langgenius
+  icon: icon.svg
+  label:
+    en_US: Get Code Owners of Paths
+    pt_BR: Obter Code Owners dos Caminhos
+    zh_Hans: 按 CODEOWNERS 获取文件负责人
+  name: github_code_owners
+parameters:
+  - form: llm
+    human_description:
+      en_US: The account owner of the repository. The name is not case sensitive.
+      pt_BR: O proprietário da conta do repositório. O nome não diferencia maiúsculas de minúsculas.
+      zh_Hans: 仓库的账户所有者。名称不区分大小写。
+    label:
+      en_US: Owner
+      pt_BR: Proprietário
+      zh_Hans: 所有者
+    llm_description: The account owner of the repository. The name is not case sensitive.
+    name: owner
+    required: true
+    type: string
+  - form: llm
+    human_description:
+      en_US: The name of the repository without the .git extension. The name is not case sensitive.
+      pt_BR: O nome do repositório sem a extensão .git. O nome não diferencia maiúsculas de minúsculas.
+      zh_Hans: 仓库名称不带.git扩展名。名称不区分大小写。
+    label:
+      en_US: Repository
+      pt_BR: Repositório
+      zh_Hans: 仓库
+    llm_description: The name of the repository without the .git extension. The name is not case sensitive.
+    name: repo
+    required: true
+    type: string
+  - form: llm
+    human_description:
+      en_US: The commit, branch or tag to read CODEOWNERS at, such as a pull request's base commit. The default branch when empty.
+      pt_BR: O commit, branch ou tag em que ler o CODEOWNERS, como o commit base de um pull request. O branch padrão quando vazio.
+      zh_Hans: 读取 CODEOWNERS 的提交、分支或标签，例如 Pull Request 的基准提交。为空时使用默认分支。
+    label:
+      en_US: Ref
+      pt_BR: Ref
+      zh_Hans: 引用
+    llm_description: The commit, branch or tag to read CODEOWNERS at, such as a pull request's base commit. The default branch when empty.
+    name: ref
+    required: false
+    type: string
+  - form: llm
+    human_description:
+      en_US: Files, one per line, up to 3000.
+      pt_BR: Arquivos, um por linha, até 3000.
+      zh_Hans: 文件路径，每行一个，最多 3000 个。
+    label:
+      en_US: Paths
+      pt_BR: Caminhos
+      zh_Hans: 路径
+    llm_description: Files, one per line, up to 3000.
+    name: paths
+    required: true
+    type: string
+  - form: llm
+    human_description:
+      en_US: Only these people count, separated by commas or lines. A rule that names none of them leaves a file to the rule before it that matches. Everyone when empty.
+      pt_BR: Só essas pessoas contam, separadas por vírgulas ou linhas. Uma regra que não nomeia nenhuma delas deixa o arquivo para a regra anterior que corresponde. Todos quando vazio.
+      zh_Hans: 只算这些人，用逗号或换行分隔。一条规则如果不包含其中任何人，文件就交给它前面匹配的规则。为空时算所有人。
+    label:
+      en_US: Logins
+      pt_BR: Logins
+      zh_Hans: 登录名
+    llm_description: Only these people count, separated by commas or lines. A rule that names none of them leaves a file to the rule before it that matches. Everyone when empty.
+    name: logins
+    required: false
+    type: string
+  - default: false
+    form: llm
+    human_description:
+      en_US: Fail the node when GitHub refuses or cannot be reached, so its error handling applies. Otherwise the node succeeds and `success` and `error` tell.
+      pt_BR: Fazer o nó falhar quando o GitHub recusar ou não puder ser alcançado, para que o tratamento de erros dele se aplique. Caso contrário, o nó é concluído com sucesso, e `success` e `error` informam o resultado.
+      zh_Hans: GitHub 拒绝请求或无法访问时让节点失败，从而使用节点的异常处理。否则节点仍然成功，由 `success` 和 `error` 说明结果。
+    label:
+      en_US: Fail on Error
+      pt_BR: Falhar em Caso de Erro
+      zh_Hans: 出错时节点失败
+    llm_description: Set to true to raise an error when GitHub refuses the request or cannot be reached, instead of returning the error as text.
+    name: fail_on_error
+    required: false
+    type: boolean
+output_schema:
+  type: object
+  properties:
+    success:
+      type: boolean
+      description: Whether GitHub answered
+    file:
+      type: string
+      description: Where CODEOWNERS was found, empty when the repository has none
+    paths:
+      type: array
+      items:
+        type: object
+        properties:
+          path:
+            type: string
+          owners:
+            type: array
+            items:
+              type: string
+            description: Logins and teams without the @, in the order the rule names them; empty when nobody owns the file
+      description: Each path, in the order given
+    error:
+      type: string
+      description: What went wrong, empty on success

@@ -1,0 +1,110 @@
+description:
+  human:
+    en_US: Get the CI checks of a commit, and whether they passed
+    pt_BR: Obter os checks de CI de um commit e se passaram
+    zh_Hans: 获取提交的 CI 检查及是否通过
+  llm: "A tool to get the check runs and statuses of a commit, and whether CI passed: nothing failed, nothing is still running, and the required checks ran and succeeded"
+extra:
+  python:
+    source: tools/github_commit_checks.py
+identity:
+  author: langgenius
+  icon: icon.svg
+  label:
+    en_US: Get Commit Checks
+    pt_BR: Obter Checks do Commit
+    zh_Hans: 获取提交的 CI 检查
+  name: github_commit_checks
+parameters:
+  - form: llm
+    human_description:
+      en_US: The account owner of the repository. The name is not case sensitive.
+      pt_BR: O proprietário da conta do repositório. O nome não diferencia maiúsculas de minúsculas.
+      zh_Hans: 仓库的账户所有者。名称不区分大小写。
+    label:
+      en_US: Owner
+      pt_BR: Proprietário
+      zh_Hans: 所有者
+    llm_description: The account owner of the repository. The name is not case sensitive.
+    name: owner
+    required: true
+    type: string
+  - form: llm
+    human_description:
+      en_US: The name of the repository without the .git extension. The name is not case sensitive.
+      pt_BR: O nome do repositório sem a extensão .git. O nome não diferencia maiúsculas de minúsculas.
+      zh_Hans: 仓库名称不带.git扩展名。名称不区分大小写。
+    label:
+      en_US: Repository
+      pt_BR: Repositório
+      zh_Hans: 仓库
+    llm_description: The name of the repository without the .git extension. The name is not case sensitive.
+    name: repo
+    required: true
+    type: string
+  - form: llm
+    human_description:
+      en_US: The commit, such as a pull request's head.
+      pt_BR: O commit, como o head de um pull request.
+      zh_Hans: 提交，例如 Pull Request 的 head。
+    label:
+      en_US: Commit SHA
+      pt_BR: SHA do Commit
+      zh_Hans: 提交 SHA
+    llm_description: The commit, such as a pull request's head.
+    name: sha
+    required: true
+    type: string
+  - form: llm
+    human_description:
+      en_US: Checks that must have run and succeeded, separated by commas or lines; `*` stands for anything. A skipped check has not passed.
+      pt_BR: Checks que precisam ter rodado e passado, separados por vírgulas ou linhas; `*` representa qualquer coisa. Um check ignorado não passou.
+      zh_Hans: 必须运行并成功的检查，用逗号或换行分隔；`*` 匹配任意内容。跳过的检查不算通过。
+    label:
+      en_US: Required Checks
+      pt_BR: Checks Obrigatórios
+      zh_Hans: 必需的检查
+    llm_description: Checks that must have run and succeeded, separated by commas or lines; `*` stands for anything. A skipped check has not passed.
+    name: required
+    required: false
+    type: string
+  - default: false
+    form: llm
+    human_description:
+      en_US: Fail the node when GitHub refuses or cannot be reached, so its error handling applies. Otherwise the node succeeds and `success` and `error` tell.
+      pt_BR: Fazer o nó falhar quando o GitHub recusar ou não puder ser alcançado, para que o tratamento de erros dele se aplique. Caso contrário, o nó é concluído com sucesso, e `success` e `error` informam o resultado.
+      zh_Hans: GitHub 拒绝请求或无法访问时让节点失败，从而使用节点的异常处理。否则节点仍然成功，由 `success` 和 `error` 说明结果。
+    label:
+      en_US: Fail on Error
+      pt_BR: Falhar em Caso de Erro
+      zh_Hans: 出错时节点失败
+    llm_description: Set to true to raise an error when GitHub refuses the request or cannot be reached, instead of returning the error as text.
+    name: fail_on_error
+    required: false
+    type: boolean
+output_schema:
+  type: object
+  properties:
+    success:
+      type: boolean
+      description: Whether GitHub answered
+    checks:
+      type: array
+      items:
+        type: object
+        properties:
+          name:
+            type: string
+          state:
+            type: string
+            description: success, skipped, pending or failure; neutral counts as skipped
+      description: Every check run and commit status, as the pull request page lists them
+    state:
+      type: string
+      description: passed, pending or failed; empty when GitHub did not answer
+    detail:
+      type: string
+      description: What failed, is still running or did not run, empty when CI passed
+    error:
+      type: string
+      description: What went wrong, empty on success

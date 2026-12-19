@@ -135,7 +135,8 @@ tools:
 - tools/github_pull_hunks.yaml
 - tools/github_pull_linked_issues.yaml
 - tools/github_issues_by_number.yaml
-- tools/github_path_contributors.yaml
+- tools/github_code_owners.yaml
+- tools/github_commit_checks.yaml
 - tools/github_pull_comments.yaml
 - tools/github_pull_reviews.yaml
 - tools/github_create_pull.yaml

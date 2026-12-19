@@ -23,6 +23,7 @@ PARAMETERS = {
     "path": "p",
     "paths": "p",
     "numbers": "7",
+    "sha": "abc",
     "pull_number": 7,
     "issue_number": 7,
     "title": "t",
@@ -76,9 +77,7 @@ def test_only_reads_are_sent_again(name):
             said = str(e)
 
     assert "EOF occurred" in said
-    # It first asks, once, for more than it needs.
-    extra = name == "github_path_contributors"
-    assert connect.call_count == (1 if name in WRITES else 4 + extra)
+    assert connect.call_count == (1 if name in WRITES else 4)
 
 
 def replies(*statuses, headers=None):
