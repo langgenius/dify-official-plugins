@@ -1,0 +1,95 @@
+identity:
+  name: "klingai_image"
+  author: "klingai"
+  label:
+    en_US: "Kling Image Generation"
+    zh_Hans: "可灵图像生成"
+description:
+  human:
+    en_US: "Generate or reference-edit images with Kling AI."
+    zh_Hans: "使用可灵 AI 进行文生图与参考图生图。"
+  llm: "Generate an image with Kling AI from a prompt and optional reference image."
+parameters:
+  - name: model
+    type: select
+    required: true
+    default: "kling-v2-1"
+    label:
+      en_US: Model
+      zh_Hans: 模型
+    human_description:
+      en_US: "Kling image generation model"
+      zh_Hans: "选择可灵图像模型"
+    form: form
+    options:
+      - value: "kling-v2-1"
+        label:
+          en_US: "Kling Image V2.1"
+          zh_Hans: "Kling Image V2.1"
+      - value: "kling-v2"
+        label:
+          en_US: "Kling Image V2"
+          zh_Hans: "Kling Image V2"
+      - value: "kling-v1-5"
+        label:
+          en_US: "Kling Image V1.5"
+          zh_Hans: "Kling Image V1.5"
+      - value: "kling-v1"
+        label:
+          en_US: "Kling Image V1"
+          zh_Hans: "Kling Image V1"
+  - name: prompt
+    type: string
+    required: true
+    label:
+      en_US: Prompt
+      zh_Hans: 提示词
+    human_description:
+      en_US: "Text prompt describing the image to generate"
+      zh_Hans: "描述要生成图像的文本提示词"
+    form: llm
+  - name: image
+    type: file
+    required: false
+    label:
+      en_US: Reference Image
+      zh_Hans: 参考图片（可选）
+    human_description:
+      en_US: "Optional reference image for guided generation"
+      zh_Hans: "可选参考图片，用于参考生图或风格迁移"
+    form: form
+  - name: aspect_ratio
+    type: select
+    required: false
+    default: "1:1"
+    label:
+      en_US: Aspect Ratio
+      zh_Hans: 画面比例
+    human_description:
+      en_US: "Output image aspect ratio"
+      zh_Hans: "输出图片宽高比"
+    form: form
+    options:
+      - value: "1:1"
+        label:
+          en_US: "1:1"
+          zh_Hans: "1:1"
+      - value: "16:9"
+        label:
+          en_US: "16:9"
+          zh_Hans: "16:9"
+      - value: "9:16"
+        label:
+          en_US: "9:16"
+          zh_Hans: "9:16"
+      - value: "4:3"
+        label:
+          en_US: "4:3"
+          zh_Hans: "4:3"
+      - value: "3:4"
+        label:
+          en_US: "3:4"
+          zh_Hans: "3:4"
+extra:
+  python:
+    source: tools/klingai_image.py
