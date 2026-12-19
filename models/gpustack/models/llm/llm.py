@@ -4,6 +4,7 @@ import json
 import re
 from collections.abc import Generator, Iterable
 from contextlib import suppress
+from functools import partial
 from typing import Mapping, Optional, Protocol, Union, cast
 from urllib.parse import urljoin
 
@@ -35,6 +36,9 @@ class GPUStackLanguageModel(ConfigurableTimeoutLLM):
 
     # Pre-compiled regex for better performance
     _THINK_PATTERN = re.compile(r"^<think>.*?</think>\s*", re.DOTALL)
+    _FENCE_LINE = re.compile(r" {0,3}(`{3,}|~{3,})(.*)")
+    _INDENTED_CODE_LINE = re.compile(r"(?: {4}| {0,3}\t)")
+    _THINK_TEXT_TOKEN = re.compile(r"`+|</think>")
     # Models that require max_completion_tokens (OpenAI Responses API family)
     _NEEDS_MAX_COMPLETION_TOKENS_PATTERN = re.compile(r"^(o1|o3|gpt-5)", re.IGNORECASE)
 
@@ -206,15 +210,10 @@ class GPUStackLanguageModel(ConfigurableTimeoutLLM):
             model_parameters["reasoning_format"] = reasoning_format_value
 
         reasoning_effort_value = model_parameters.pop("reasoning_effort", None)
-        if enable_thinking_value is True and reasoning_effort_value is not None:
-            # Propagate reasoning_effort to both:
-            # - top-level OpenAI Chat Completions param, and
-            # - chat_template_kwargs for runtimes that read template kwargs (e.g., llama.cpp).
-            # Only apply when thinking mode is explicitly enabled.
+        is_chat = credentials.get("mode") == LLMMode.CHAT.value
+        if reasoning_effort_value is not None and (is_chat or enable_thinking_value is True):
             model_parameters["reasoning_effort"] = reasoning_effort_value
-            if strict_compatibility_value is False:
-                # Only apply when `strict_compatibility_value` is False since
-                # `chat_template_kwargs` is a non-standard parameter.
+            if enable_thinking_value is True and not strict_compatibility_value:
                 chat_template_kwargs = model_parameters.setdefault("chat_template_kwargs", {})
                 chat_template_kwargs["reasoning_effort"] = reasoning_effort_value
 
@@ -238,7 +237,7 @@ class GPUStackLanguageModel(ConfigurableTimeoutLLM):
             if "max_completion_tokens" not in model_parameters and "max_tokens" in model_parameters:
                 model_parameters["max_completion_tokens"] = model_parameters.pop("max_tokens")
 
-        result = super()._invoke(
+        result = self._generate(
             model,
             compatible_credentials,
             prompt_messages,
@@ -247,6 +246,9 @@ class GPUStackLanguageModel(ConfigurableTimeoutLLM):
             stop,
             stream,
             user,
+            response_handler=partial(
+                self._handle_generate_response, hide_reasoning=enable_thinking_value is False
+            ),
         )
 
         # Filter thinking content from responses if thinking mode is disabled
@@ -254,7 +256,8 @@ class GPUStackLanguageModel(ConfigurableTimeoutLLM):
         if enable_thinking_value is False:
             if stream:
                 return self._filter_thinking_stream(result)
-            return self._filter_thinking_result(result)
+            if not is_chat:
+                return self._filter_thinking_result(result)
 
         return result
 
@@ -498,8 +501,8 @@ class GPUStackLanguageModel(ConfigurableTimeoutLLM):
                     name="reasoning_format",
                     label=I18nObject(en_us="Reasoning Format", zh_hans="推理格式"),
                     help=I18nObject(
-                        en_us="Specifies the format in which the model must output reasoning.",
-                        zh_hans="指定模型必须输出的推理格式。",
+                        en_us="Select the reasoning output format sent in extended compatibility mode.",
+                        zh_hans="选择后端返回推理内容的格式，此参数仅在扩展兼容模式下发送。",
                     ),
                     type=ParameterType.STRING,
                     options=["none", "auto", "deepseek", "deepseek-legacy"],
@@ -511,11 +514,16 @@ class GPUStackLanguageModel(ConfigurableTimeoutLLM):
                     name="reasoning_effort",
                     label=I18nObject(en_us="Reasoning effort", zh_hans="推理工作"),
                     help=I18nObject(
-                        en_us="Constrains effort on reasoning for reasoning models.",
-                        zh_hans="限制推理模型的推理工作。",
+                        en_us="Select a reasoning effort level accepted by your endpoint, "
+                        "or leave unset to use its default.",
+                        zh_hans="选择服务端支持的推理强度。关闭此参数可使用服务端默认档位。",
                     ),
                     type=ParameterType.STRING,
-                    options=["low", "medium", "high"],
+                    options=(
+                        ["none", "minimal", "low", "medium", "high", "xhigh"]
+                        if credentials.get("mode") == LLMMode.CHAT.value
+                        else ["low", "medium", "high"]
+                    ),
                     required=False,
                 )
             )
@@ -554,6 +562,57 @@ class GPUStackLanguageModel(ConfigurableTimeoutLLM):
                 if filtered_content != content:
                     result.message.content = filtered_content
         return result
+
+    @classmethod
+    def _chat_response_content(cls, message: dict, content: str, hide_reasoning: bool) -> str:
+        """Normalize separate reasoning fields and chat templates with a prefilled opening tag."""
+        tagged = content.lstrip().startswith("<think>")
+        reasoning = message.get("reasoning") or message.get("reasoning_content")
+        if isinstance(reasoning, str) and reasoning and not tagged:
+            # The response already supplies the boundary. Preserve the answer verbatim.
+            return content if hide_reasoning else f"<think>\n{reasoning}\n</think>{content}"
+        closing = "</think>"
+        if tagged and not hide_reasoning:
+            return content
+        if closing not in content:
+            return "" if tagged else content
+
+        # An orphan closing tag is a template delimiter only on its own line.
+        # Examples inside fenced code can contain either tag literally.
+        fence = ""
+        inline_ticks = 0
+        offset = 0
+        for line in content.splitlines(keepends=True):
+            start = offset
+            offset += len(line)
+            marker = cls._FENCE_LINE.fullmatch(line.rstrip("\r\n"))
+            if marker and not inline_ticks:
+                delimiter, suffix = marker.groups()
+                if not fence:
+                    fence = delimiter
+                elif delimiter[0] == fence[0] and len(delimiter) >= len(fence) and not suffix.strip():
+                    fence = ""
+                continue
+            if fence or cls._INDENTED_CODE_LINE.match(line):
+                continue
+            if not tagged and not inline_ticks and line.lstrip().startswith("<think>"):
+                return content
+            standalone = line.strip() == closing
+            for token in cls._THINK_TEXT_TOKEN.finditer(line):
+                if token.group().startswith("`"):
+                    width = len(token.group())
+                    if not inline_ticks:
+                        inline_ticks = width
+                    elif inline_ticks == width:
+                        inline_ticks = 0
+                elif not inline_ticks and (tagged or standalone):
+                    if not hide_reasoning:
+                        return "<think>\n" + content
+                    if standalone:
+                        return content[offset:].lstrip("\r\n")
+                    return content[start + token.end():].lstrip()
+        # A truncated leading reasoning block has no identified answer boundary.
+        return "" if tagged else content
 
     @staticmethod
     def _trailing_partial_tag_length(text: str, tag: str) -> int:
@@ -738,6 +797,8 @@ class GPUStackLanguageModel(ConfigurableTimeoutLLM):
         credentials: dict,
         response: requests.Response,
         prompt_messages: list[PromptMessage],
+        *,
+        hide_reasoning: bool = False,
     ) -> LLMResult:
         response_json: dict = response.json()
         completion_type = LLMMode.value_of(credentials["mode"])
@@ -752,6 +813,10 @@ class GPUStackLanguageModel(ConfigurableTimeoutLLM):
         prompt_tokens, completion_tokens = self._calculate_completion_tokens(
             response_json, prompt_messages, assistant_message, credentials
         )
+        if completion_type is LLMMode.CHAT and isinstance(assistant_message.content, str):
+            assistant_message.content = self._chat_response_content(
+                choices[0].get("message") or {}, assistant_message.content, hide_reasoning
+            )
 
         return LLMResult(
             id=response_json.get("id"),
