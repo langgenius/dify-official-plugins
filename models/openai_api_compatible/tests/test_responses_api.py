@@ -27,10 +27,24 @@ def test_extract_responses_web_search_config():
     config = model._extract_responses_web_search_config(params, creds)
     assert config is not None
     assert config["type"] == "web_search"
+    assert "sources" not in config
     assert config["filters"]["allowed_domains"] == ["openai.com", "github.com"]
     assert config["filters"]["blocked_domains"] == ["reddit.com"]
     assert config["search_context_size"] == "high"
     assert config["user_location"] == {"type": "approximate", "country": "US"}
+
+
+@pytest.mark.parametrize("value", ["", " ,  "])
+def test_blank_web_search_sources_are_omitted(value):
+    model = OpenAILargeLanguageModel(model_schemas=[])
+    assert model._extract_responses_web_search_config(
+        {"web_search": True}, {"web_search_sources": value}
+    ) == {"type": "web_search"}
+
+
+def test_sources_do_not_enable_web_search():
+    model = OpenAILargeLanguageModel(model_schemas=[])
+    assert model._extract_responses_web_search_config({}, {"web_search_sources": "doubao"}) is None
 
 
 def test_responses_api_schema_rules():
@@ -78,7 +92,15 @@ def test_chat_completions_schema_rules_without_responses():
     assert "web_search_user_country" not in param_names2
 
 
-def test_invoke_routes_to_responses_api():
+@pytest.mark.parametrize(
+    ("source_credentials", "expected_tool_fields"),
+    [
+        pytest.param({}, {}, id="legacy-model-without-sources"),
+        ({"web_search_sources": "doubao"}, {"sources": ["doubao"]}),
+        ({"web_search_sources": " toutiao, ,douyin "}, {"sources": ["toutiao", "douyin"]}),
+    ],
+)
+def test_invoke_routes_to_responses_api(source_credentials, expected_tool_fields):
     model = OpenAILargeLanguageModel(model_schemas=[])
     prompt_messages = [
         SystemPromptMessage(content="You are a helpful assistant."),
@@ -89,6 +111,7 @@ def test_invoke_routes_to_responses_api():
         "endpoint_url": "https://api.openai.com/v1",
         "api_key": "sk-test",
         "mode": "chat",
+        **source_credentials,
     }
     params = {
         "web_search": True,
@@ -113,7 +136,13 @@ def test_invoke_routes_to_responses_api():
     assert mock_client.responses.create.called
     call_kwargs = mock_client.responses.create.call_args[1]
     assert call_kwargs["model"] == "gpt-5"
-    assert any(t.get("type") == "web_search" for t in call_kwargs["tools"])
+    assert call_kwargs["tools"] == [
+        {
+            "type": "web_search",
+            "filters": {"allowed_domains": ["openai.com"]},
+            **expected_tool_fields,
+        }
+    ]
     assert result.message.content == "Hello! How can I help you today?"
 
 
