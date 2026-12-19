@@ -64,16 +64,28 @@ SoMark delivers strong general-purpose recognition capability. A single API call
 
         - For SoMark API, fill in `https://somark.cn/api/v1` (Mainland China) or `https://somark.ai/api/v1` (Taiwan, China; Hong Kong, China; Macau, China; and other overseas regions).
         - For self-hosted deployment, fill in your SoMark service Base URL (e.g. `https://somark.your-domain.com/api/v1`). The URL must start with `http://` or `https://`.
+        - For the free tier, choose **Free tier OXR** (`https://free-oxr.somark.cn/api/v1`). No API Key is needed. Each file may be up to 10 MB and 20 pages, and only PDF, PNG, JPG, JPEG, BMP, TIF, TIFF and WebP are accepted; a file over these limits is refused before upload, never truncated.
+        - SoMark official addresses (somark.cn, somark.ai, somark.tech) must use `https://`. An official address entered as a custom URL is treated as the SoMark API.
 
     *   **API Key**:
 
         - **Required** when using **SoMark API**. The plugin will validate your key against the SoMark service when you save.
-        - **Not required** for self-hosted deployment (leave it blank if your self-hosted instance does not require authentication).
+        - **Not used** by the free tier: even if filled in, it is never sent there.
+        - **Not required** for self-hosted deployment (leave it blank if your self-hosted instance does not require authentication). When left blank, no `api_key` field is sent at all.
         - *No API Key?* Get 1000 free pages: [Mainland China](https://somark.cn/workbench/purchase) | [Taiwan, China; Hong Kong, China; Macau, China; and other overseas regions](https://somark.ai/studio/purchase)
 
 4.  Save your configuration.
 
 ![](./_assets/somark-credential-config.png)
+
+### Sign in with SoMark (no API Key to copy)
+
+Instead of an API Key you can authorize the plugin in your browser. This is for the SoMark API only; the free tier and self-hosted deployments keep using the Base URL and API Key form above.
+
+1.  In the plugin settings, open **Setup OAuth client** (needed once per workspace), choose your **SoMark site** (`somark.cn` for Mainland China, `somark.ai` for other regions) and click **Save and authorize**.
+2.  On the SoMark page, sign in, choose a project and confirm. The page sends you back to Dify.
+
+Parsing and usage then count against the project you chose. Finish within 5 minutes, in the same browser. A self-hosted Dify must set `CONSOLE_API_URL` and be reachable over `https://` (`http://` works on `localhost` only). The authorization lasts at most 30 days; you can revoke it in the SoMark workbench under app authorizations.
 
 ### Usage in Workflow
 
@@ -131,10 +143,28 @@ The node exposes the following output variables:
 
 **`text`** / **`files`** — Dify built-in variables, not populated by this plugin.
 
+### Check Usage
+
+Add the **SoMark > SoMark Usage** tool to see the remaining pages of the account and the pages each project used. It accepts an optional project ID, start date and end date, and consumes no quota. It works with an API Key or with the browser authorization.
+
+## Retries and Errors
+
+- Every submission carries an `Idempotency-Key`. Rate limits (codes 1101 / 1124), HTTP 429 / 5xx and network errors are retried with backoff using the same key, so a retry never creates a second task or charges twice. Status checks tolerate a few temporary failures in a row.
+- One invocation finishes within about 570 seconds, inside the plugin's 600-second limit. Very large documents may need to be split.
+
+| Message | What to do |
+| :--- | :--- |
+| This API key is not bound to a project | Choose a project for the key in the SoMark workbench. |
+| The project of this API key is no longer available | Use another API key. |
+| Invalid or missing API key (1107) | Check the API Key in the plugin settings. |
+| Insufficient page balance (1108 / 1123) | Top up in the SoMark workbench. |
+| SoMark is busy (rate limit) | Retry later or lower the workflow concurrency. |
+| The free tier (OXR) does not take … | Use a supported file within 10 MB / 20 pages, or switch to the SoMark API. |
+
 ## Setup
 1. Install this plugin from the Dify Marketplace.
-2. Prepare the required credentials: Base URL, API Key.
-3. Add the credentials in the plugin settings.
+2. Connect SoMark: either authorize in the browser (see **Sign in with SoMark**), or prepare a Base URL and an API Key (no key needed for the free tier OXR).
+3. Add the authorization or the credentials in the plugin settings.
 4. Save the configuration.
 
 ## Usage

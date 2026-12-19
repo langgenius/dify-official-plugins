@@ -1164,7 +1164,7 @@ wheels = [
 
 [[package]]
 name = "somark"
-version = "0.1.4"
+version = "0.1.8"
 source = { virtual = "." }
 dependencies = [
     { name = "dify-plugin" },

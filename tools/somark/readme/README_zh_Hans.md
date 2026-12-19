@@ -127,15 +127,24 @@ SoMark 提供强大的通用识别能力。只需一个 API 调用即可处理�
         - For self-hosted deployment, fill in your SoMark service Base URL (e.g. `https://somark.your-domain.com/api/v1`). The URL must start with `http://` or `https://`.
 
           私有化部署时，填写您的 SoMark 服务 Base URL（如 `https://somark.your-domain.com/api/v1`），必须以 `http://` 或 `https://` 开头。
+        - For the free tier, choose **Free tier OXR** (`https://free-oxr.somark.cn/api/v1`). No API Key is needed. Each file may be up to 10 MB and 20 pages, and only PDF, PNG, JPG, JPEG, BMP, TIF, TIFF and WebP are accepted; a file over these limits is refused before upload, never truncated.
+
+          免费档请选择 **免费档 OXR**（`https://free-oxr.somark.cn/api/v1`），无需 API Key。单文件不超过 10 MB、20 页，仅支持 PDF、PNG、JPG、JPEG、BMP、TIF、TIFF、WebP；超出限制的文件在上传前即被拒绝，不会截断解析。
+        - SoMark official addresses (somark.cn, somark.ai, somark.tech) must use `https://`. An official address entered as a custom URL is treated as the SoMark API.
+
+          SoMark 官方地址（somark.cn、somark.ai、somark.tech）必须使用 `https://`；以自定义地址填写的官方地址，按 SoMark API 处理。
 
     *   **API Key**:
 
         - **Required** when using **SoMark API**. The plugin will validate your key against the SoMark service when you save.
 
           使用 **SoMark API** 时**必填**。保存时插件会请求 SoMark 服务校验 API Key 有效性。
-        - **Not required** for self-hosted deployment (leave it blank if your self-hosted instance does not require authentication).
+        - **Not used** by the free tier: even if filled in, it is never sent there.
 
-          私有化部署时**无需填写**（如私有化部署的 SoMark 实例不需要鉴权可留空）。
+          免费档**不使用** API Key：即使填写了也不会发送。
+        - **Not required** for self-hosted deployment (leave it blank if your self-hosted instance does not require authentication). When left blank, no `api_key` field is sent at all.
+
+          私有化部署时**无需填写**（如私有化部署的 SoMark 实例不需要鉴权可留空）。留空时请求中不带 `api_key` 字段。
         - *No API Key?* 免费领取 1000 页额度：[中国大陆](https://somark.cn/workbench/purchase) | [中国台湾、中国香港、中国澳门及其他海外地区](https://somark.ai/studio/purchase)
 
 4.  Save your configuration.
@@ -143,6 +152,23 @@ SoMark 提供强大的通用识别能力。只需一个 API 调用即可处理�
     保存配置。
 
 ![](../_assets/SoMark工具授权配置.png)
+
+### Sign in with SoMark / 浏览器登录授权（无需复制 API Key）
+
+Instead of an API Key you can authorize the plugin in your browser (SoMark API only).
+
+也可以不填 API Key，直接在浏览器里授权插件。仅适用于 SoMark API；免费档和私有化部署仍使用上面的 Base URL 与 API Key 表单。
+
+1.  In the plugin settings, open **Setup OAuth client** (once per workspace), choose the **SoMark site** and click **Save and authorize**.
+
+    在插件设置中打开 **配置 OAuth 客户端**（每个工作区只需一次），选择 **SoMark 站点**（中国大陆选 `somark.cn`，其他地区选 `somark.ai`），点击 **保存并授权**。
+2.  On the SoMark page, sign in, choose a project and confirm. You are sent back to Dify.
+
+    在打开的 SoMark 页面登录、选择项目并确认授权，页面会自动跳回 Dify。
+
+Parsing and usage count against the chosen project. Finish within 5 minutes in the same browser. A self-hosted Dify must set `CONSOLE_API_URL` and be reachable over `https://` (`http://` on `localhost` only). The authorization lasts at most 30 days and can be revoked in the SoMark workbench.
+
+解析用量计入所选项目。请在 5 分钟内、于同一浏览器完成授权。自建 Dify 需设置 `CONSOLE_API_URL`，并通过 `https://` 访问（`http://` 仅限 `localhost`）。授权最长 30 天，可在 SoMark 工作台的应用授权中撤销。
 
 ### Usage in Workflow / 在工作流中使用
 
@@ -222,6 +248,30 @@ downstream processing in a Code node after JSON parsing.
 **`text`** / **`files`** — Dify built-in variables, not populated by this plugin.
 
 Dify 内置变量，本插件不填充这两个变量。
+
+### Check Usage / 查询用量
+
+Add the **SoMark > SoMark Usage** tool to see the remaining pages and the pages each project used. Project ID, start date and end date are optional. It consumes no quota.
+
+添加 **SoMark > SoMark 用量查询** 工具，可查看账户剩余页数和各项目已用页数；项目 ID、开始日期、结束日期可选。不消耗额度，API Key 和浏览器授权两种方式都可使用。
+
+## Retries and Errors / 重试与常见错误
+
+- Every submission carries an `Idempotency-Key`. Rate limits (codes 1101 / 1124), HTTP 429 / 5xx and network errors are retried with backoff using the same key, so a retry never creates a second task or charges twice. Status checks tolerate a few temporary failures in a row.
+
+  每次提交都带 `Idempotency-Key`。遇到限流（错误码 1101 / 1124）、HTTP 429 / 5xx 和网络错误时，插件用同一个幂等键退避重试，不会重复建任务或重复扣费。轮询任务状态时，可容忍连续数次临时失败。
+- One invocation finishes within about 570 seconds, inside the plugin's 600-second limit. Very large documents may need to be split.
+
+  单次调用约 570 秒内结束，在插件 600 秒上限之内。特别大的文档可能需要拆分。
+
+| Message / 提示 | What to do / 处理方法 |
+| :--- | :--- |
+| This API key is not bound to a project / API Key 还没有绑定项目 | Choose a project for the key in the SoMark workbench. / 到 SoMark 工作台为该 Key 选择项目。 |
+| The project of this API key is no longer available / 所属项目已不可用 | Use another API key. / 换一个 API Key。 |
+| Invalid or missing API key (1107) / API Key 无效或缺失 | Check the API Key in the plugin settings. / 检查插件配置里的 API Key。 |
+| Insufficient page balance (1108 / 1123) / 页数余额不足 | Top up in the SoMark workbench. / 到 SoMark 工作台充值。 |
+| SoMark is busy (rate limit) / SoMark 当前繁忙 | Retry later or lower the workflow concurrency. / 稍后重试或降低工作流并发。 |
+| The free tier (OXR) does not take … / 免费档不支持… | Use a supported file within 10 MB / 20 pages, or switch to the SoMark API. / 换用限制内的文件，或改用 SoMark 官方 API。 |
 
 ## Credits / 致谢
 

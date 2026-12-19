@@ -1,82 +1,90 @@
+from collections.abc import Mapping
 from typing import Any
 
-import requests
 from dify_plugin import ToolProvider
+from dify_plugin.entities.oauth import ToolOAuthCredentials
+from dify_plugin.errors.tool import ToolProviderOAuthError
+from werkzeug import Request
 
-
-# Official SoMark API base URLs by region:
-#   - somark.cn  : Mainland China
-#   - somark.ai  : Taiwan (China), Hong Kong (China), Macau (China), and other overseas regions
-SOMARK_OFFICIAL_BASE_URLS = (
-    "https://somark.cn/api/v1",
-    "https://somark.ai/api/v1",
+from somark_client import (
+    REASON_HINTS,
+    TIER_OFFICIAL,
+    Endpoint,
+    SoMarkError,
+    post_once,
+    require_credential,
+    resolve_endpoint,
 )
+from somark_login import authorization_url, claim_credentials, refresh_credentials
+
+USAGE_REQUEST_TIMEOUT = 10
 
 
 class SoMarkProvider(ToolProvider):
-    @staticmethod
-    def _resolve_base_url(credentials: dict[str, Any]) -> str:
-        """Resolve the actual base_url from credentials.
+    # ---------- Authorize button: sign in to SoMark in the browser and choose a project (see somark_login.py) ----------
 
-        If base_url is 'custom', reads from custom_base_url instead.
-        """
-        base_url = (credentials.get("base_url") or "").strip()
-        if base_url == "custom":
-            base_url = (credentials.get("custom_base_url") or "").strip()
-        return base_url
+    def _oauth_get_authorization_url(self, redirect_uri: str, system_credentials: Mapping[str, Any]) -> str:
+        try:
+            return authorization_url(redirect_uri, system_credentials)
+        except ValueError as e:
+            raise ToolProviderOAuthError(str(e)) from e
+
+    def _oauth_get_credentials(
+        self, redirect_uri: str, system_credentials: Mapping[str, Any], request: Request
+    ) -> ToolOAuthCredentials:
+        try:
+            credentials, expires_at = claim_credentials(request.args)
+        except ValueError as e:
+            raise ToolProviderOAuthError(str(e)) from e
+        return ToolOAuthCredentials(credentials=credentials, expires_at=expires_at)
+
+    def _oauth_refresh_credentials(
+        self, redirect_uri: str, system_credentials: Mapping[str, Any], credentials: Mapping[str, Any]
+    ) -> ToolOAuthCredentials:
+        try:
+            refreshed, expires_at = refresh_credentials(credentials)
+        except ValueError as e:
+            raise ToolProviderOAuthError(str(e)) from e
+        return ToolOAuthCredentials(credentials=refreshed, expires_at=expires_at)
+
+    # ---------- API Key form: SoMark API, free tier (OXR) or self-hosted ----------
 
     def _validate_credentials(self, credentials: dict[str, Any]) -> None:
         """
         Validate credentials.
+
+        - SoMark API (somark.cn / somark.ai, or any official SoMark address entered as custom):
+          https only, API Key required, checked against /usage.
+        - Free tier (OXR): no credential; an API Key entered here is never sent.
+        - Self-hosted: the address is checked; the key, if any, is checked when parsing.
         """
-        base_url = self._resolve_base_url(credentials)
-        api_key = (credentials.get("api_key") or "")
-
-        if not base_url:
-            raise ValueError("Base URL is required")
-
-        base_url = base_url.rstrip("/")
-
-        if not base_url.startswith(("http://", "https://")):
-            raise ValueError("Base URL must start with http:// or https://")
-
-        if base_url in SOMARK_OFFICIAL_BASE_URLS and not api_key:
-            raise ValueError("API Key is required when using the SoMark API")
-
-        if base_url in SOMARK_OFFICIAL_BASE_URLS:
-            self._validate_api_key_via_official(base_url, api_key)
-
-    
+        endpoint = resolve_endpoint(credentials)  # raises ConfigError (a ValueError)
+        require_credential(endpoint)
+        if endpoint.tier == TIER_OFFICIAL:
+            self._validate_api_key_via_official(endpoint)
 
     @staticmethod
-    def _validate_api_key_via_official(base_url: str, api_key: str) -> None:
+    def _validate_api_key_via_official(endpoint: Endpoint) -> None:
         try:
-            resp = requests.post(
-                f"{base_url}/usage",
-                data={"api_key": api_key},
-                timeout=10,
-            )
-        except requests.RequestException as e:
-            raise ValueError(f"Failed to connect to SoMark API, please check your network: {e}") from e
-
-        try:
-            payload = resp.json()
-        except ValueError:
-            raise ValueError(
-                f"SoMark API returned a non-JSON response (HTTP {resp.status_code})"
-            )
-        
-        if not isinstance(payload, dict):
-            raise ValueError(f"SoMark API returned an unexpected response format: {payload!r}")
-
-        if payload.get("code") == 1107:
-            raise ValueError("Invalid API Key, please check and try again")
+            payload = post_once(endpoint, "/usage", timeout=USAGE_REQUEST_TIMEOUT)
+        except SoMarkError as e:
+            if e.is_auth_error:
+                hint = REASON_HINTS.get(e.reason or "") if e.reason != "invalid_token" else None
+                raise ValueError(
+                    hint or "Invalid API Key, please check and try again / API Key 无效，请检查后重试"
+                ) from e
+            if e.status is None and e.retryable:
+                raise ValueError(f"Failed to connect to SoMark API, please check your network: {e}") from e
+            raise ValueError(f"SoMark API Key validation failed: {e}") from e
 
         data = payload.get("data")
-
-        if payload.get("code") == 0 and isinstance(data, dict) and data.get("remaining_paid_pages")==0 and data.get("remaining_free_pages_this_month")==0:
-            raise ValueError("No remaining page quota, please check and try again")
-
-        if not resp.ok:
-            message = payload.get("message") or "unknown error"
-            raise ValueError(f"SoMark API Key validation failed: {message}")
+        if (
+            isinstance(data, dict)
+            and data.get("remaining_paid_pages") == 0
+            and data.get("remaining_free_pages_this_month") == 0
+        ):
+            dashboard = data.get("dashboard_url")
+            where = f" Top up at {dashboard}" if isinstance(dashboard, str) and dashboard else ""
+            raise ValueError(
+                "No remaining page quota on this SoMark account, please check and try again." + where
+            )

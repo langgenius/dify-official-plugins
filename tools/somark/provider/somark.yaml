@@ -16,6 +16,10 @@ credentials_for_provider:
         label:
           en_US: Taiwan (China), Hong Kong (China), Macau (China), and other overseas regions (somark.ai)
           zh_Hans: 中国台湾、中国香港、中国澳门及其他海外地区 (somark.ai)
+      - value: https://free-oxr.somark.cn/api/v1
+        label:
+          en_US: Free tier OXR (no API Key; up to 10 MB / 20 pages per file; PDF, PNG, JPG, JPEG, BMP, TIF, TIFF, WebP)
+          zh_Hans: 免费档 OXR（无需 API Key；单文件不超过 10 MB / 20 页；仅 PDF、PNG、JPG、JPEG、BMP、TIF、TIFF、WebP）
       - value: custom
         label:
           en_US: Self-hosted (custom URL)
@@ -36,11 +40,86 @@ credentials_for_provider:
       en_US: API Key
       zh_Hans: API Key
     placeholder:
-      en_US: Required for SoMark API; leave blank for self-hosted deployment
-      zh_Hans: 使用 SoMark API 时填写；私有化部署无需填写
+      en_US: Required for SoMark API; not used by the free tier; optional for self-hosted deployment
+      zh_Hans: 使用 SoMark API 时必填；免费档不使用；私有化部署按需填写
+    help:
+      en_US: The key is sent only to the selected address, and never to the free tier.
+      zh_Hans: Key 只发往所选地址，不会发往免费档。
     required: false
     type: secret-input
     url: https://docs.somark.ai/documentation/api
+
+# Sign in to SoMark in the browser and choose a project: the Authorize button, next to the API Key form above.
+# Only for the SoMark API: the free tier (OXR) and self-hosted deployments keep using the API Key form.
+# Authorize opens the SoMark approval page of the chosen site, which sends the browser back to Dify's callback
+# once the user approves: see somark_login.py.
+oauth_schema:
+  client_schema:
+    - name: region
+      type: select
+      required: true
+      default: cn
+      label:
+        en_US: SoMark site
+        zh_Hans: SoMark 站点
+      help:
+        en_US: Mainland China opens https://somark.cn. Overseas opens https://somark.ai.
+        zh_Hans: 中国大陆打开 https://somark.cn，海外打开 https://somark.ai。
+      options:
+        - value: cn
+          label:
+            en_US: Mainland China (somark.cn)
+            zh_Hans: 中国大陆 (somark.cn)
+        - value: ai
+          label:
+            en_US: Taiwan (China), Hong Kong (China), Macau (China), and other overseas regions (somark.ai)
+            zh_Hans: 中国台湾、中国香港、中国澳门及其他海外地区 (somark.ai)
+  credentials_schema:
+    - name: access_token
+      type: secret-input
+      label:
+        en_US: Access token
+        zh_Hans: 访问令牌
+    - name: refresh_token
+      type: secret-input
+      label:
+        en_US: Refresh token
+        zh_Hans: 刷新令牌
+    - name: base_url
+      type: text-input
+      label:
+        en_US: API address
+        zh_Hans: API 地址
+    - name: auth_origin
+      type: text-input
+      label:
+        en_US: Authorization server
+        zh_Hans: 授权服务地址
+    - name: client_id
+      type: text-input
+      label:
+        en_US: Client ID
+        zh_Hans: Client ID
+    - name: project_id
+      type: text-input
+      label:
+        en_US: Project ID
+        zh_Hans: 项目 ID
+    - name: project_name
+      type: text-input
+      label:
+        en_US: Project
+        zh_Hans: 项目
+    - name: account_label
+      type: text-input
+      label:
+        en_US: Account
+        zh_Hans: 账号
+    - name: session_expires_at
+      type: text-input
+      label:
+        en_US: Authorization valid until
+        zh_Hans: 授权有效期至
 
 identity:
   author: SoulCode
@@ -59,3 +138,4 @@ extra:
 
 tools:
   - tools/extract.yaml
+  - tools/get_usage.yaml

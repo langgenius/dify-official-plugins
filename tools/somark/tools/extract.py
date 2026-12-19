@@ -1,13 +1,28 @@
 import json
 import logging
-import random
 import time
-from typing import Any, Dict, Generator, Optional
+from typing import Any, Dict, Generator
 
-import requests
 from dify_plugin import Tool
 from dify_plugin.entities.invoke_message import InvokeMessage
 from dify_plugin.entities.tool import ToolInvokeMessage
+
+from somark_client import (
+    TIER_OXR,
+    ConfigError,
+    Endpoint,
+    SoMarkError,
+    backoff_seconds,
+    check_oxr_upload,
+    describe_payload,
+    message_of,
+    new_idempotency_key,
+    post_once,
+    require_credential,
+    task_error_of,
+    task_status,
+)
+from somark_login import runtime_endpoint
 
 logger = logging.getLogger(__name__)
 
@@ -27,60 +42,35 @@ SUPPORTED_ELEMENT_FORMATS = {
     "cs": ["image"],
 }
 
-# ---------- Retry / Polling configuration ----------
+FEATURE_CONFIG_KEYS = (
+    "enable_text_cross_page",
+    "enable_table_cross_page",
+    "enable_title_level_recognition",
+    "enable_inline_image",
+    "enable_table_image",
+    "enable_image_understanding",
+    "keep_header_footer",
+)
 
-# SoMark concurrency rate-limit code; retry with backoff when hit during submit
-QPS_LIMIT_CODE = 1124
+# ---------- Time budget / retry / polling configuration ----------
 
-# Submit phase: limited retries when "concurrency slots are full" is rejected
-SUBMIT_BUDGET_SECONDS = 10 * 60  # total time budget for submit retries (10 minutes)
+# The whole invocation must end within the plugin's MAX_REQUEST_TIMEOUT (600s, see main.py).
+TOTAL_BUDGET_SECONDS = 570
+
+# Submit phase: retry rate limits (1101/1124), HTTP 429/5xx and transport failures.
+# Every retry reuses the submission's Idempotency-Key, so no second task is created and nothing is charged twice.
+SUBMIT_BUDGET_SECONDS = 180  # part of the total budget that submit retries may use
 SUBMIT_BACKOFF_BASE_SECONDS = 1.0  # initial backoff duration
 SUBMIT_BACKOFF_MAX_SECONDS = 10.0  # max backoff per attempt
 SUBMIT_BACKOFF_JITTER_SECONDS = 0.5  # backoff jitter to avoid concurrent calls colliding
 SUBMIT_REQUEST_TIMEOUT = 60  # timeout for a single submit request
 
-# Poll phase: keep querying task status until SUCCESS / FAILED / budget exhausted
-POLL_BUDGET_SECONDS = 10 * 60  # max wait time for a single task
+# Poll phase: keep querying task status until success / failed / budget exhausted
 POLL_INTERVAL_BASE_SECONDS = 2.0  # initial polling interval
 POLL_INTERVAL_MAX_SECONDS = 10.0  # max polling interval for long tasks
 POLL_INTERVAL_GROWTH = 1.5  # interval growth factor after each poll
 POLL_REQUEST_TIMEOUT = 30  # timeout for a single status query request
-
-
-def _extract_error_detail(
-    payload: Optional[Dict[str, Any]], fallback: str = "unknown error"
-) -> str:
-    """Extract the most descriptive error text from a SoMark response."""
-    if not isinstance(payload, dict):
-        return f"{fallback} (raw response: {payload!r})"
-
-    # Priority: message > msg > error > data.message > data.error > full payload
-    for key in ("message", "msg", "error", "detail"):
-        value = payload.get(key)
-        if isinstance(value, str) and value.strip():
-            return f"code={payload.get('code')}, {key}={value}"
-
-    data_block = payload.get("data") if isinstance(payload.get("data"), dict) else None
-    if data_block:
-        for key in ("message", "msg", "error", "detail"):
-            value = data_block.get(key)
-            if isinstance(value, str) and value.strip():
-                return f"code={payload.get('code')}, data.{key}={value}"
-
-    # Fallback: serialize the full payload to help with diagnosis
-    try:
-        return f"code={payload.get('code')}, payload={json.dumps(payload, ensure_ascii=False)}"
-    except Exception:
-        return f"code={payload.get('code')}, payload={payload!r}"
-
-
-def _build_connection_error(base_url: str, endpoint: str) -> str:
-    protocol = "HTTPS" if base_url.startswith("https://") else "HTTP"
-    host = base_url.replace("https://", "").replace("http://", "")
-    return (
-        f"Failed to connect to the SoMark service at {host}{endpoint} over {protocol}. "
-        f"Please make sure the service is running and reachable from the plugin runtime"
-    )
+POLL_MAX_TRANSIENT_FAILURES = 5  # consecutive temporary failures tolerated while polling
 
 
 class ExtractTool(Tool):
@@ -123,100 +113,108 @@ class ExtractTool(Tool):
 
     def _submit_task(
         self,
-        base_url: str,
+        endpoint: Endpoint,
         files: Dict[str, Any],
         data: Dict[str, Any],
+        deadline: float,
     ) -> Generator[ToolInvokeMessage, None, str]:
         """
-        Submit a parsing task. Retry with exponential backoff when QPS rate-limited
-        (code=1124); raise immediately on other business errors. Returns task_id.
+        Submit a parsing task and return its task_id. Retryable failures (rate limit 1101/1124,
+        HTTP 429/5xx, transport errors) are retried with exponential backoff within the submit budget,
+        always with the same Idempotency-Key; other errors raise immediately.
         """
-        deadline = time.monotonic() + SUBMIT_BUDGET_SECONDS
+        idempotency_key = new_idempotency_key()
+        submit_deadline = min(deadline, time.monotonic() + SUBMIT_BUDGET_SECONDS)
         attempt = 0
 
         yield self._create_info_log(
             stage="submit_task",
             message="Submitting file to SoMark async pipeline",
+            data={"tier": endpoint.tier, "host": endpoint.host},
         )
 
         while True:
             try:
-                response = requests.post(
-                    f"{base_url}/parse/async",
-                    files=files,
-                    data=data,
+                payload = post_once(
+                    endpoint,
+                    "/parse/async",
+                    data,
+                    files,
+                    idempotency_key=idempotency_key,
                     timeout=SUBMIT_REQUEST_TIMEOUT,
                 )
-            except requests.RequestException as e:
-                raise RuntimeError(
-                    _build_connection_error(base_url, "/parse/async")
-                ) from e
-
-            try:
-                payload = response.json()
-            except ValueError:
-                raise RuntimeError(
-                    f"SoMark service returned a non-JSON response (HTTP {response.status_code})"
-                )
-
-            code = payload.get("code") if isinstance(payload, dict) else None
-            data_block = payload.get("data") if isinstance(payload, dict) else None
-            task_id = (
-                data_block.get("task_id") if isinstance(data_block, dict) else None
-            )
-
-            if code == 0 and task_id:
-                yield self._create_info_log(
-                    stage="submit_task",
-                    message="Task submitted successfully",
-                    data={"task_id": task_id, "attempts": attempt + 1},
-                )
-                return task_id
-
-            # Concurrency slot / QPS rejection: back off within budget then retry
-            if code == QPS_LIMIT_CODE:
-                backoff = min(
-                    SUBMIT_BACKOFF_BASE_SECONDS * (2**attempt),
+            except SoMarkError as e:
+                if not e.retryable:
+                    raise
+                wait = backoff_seconds(
+                    attempt,
+                    SUBMIT_BACKOFF_BASE_SECONDS,
                     SUBMIT_BACKOFF_MAX_SECONDS,
+                    SUBMIT_BACKOFF_JITTER_SECONDS,
                 )
-                wait = backoff + random.random() * SUBMIT_BACKOFF_JITTER_SECONDS
-                if time.monotonic() + wait > deadline:
-                    raise RuntimeError(
-                        "SoMark service is currently busy (QPS limit). "
-                        "Please retry later or reduce workflow concurrency"
-                    )
+                if time.monotonic() + wait > submit_deadline:
+                    if e.is_rate_limit:
+                        raise SoMarkError(
+                            "SoMark service is currently busy (rate limit). "
+                            "Please retry later or reduce workflow concurrency "
+                            f"(gave up after {attempt + 1} attempts: {e})",
+                            code=e.code,
+                            status=e.status,
+                            reason=e.reason,
+                        ) from e
+                    raise SoMarkError(
+                        f"{e} (gave up after {attempt + 1} attempts)",
+                        code=e.code,
+                        status=e.status,
+                        reason=e.reason,
+                    ) from e
                 logger.info(
-                    "SoMark submit hit QPS limit, retrying in %.2fs (attempt %d)",
+                    "SoMark submit failed temporarily, retrying in %.2fs (attempt %d): %s",
                     wait,
                     attempt + 1,
+                    e,
                 )
                 yield self._create_info_log(
                     stage="submit_task",
-                    message=f"SoMark is busy (QPS limit), backing off {wait:.2f}s before retry",
+                    message=(
+                        f"SoMark is busy (rate limit), backing off {wait:.2f}s before retry"
+                        if e.is_rate_limit
+                        else f"Temporary failure, retrying in {wait:.2f}s: {e}"
+                    ),
                     data={"attempt": attempt + 1, "wait_seconds": round(wait, 2)},
                 )
                 time.sleep(wait)
                 attempt += 1
                 continue
 
-            # Other business errors: raise immediately, no retry
-            raise RuntimeError(f"SoMark API error: {_extract_error_detail(payload)}")
+            data_block = payload.get("data")
+            task_id = data_block.get("task_id") if isinstance(data_block, dict) else None
+            if not task_id:
+                raise SoMarkError(
+                    f"SoMark response is missing data.task_id: {describe_payload(payload)}"
+                )
+            yield self._create_info_log(
+                stage="submit_task",
+                message="Task submitted successfully",
+                data={"task_id": task_id, "attempts": attempt + 1},
+            )
+            return str(task_id)
 
     def _poll_task(
         self,
-        base_url: str,
-        api_key: str,
+        endpoint: Endpoint,
         task_id: str,
+        deadline: float,
     ) -> Generator[ToolInvokeMessage, None, Dict[str, Any]]:
         """
-        Poll task status until SUCCESS / FAILED / budget exhausted.
-        Polling interval grows by POLL_INTERVAL_GROWTH, capped at POLL_INTERVAL_MAX_SECONDS.
-        Returns outputs.
+        Poll task status until success / failed / budget exhausted, and return the outputs.
+        Statuses are compared case-insensitively. A task reported as success but without its result
+        yet is polled again. Temporary failures are tolerated up to POLL_MAX_TRANSIENT_FAILURES in a row.
         """
-        deadline = time.monotonic() + POLL_BUDGET_SECONDS
         interval = POLL_INTERVAL_BASE_SECONDS
         started_at = time.monotonic()
         poll_count = 0
+        transient_failures = 0
 
         yield self._create_info_log(
             stage="poll_task",
@@ -224,39 +222,50 @@ class ExtractTool(Tool):
             data={"task_id": task_id},
         )
 
-        while time.monotonic() < deadline:
-            time.sleep(interval)
+        while True:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                break
+            time.sleep(min(interval, remaining))
             poll_count += 1
 
             try:
-                response = requests.post(
-                    f"{base_url}/parse/async_check",
-                    data={"api_key": api_key, "task_id": task_id},
+                payload = post_once(
+                    endpoint,
+                    "/parse/async_check",
+                    {"task_id": task_id},
                     timeout=POLL_REQUEST_TIMEOUT,
                 )
-            except requests.RequestException as e:
-                raise RuntimeError(
-                    _build_connection_error(base_url, "/parse/async_check")
-                ) from e
-
-            try:
-                payload = response.json()
-            except ValueError:
-                raise RuntimeError(
-                    f"SoMark service returned a non-JSON response (HTTP {response.status_code})"
+            except SoMarkError as e:
+                if not e.retryable:
+                    raise
+                transient_failures += 1
+                if transient_failures > POLL_MAX_TRANSIENT_FAILURES:
+                    raise SoMarkError(
+                        f"{e} (gave up after {transient_failures} failed status checks in a row)",
+                        code=e.code,
+                        status=e.status,
+                        reason=e.reason,
+                    ) from e
+                yield self._create_info_log(
+                    stage="poll_task",
+                    message=f"Temporary failure while checking task status, will check again: {e}",
+                    data={"task_id": task_id, "consecutive_failures": transient_failures},
                 )
+                interval = min(interval * POLL_INTERVAL_GROWTH, POLL_INTERVAL_MAX_SECONDS)
+                continue
+            transient_failures = 0
 
-            code = payload.get("code") if isinstance(payload, dict) else None
-            if code != 0:
-                raise RuntimeError(
-                    f"SoMark API error: {_extract_error_detail(payload)}"
-                )
-
-            data_block = payload.get("data") if isinstance(payload, dict) else None
-            status = data_block.get("status") if isinstance(data_block, dict) else None
+            data_block = payload.get("data") if isinstance(payload.get("data"), dict) else {}
+            status = task_status(data_block)
             elapsed = round(time.monotonic() - started_at, 1)
 
-            if status == "SUCCESS":
+            if status == "failed":
+                detail = task_error_of(data_block) or message_of(payload) or "task failed"
+                raise SoMarkError(f"SoMark task {task_id} failed: {detail}")
+
+            result = data_block.get("result")
+            if status == "success" and isinstance(result, dict):
                 yield self._create_info_log(
                     stage="poll_task",
                     message=f"Task completed in {elapsed}s",
@@ -266,21 +275,16 @@ class ExtractTool(Tool):
                         "elapsed_seconds": elapsed,
                     },
                 )
-                result = (
-                    data_block.get("result") if isinstance(data_block, dict) else None
-                )
-                outputs = result.get("outputs") if isinstance(result, dict) else None
+                outputs = result.get("outputs")
                 return outputs if isinstance(outputs, dict) else {}
 
-            if status == "FAILED":
-                raise RuntimeError(
-                    f"SoMark task failed: {_extract_error_detail(payload, 'task failed')}"
-                )
-
-            # QUEUING / PROCESSING → grow the polling interval and keep waiting
+            # waiting / queuing / processing / converting, or success without its result yet
+            status_text = (
+                "finished, waiting for its result" if status == "success" else status or "unknown"
+            )
             yield self._create_info_log(
                 stage="poll_task",
-                message=f"Task status: {status or 'unknown'} ({elapsed}s elapsed, next check in {interval:.1f}s)",
+                message=f"Task status: {status_text} ({elapsed}s elapsed, next check in {interval:.1f}s)",
                 data={
                     "task_id": task_id,
                     "status": status,
@@ -291,8 +295,9 @@ class ExtractTool(Tool):
             )
             interval = min(interval * POLL_INTERVAL_GROWTH, POLL_INTERVAL_MAX_SECONDS)
 
-        raise RuntimeError(
-            f"SoMark task {task_id} timed out after {POLL_BUDGET_SECONDS}s while waiting for completion"
+        raise SoMarkError(
+            f"SoMark task {task_id} did not finish within the plugin's {TOTAL_BUDGET_SECONDS}s time limit. "
+            "Large documents may need to be split, or retried later"
         )
 
     # ---------- Tool main flow ----------
@@ -302,9 +307,10 @@ class ExtractTool(Tool):
     ) -> Generator[ToolInvokeMessage, None, None]:
         """
         Invoke the SoMark extraction tool via the async pipeline:
-          1. POST /parse/async         -- submit the file and get task_id (retry with backoff on QPS limit)
-          2. POST /parse/async_check   -- poll task status until SUCCESS / FAILED / budget exhausted
+          1. POST /parse/async         -- submit the file and get task_id (Idempotency-Key, retry with backoff)
+          2. POST /parse/async_check   -- poll task status until success / failed / budget exhausted
         """
+        deadline = time.monotonic() + TOTAL_BUDGET_SECONDS
 
         # Get the file parameter
         file = tool_parameters.get("file")
@@ -350,54 +356,50 @@ class ExtractTool(Tool):
                 )
                 raise ValueError(error_msg)
 
-        # Get the feature_config parameter
-        feature_config = {
-            "enable_text_cross_page": tool_parameters.get(
-                "feature_config_enable_text_cross_page"
-            ),
-            "enable_table_cross_page": tool_parameters.get(
-                "feature_config_enable_table_cross_page"
-            ),
-            "enable_title_level_recognition": tool_parameters.get(
-                "feature_config_enable_title_level_recognition"
-            ),
-            "enable_inline_image": tool_parameters.get(
-                "feature_config_enable_inline_image"
-            ),
-            "enable_table_image": tool_parameters.get(
-                "feature_config_enable_table_image"
-            ),
-            "enable_image_understanding": tool_parameters.get(
-                "feature_config_enable_image_understanding"
-            ),
-            "keep_header_footer": tool_parameters.get(
-                "feature_config_keep_header_footer"
-            ),
-        }
+        # Get the feature_config parameter. Unset options are not sent: the service applies its defaults.
+        feature_config = {}
+        for key in FEATURE_CONFIG_KEYS:
+            value = tool_parameters.get(f"feature_config_{key}")
+            if value is not None:
+                feature_config[key] = value
 
-        # Get credential parameters
-        base_url = (self.runtime.credentials.get("base_url") or "").strip().rstrip("/")
-        if base_url == "custom":
-            base_url = (self.runtime.credentials.get("custom_base_url") or "").strip().rstrip("/")
-        if not base_url:
-            raise ValueError("Base URL is required")
-        if not base_url.startswith(("http://", "https://")):
-            raise ValueError("Base URL must start with http:// or https://")
-        api_key = (self.runtime.credentials.get("api_key") or "").strip()
+        # Resolve the tier (official / oxr / private) and its credential from the credential Dify selected:
+        # the API Key, or else the SoMark sign-in
+        try:
+            endpoint = runtime_endpoint(self.runtime)
+            require_credential(endpoint)
+        except ConfigError as e:
+            yield self._create_error_log(stage="resolve_endpoint", message=str(e))
+            raise
 
-        # Build the request body
-        files = {"file": (file.filename, file.blob, file.mime_type)}
-        data = {
-            "api_key": api_key,
+        filename = file.filename or "upload"
+        blob = file.blob
+
+        # The free tier refuses files over its limits before anything is uploaded
+        if endpoint.tier == TIER_OXR:
+            try:
+                check_oxr_upload(filename, blob, file.extension)
+            except SoMarkError as e:
+                yield self._create_error_log(
+                    stage="check_upload",
+                    message=str(e),
+                    data={"file_name": filename, "size_bytes": len(blob)},
+                )
+                raise
+
+        # Build the request body. The credential is added by post_once: only when there is one.
+        files = {"file": (filename, blob, file.mime_type or "application/octet-stream")}
+        data: Dict[str, Any] = {
             "output_formats": output_formats,
             "element_formats": json.dumps(element_formats, ensure_ascii=False),
-            "feature_config": json.dumps(feature_config, ensure_ascii=False),
         }
+        if feature_config:
+            data["feature_config"] = json.dumps(feature_config, ensure_ascii=False)
 
-        # Submit the task (exponential backoff on QPS limit)
+        # Submit the task
         try:
-            task_id = yield from self._submit_task(base_url, files, data)
-        except RuntimeError as e:
+            task_id = yield from self._submit_task(endpoint, files, data, deadline)
+        except SoMarkError as e:
             error_msg = str(e)
             logger.error(error_msg)
             yield self._create_error_log(stage="submit_task", message=error_msg)
@@ -407,8 +409,8 @@ class ExtractTool(Tool):
 
         # Poll the task status
         try:
-            outputs = yield from self._poll_task(base_url, api_key, task_id)
-        except RuntimeError as e:
+            outputs = yield from self._poll_task(endpoint, task_id, deadline)
+        except SoMarkError as e:
             error_msg = str(e)
             logger.error(error_msg)
             yield self._create_error_log(
