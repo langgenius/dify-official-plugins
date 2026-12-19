@@ -33,3 +33,4 @@ parameter_rules:
     min: -2
     max: 2
     default: 0
+deprecated: true
