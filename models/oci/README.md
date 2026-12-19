@@ -20,7 +20,12 @@ After installing the plugin, open **Settings → Model Provider → OCI Generati
 - **Compartment OCID** – the compartment that is billed for the requests. Your IAM policy must allow `generative-ai-family` usage in it.
 - **Authentication Method**
   - *API Key Authentication* – paste the User OCID, Tenancy OCID, key fingerprint and the private key file content of an [API signing key](https://docs.oracle.com/iaas/Content/API/Concepts/apisigningkey.htm).
-  - *Instance Principal Authentication* – use this when Dify runs on an OCI compute instance or OKE node that is a member of a dynamic group with Generative AI permissions; no key material is stored in Dify. Requests go to the **Default Region** above, which can differ from the region of the instance (for example, an instance in `ap-tokyo-1` calling Cohere Embed 4 in `ap-osaka-1`).
+  - *Instance Principal Authentication* – use this when Dify runs on an OCI compute instance or OKE node that belongs to a dynamic group with Generative AI permissions.
+    Dify does not store a private key for this method.
+
+**Upgrading to 0.1.2 with instance principals?** Check the saved **Default Region** before upgrading.
+Earlier versions used the instance's region. The plugin now sends requests to the saved region, which may still be the form default (`us-chicago-1`).
+To keep requests in the instance's region, set **Default Region** to that region.
 
 Once saved you can use the OCI models in apps, workflows, knowledge-base embedding and the rerank step of retrieval.
 

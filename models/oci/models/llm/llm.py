@@ -30,7 +30,7 @@ from dify_plugin.errors.model import (
 )
 from dify_plugin.interfaces.model.large_language_model import LargeLanguageModel
 from .call_api import patched_call_api
-from utils.oci_instance_principal import instance_principal_config
+from utils.oci_instance_principal import instance_principal_credentials
 from utils.oci_private_key import normalize_private_key
 from oci.base_client import BaseClient 
 BaseClient.call_api = patched_call_api
@@ -47,8 +47,7 @@ COHERE_V2_MODELS = {
 class OCILargeLanguageModel(LargeLanguageModel):
     def _get_oci_credentials(self, credentials: dict) -> dict:
         if credentials.get("authentication_method") == "instance_principal_authentication":
-            signer = oci.auth.signers.InstancePrincipalsSecurityTokenSigner()
-            oci_credentials = {"config": instance_principal_config(credentials), "signer": signer}
+            oci_credentials = instance_principal_credentials(credentials)
         elif credentials.get("authentication_method") == "api_key_authentication":
             if "key_content" not in credentials:
                 raise CredentialsValidateFailedError("need to set key_content in credentials ")
