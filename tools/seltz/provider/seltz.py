@@ -4,11 +4,11 @@ from dify_plugin import ToolProvider
 from dify_plugin.errors.tool import ToolProviderCredentialValidationError
 from seltz import (
     Seltz,
+    SeltzAPIError,
     SeltzAuthenticationError,
     SeltzConfigurationError,
     SeltzConnectionError,
 )
-from seltz import Includes
 
 
 class SeltzProvider(ToolProvider):
@@ -25,10 +25,20 @@ class SeltzProvider(ToolProvider):
         try:
             # Perform a test search to validate credentials
             client = Seltz(api_key=api_key)
-            client.search("test", includes=Includes(max_documents=1))
+            client.search("test", max_results=1)
         except SeltzAuthenticationError:
             raise ToolProviderCredentialValidationError(
                 "Invalid Seltz API key."
+            )
+        except SeltzAPIError as e:
+            # SDK 1.21 reports a bad key as an API error with an auth status code.
+            code = getattr(getattr(e, "grpc_code", None), "name", "")
+            if code in ("UNAUTHENTICATED", "PERMISSION_DENIED"):
+                raise ToolProviderCredentialValidationError(
+                    "Invalid Seltz API key."
+                )
+            raise ToolProviderCredentialValidationError(
+                f"Seltz API error while validating credentials: {e}"
             )
         except SeltzConfigurationError:
             raise ToolProviderCredentialValidationError(

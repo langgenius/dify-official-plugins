@@ -36,6 +36,7 @@ credentials_for_provider:
     url: https://console.seltz.ai
 tools:
   - tools/seltz_search.yaml
+  - tools/seltz_fetch.yaml
 extra:
   python:
     source: provider/seltz.py

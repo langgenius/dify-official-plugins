@@ -1,96 +1,65 @@
 # Seltz
 
-Seltz is a Web Knowledge API for AI Agents — a fast, real-time web knowledge API built for AI agents, LLMs, and RAG systems, delivering context-engineered web content for smarter reasoning and decisions.
+Seltz is a web knowledge API for AI agents, LLMs and RAG systems. It serves web search and page content from its own crawler, index and reranker, with sources for every result.
 
 ## Features
 
-- **Real-Time Web Knowledge**: Access up-to-date web content optimized for AI consumption
-- **Built for AI Agents**: Context-engineered responses designed for LLMs and RAG systems
-- **Simple Integration**: Easy-to-use search functionality for agents and workflows
-- **Configurable Results**: Control the number of documents returned
+- **Search**: web search with a choice of data set (web, news, Wikipedia, people, companies, financial reports), date range and domain filters
+- **Fetch**: the main content of up to 20 web pages as Markdown, with boilerplate removed
+- **Built for agents**: every parameter an agent sets has a description it can act on
 
 ## Configuration
 
 ### Getting Your API Key
 
-1. Sign up for a Seltz account on the Seltz console: https://console.seltz.ai
-2. Navigate to "API Keys" and click on "Create" to generate a new API key
+1. Sign up on the Seltz console: https://console.seltz.ai
+2. Go to "API Keys" and click "Create" to generate a new key
 3. Copy your API key
 
 ### Plugin Setup
 
 1. Install the Seltz plugin in Dify
-2. Configure the plugin with your API key:
-   - **API Key** (required): Your Seltz API key
+2. Authorize it with your Seltz API key
 
-## Usage
+## Tools
 
-### In Agents
+### Seltz Search
 
-The Seltz Search tool can be used by agents to search for relevant information:
+| Parameter       | Type   | Required | Default | Description |
+| --------------- | ------ | -------- | ------- | ----------- |
+| query           | string | Yes      | -       | The search query |
+| max_documents   | number | No       | 10      | Maximum documents to return |
+| scope           | select | No       | web     | Data set: `web`, `news`, `wikipedia`, `people`, `companies`, `financial-reports` |
+| from_date       | string | No       | -       | Only results published on or after this point, in UTC: `2025-10-28`, a datetime, or an offset such as `now-7d` |
+| to_date         | string | No       | -       | Only results published on or before this point, same formats |
+| include_domains | string | No       | -       | Comma-separated domains to restrict results to |
+| exclude_domains | string | No       | -       | Comma-separated domains to leave out |
+| tier            | select | No       | pro     | `pro` adds a ranking stage for higher precision, `base` is faster |
 
-```
-Search for information about machine learning best practices
-```
+Each result contains `url`, `content` and, when known, `published_date`.
 
-### In Workflows
+Put time periods in `from_date` and `to_date` rather than in the query: search does not filter on dates written in the query text.
 
-Add the Seltz Search node to your workflow and configure:
+### Seltz Fetch
 
-- **Search Query**: The text to search for
-- **Max Documents**: Maximum number of documents to return (default: 10)
+| Parameter       | Type   | Required | Default | Description |
+| --------------- | ------ | -------- | ------- | ----------- |
+| urls            | string | Yes      | -       | Up to 20 absolute http or https URLs, separated by commas or new lines |
+| max_age_seconds | number | No       | -       | How old a stored copy may be before the page is fetched live; `0` always fetches live |
 
-## Tool Parameters
-
-| Parameter     | Type   | Required | Default | Description                 |
-| ------------- | ------ | -------- | ------- | --------------------------- |
-| query         | string | Yes      | -       | The search query text       |
-| max_documents | number | No       | 10      | Maximum documents to return |
-
-## Output
-
-Each search result contains:
-
-- `url`: The URL of the source document
-- `content`: The relevant content from the document
+Each result contains the requested `url` and a `status`. A result with status `ok` carries `final_url` and `markdown`; a result with status `error` carries `error` (a code such as `timeout` or `url_not_accessible`) and `message`. Only successful URLs are billed.
 
 ## Error Handling
 
-The plugin handles various error scenarios:
-
-- **Configuration Error**: Invalid plugin configuration
-- **Authentication Error**: Invalid or missing API key
-- **Connection Error**: Unable to reach the Seltz API
-- **Timeout Error**: Request took too long
-- **Rate Limit Error**: Too many requests
-- **API Error**: General API errors
+The plugin returns a readable message for configuration, authentication, connection, timeout, rate limit and API errors.
 
 ## Requirements
 
 - Python 3.12+
-- Dify Plugin SDK >= 0.5.0
-- Seltz Python SDK
-
-## Example SDK Usage
-
-```python
-from seltz import Includes, Seltz
-
-# Initialize client
-client = Seltz(api_key="your-api-key")
-
-# Perform search
-response = client.search(
-    "your query",
-    includes=Includes(max_documents=10),
-)
-
-# Access results
-for doc in response.documents:
-    print(f"URL: {doc.url}")
-    print(f"Content: {doc.content}")
-```
+- Seltz Python SDK 1.21+
 
 ## Links
 
-- [Dify Documentation](https://docs.dify.ai)
+- [Seltz documentation](https://docs.seltz.ai/?utm_source=dify&utm_medium=integration&utm_campaign=dify-plugin)
+- [Seltz console](https://console.seltz.ai/?utm_source=dify&utm_medium=integration&utm_campaign=dify-plugin)
+- [Dify documentation](https://docs.dify.ai)

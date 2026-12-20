@@ -11,69 +11,68 @@ from seltz import (
     SeltzRateLimitError,
     SeltzTimeoutError,
 )
-from seltz import Includes
+
+
+def _split_list(value: Any) -> list[str]:
+    """Turn a comma- or space-separated string into a list of non-empty items."""
+    if not value:
+        return []
+    if isinstance(value, list):
+        return [str(v).strip() for v in value if str(v).strip()]
+    return [item.strip() for item in str(value).replace(",", " ").split() if item.strip()]
 
 
 class SeltzSearchTool(Tool):
     """
-    Tool for performing AI-powered searches using the Seltz API.
+    Tool for searching the web with the Seltz API.
     """
 
     def _invoke(
         self, tool_parameters: dict[str, Any]
     ) -> Generator[ToolInvokeMessage, None, None]:
-        """
-        Invoke the Seltz search tool.
-
-        Args:
-            tool_parameters: Dictionary containing:
-                - query: The search query text
-                - max_documents: Maximum number of documents to return (default 10)
-
-        Yields:
-            ToolInvokeMessage: Search results as JSON messages
-        """
         query = tool_parameters.get("query", "")
         if not query:
             yield self.create_text_message("Error: Search query is required.")
             return
 
         try:
-            max_documents = int(tool_parameters.get("max_documents", 10))
+            max_documents = int(tool_parameters.get("max_documents") or 10)
         except (ValueError, TypeError):
             yield self.create_text_message(
                 "Error: 'max_documents' must be a valid integer."
             )
             return
 
-        # Get credentials
         api_key = self.runtime.credentials.get("api_key")
         if not api_key:
             yield self.create_text_message("Error: Seltz API key is not configured.")
             return
 
+        options: dict[str, Any] = {"max_results": max_documents}
+        for key in ("scope", "from_date", "to_date", "tier"):
+            value = tool_parameters.get(key)
+            if isinstance(value, str) and value.strip():
+                options[key] = value.strip()
+        for key in ("include_domains", "exclude_domains"):
+            domains = _split_list(tool_parameters.get(key))
+            if domains:
+                options[key] = domains
+
         try:
-            # Initialize Seltz client
             client = Seltz(api_key=api_key)
+            response = client.search(query, **options)
 
-            # Perform search
-            response = client.search(query, includes=Includes(max_documents=max_documents))
-
-            # Check if we have results
             if not response.documents:
                 yield self.create_text_message(
                     f"No documents found for query: {query}"
                 )
                 return
 
-            # Yield each document as a JSON message
             for document in response.documents:
-                yield self.create_json_message(
-                    {
-                        "url": document.url,
-                        "content": document.content,
-                    }
-                )
+                result = {"url": document.url, "content": document.content}
+                if document.published_date:
+                    result["published_date"] = document.published_date
+                yield self.create_json_message(result)
 
         except SeltzConfigurationError:
             yield self.create_text_message(
@@ -95,9 +94,9 @@ class SeltzSearchTool(Tool):
             yield self.create_text_message(
                 "Rate limit error: Too many requests. Please try again later."
             )
-        except SeltzAPIError:
+        except SeltzAPIError as e:
             yield self.create_text_message(
-                "API error: An error occurred while communicating with Seltz."
+                f"API error: An error occurred while communicating with Seltz. {e}"
             )
         except Exception:
             yield self.create_text_message(

@@ -12,7 +12,7 @@ description:
     zh_Hans: 使用 Seltz 搜索实时网络知识并检索相关文档。
     ja_JP: Seltz を使用してリアルタイムのウェブ知識を検索し、関連ドキュメントを取得します。
     pt_BR: Pesquise conhecimento web em tempo real usando Seltz e recupere documentos relevantes.
-  llm: Search for real-time web knowledge using Seltz to find relevant documents and content based on a query. Returns URLs and content from matching documents.
+  llm: Search the web with Seltz to find relevant documents for a query. Returns the URL, content and publication date of each matching document. Use scope to pick the data set and from_date/to_date for time periods instead of writing dates in the query.
 parameters:
   - name: query
     type: string
@@ -45,6 +45,106 @@ parameters:
       pt_BR: Número máximo de documentos a retornar (padrão 10).
     llm_description: Maximum number of documents to return from the search.
     form: form
+  - name: scope
+    type: select
+    required: false
+    label:
+      en_US: Scope
+      zh_Hans: 范围
+    human_description:
+      en_US: The data set to search. Leave empty for the default, general web.
+      zh_Hans: 要搜索的数据集。留空则使用默认的通用网页。
+    llm_description: The data set to search. 'web' for general queries (default), 'news' for current events and reporting, 'wikipedia' for definitions and background, 'people' for professional profiles, 'companies' for company profiles, 'financial-reports' for SEC filings.
+    form: llm
+    options:
+      - value: web
+        label:
+          en_US: Web
+          zh_Hans: 网页
+      - value: news
+        label:
+          en_US: News
+          zh_Hans: 新闻
+      - value: wikipedia
+        label:
+          en_US: Wikipedia
+          zh_Hans: 维基百科
+      - value: people
+        label:
+          en_US: People
+          zh_Hans: 人物
+      - value: companies
+        label:
+          en_US: Companies
+          zh_Hans: 公司
+      - value: financial-reports
+        label:
+          en_US: Financial Reports
+          zh_Hans: 财务报告
+  - name: from_date
+    type: string
+    required: false
+    label:
+      en_US: From Date
+      zh_Hans: 开始日期
+    human_description:
+      en_US: Only results published on or after this point, in UTC. A date (2025-10-28), a datetime, or an offset such as now-7d.
+      zh_Hans: 仅返回在此时间点（UTC）当天或之后发布的结果。可以是日期（2025-10-28）、日期时间或如 now-7d 的偏移量。
+    llm_description: Only results published on or after this point, in UTC. Accepts a date such as 2025-10-28, a datetime, or an offset from now such as now-7d, now-1M or now-1y. Put time periods here rather than in the query.
+    form: llm
+  - name: to_date
+    type: string
+    required: false
+    label:
+      en_US: To Date
+      zh_Hans: 结束日期
+    human_description:
+      en_US: Only results published on or before this point, in the same formats as From Date.
+      zh_Hans: 仅返回在此时间点当天或之前发布的结果，格式与开始日期相同。
+    llm_description: Only results published on or before this point, in the same formats as from_date.
+    form: llm
+  - name: include_domains
+    type: string
+    required: false
+    label:
+      en_US: Include Domains
+      zh_Hans: 包含域名
+    human_description:
+      en_US: Return only results from these domains, separated by commas (e.g. example.com, example.org).
+      zh_Hans: 仅返回来自这些域名的结果，用逗号分隔（例如 example.com, example.org）。
+    llm_description: Comma-separated list of domains to restrict results to, such as example.com.
+    form: llm
+  - name: exclude_domains
+    type: string
+    required: false
+    label:
+      en_US: Exclude Domains
+      zh_Hans: 排除域名
+    human_description:
+      en_US: Leave out results from these domains, separated by commas.
+      zh_Hans: 排除来自这些域名的结果，用逗号分隔。
+    llm_description: Comma-separated list of domains to leave out of the results.
+    form: llm
+  - name: tier
+    type: select
+    required: false
+    default: pro
+    label:
+      en_US: Tier
+      zh_Hans: 层级
+    human_description:
+      en_US: Pro (default) adds a ranking stage for higher precision. Base is faster.
+      zh_Hans: Pro（默认）增加一个排序阶段以提高精度。Base 速度更快。
+    form: form
+    options:
+      - value: pro
+        label:
+          en_US: Pro
+          zh_Hans: Pro
+      - value: base
+        label:
+          en_US: Base
+          zh_Hans: Base
 extra:
   python:
     source: tools/seltz_search.py
