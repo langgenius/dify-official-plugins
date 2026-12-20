@@ -2,13 +2,14 @@
 
 ## Data Processing
 
-This plugin sends search queries to the Seltz API (`api.seltz.ai`) to retrieve relevant documents and content.
+This plugin sends search queries and URLs to the Seltz API (`api.seltz.ai`) to retrieve search results and web page content.
 
 ## Data Collection
 
-- **Search queries**: Your search text is sent to Seltz servers for processing
+- **Search queries**: Your search text is sent to Seltz servers for processing, along with search settings such as the result limit, scope, date range, included and excluded domains, and tier
+- **Fetch requests**: The URLs you provide are sent to Seltz along with the maximum cache age, if specified
 - **API key**: Stored securely in your Dify environment, sent to Seltz for authentication
-- **Results**: Search results are returned from Seltz and displayed in Dify
+- **Results**: Search results and fetched page content in Markdown are returned from Seltz and displayed in Dify
 
 ## Data Transmission
 
