@@ -12,11 +12,15 @@ description:
     zh_Hans: 按关键词搜索飞书云文档和知识库。
     ja_JP: キーワードで Feishu のドキュメントと Wiki を検索します。
     ko_KR: 키워드로 Feishu 문서와 위키를 검색합니다.
-  llm: Search Feishu cloud documents and wiki pages the caller can see, by keyword. Returns title, summary, type, token and URL of each hit.
+  llm: >-
+    Search Feishu cloud documents and wiki pages the caller can see, by keyword (titles and body text).
+    Returns title, summary, type, token and URL of each hit. Use a few key words (at most 30 characters),
+    not the whole question; supports "exact phrase", OR, -exclude and intitle:word. Can be limited to
+    cloud docs or wiki, to given wiki spaces or folders, to titles only, and sorted by edit / open / create time.
 parameters:
 - name: query
   type: string
-  required: true
+  required: false
   form: llm
   label:
     en_US: Keyword
@@ -24,11 +28,49 @@ parameters:
     ja_JP: キーワード
     ko_KR: 키워드
   human_description:
-    en_US: Search keyword.
-    zh_Hans: 搜索关键词。
-    ja_JP: 検索キーワード。
-    ko_KR: 검색 키워드.
-  llm_description: Search keyword.
+    en_US: Search keyword, at most 30 characters. Supports "exact phrase", OR, -exclude and intitle:word. May be empty when a filter is set.
+    zh_Hans: 搜索关键词，最多 30 个字。支持 "精确短语"、OR、-排除词、intitle:标题词。设置了筛选条件时可以留空。
+    ja_JP: 検索キーワード（最大 30 文字）。"完全一致"、OR、-除外語、intitle:語 が使えます。フィルターを指定した場合は空欄でも構いません。
+    ko_KR: 검색 키워드(최대 30자). "정확한 구문", OR, -제외어, intitle:단어를 지원합니다. 필터를 설정한 경우 비워 둘 수 있습니다.
+  llm_description: >-
+    Key words, at most 30 characters (longer is rejected). Compress the question into its core entities and
+    topic, e.g. "报销 流程 出差" rather than the full sentence. Supports "exact phrase", OR, -exclude, intitle:word.
+    May be empty only when doc_types, space_ids or folder_tokens is set.
+- name: scope
+  type: select
+  required: false
+  form: llm
+  default: all
+  options:
+  - value: all
+    label:
+      en_US: Docs and wiki
+      zh_Hans: 云文档和知识库
+      ja_JP: ドキュメントと Wiki
+      ko_KR: 문서 및 위키
+  - value: docs
+    label:
+      en_US: Cloud docs only
+      zh_Hans: 仅云文档
+      ja_JP: クラウドドキュメントのみ
+      ko_KR: 클라우드 문서만
+  - value: wiki
+    label:
+      en_US: Wiki only
+      zh_Hans: 仅知识库
+      ja_JP: Wiki のみ
+      ko_KR: 위키만
+  label:
+    en_US: Where to search
+    zh_Hans: 搜索范围
+    ja_JP: 検索範囲
+    ko_KR: 검색 범위
+  human_description:
+    en_US: Cloud docs, wiki pages, or both (default both).
+    zh_Hans: 搜云文档、知识库，或两者都搜（默认两者）。
+    ja_JP: クラウドドキュメント、Wiki ページ、または両方（デフォルトは両方）。
+    ko_KR: 클라우드 문서, 위키 페이지 또는 둘 다(기본값은 둘 다).
+  llm_description: all (default), docs (cloud docs only) or wiki (wiki pages only).
 - name: doc_types
   type: string
   required: false
@@ -44,6 +86,99 @@ parameters:
     ja_JP: 任意。カンマ区切り：DOCX、SHEET、BITABLE、MINDNOTE、FILE、WIKI など。
     ko_KR: '선택 사항. 쉼표로 구분: DOCX, SHEET, BITABLE, MINDNOTE, FILE, WIKI 등.'
   llm_description: Optional comma-separated filter of document types, e.g. DOCX,SHEET,BITABLE.
+- name: space_ids
+  type: string
+  required: false
+  form: llm
+  label:
+    en_US: Wiki space IDs
+    zh_Hans: 知识空间 ID
+    ja_JP: Wiki スペース ID
+    ko_KR: 위키 스페이스 ID
+  human_description:
+    en_US: Optional, comma separated. Search only these wiki spaces.
+    zh_Hans: 可选，逗号分隔。只在这些知识空间里搜。
+    ja_JP: 任意。カンマ区切り。これらの Wiki スペースだけを検索します。
+    ko_KR: 선택 사항. 쉼표로 구분. 이 위키 스페이스에서만 검색합니다.
+  llm_description: Optional comma-separated wiki space IDs to search only inside. Cannot be combined with folder_tokens.
+- name: folder_tokens
+  type: string
+  required: false
+  form: llm
+  label:
+    en_US: Folder tokens
+    zh_Hans: 文件夹 token
+    ja_JP: フォルダートークン
+    ko_KR: 폴더 토큰
+  human_description:
+    en_US: Optional, comma separated. Search only these cloud-doc folders.
+    zh_Hans: 可选，逗号分隔。只在这些云文档文件夹里搜。
+    ja_JP: 任意。カンマ区切り。これらのクラウドドキュメントフォルダーだけを検索します。
+    ko_KR: 선택 사항. 쉼표로 구분. 이 클라우드 문서 폴더에서만 검색합니다.
+  llm_description: Optional comma-separated cloud-doc folder tokens to search only inside. Cannot be combined with space_ids.
+- name: only_title
+  type: boolean
+  required: false
+  form: llm
+  default: false
+  label:
+    en_US: Titles only
+    zh_Hans: 只搜标题
+    ja_JP: タイトルのみ
+    ko_KR: 제목만
+  human_description:
+    en_US: Match titles only, not body text.
+    zh_Hans: 只匹配标题，不搜正文。
+    ja_JP: 本文ではなくタイトルだけを照合します。
+    ko_KR: 본문이 아닌 제목만 검색합니다.
+  llm_description: true to match titles only; false (default) also searches body text.
+- name: sort
+  type: select
+  required: false
+  form: llm
+  default: default
+  options:
+  - value: default
+    label:
+      en_US: Relevance
+      zh_Hans: 相关度
+      ja_JP: 関連度
+      ko_KR: 관련도
+  - value: edit_time
+    label:
+      en_US: Recently edited first
+      zh_Hans: 最近编辑优先
+      ja_JP: 最近編集されたもの順
+      ko_KR: 최근 편집순
+  - value: edit_time_asc
+    label:
+      en_US: Oldest edit first
+      zh_Hans: 最早编辑优先
+      ja_JP: 編集が古いもの順
+      ko_KR: 오래된 편집순
+  - value: open_time
+    label:
+      en_US: Recently opened first
+      zh_Hans: 最近打开优先
+      ja_JP: 最近開いたもの順
+      ko_KR: 최근 열람순
+  - value: create_time
+    label:
+      en_US: Recently created first
+      zh_Hans: 最近创建优先
+      ja_JP: 最近作成されたもの順
+      ko_KR: 최근 생성순
+  label:
+    en_US: Sort
+    zh_Hans: 排序
+    ja_JP: 並べ替え
+    ko_KR: 정렬
+  human_description:
+    en_US: Default is relevance.
+    zh_Hans: 默认按相关度。
+    ja_JP: デフォルトは関連度順です。
+    ko_KR: 기본값은 관련도순입니다.
+  llm_description: default (relevance), edit_time, edit_time_asc, open_time or create_time.
 - name: page_size
   type: number
   required: false

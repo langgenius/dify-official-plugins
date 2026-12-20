@@ -1,5 +1,6 @@
 import json
 import logging
+import re
 import time
 from collections.abc import Generator
 from typing import Any, Optional
@@ -26,16 +27,47 @@ from prompt.templates import SELF_REFINE_TEMPLATES
 
 logger = logging.getLogger(__name__)
 
+_PLACEHOLDER_PATTERN = re.compile(r"\{\{(\w+)\}\}")
 
-class LogMetadata:
-    """Metadata keys for logging"""
-    STARTED_AT = "started_at"
-    PROVIDER = "provider"
-    FINISHED_AT = "finished_at"
-    ELAPSED_TIME = "elapsed_time"
-    TOTAL_PRICE = "total_price"
-    CURRENCY = "currency"
-    TOTAL_TOKENS = "total_tokens"
+
+def _render_template(template: str, values: dict[str, Any]) -> str:
+    """Substitute ``{{name}}`` placeholders in a single pass.
+
+    Chained ``str.replace`` calls rescan text inserted by earlier passes, so
+    user content containing a literal placeholder (e.g. an instruction
+    mentioning ``{{tools}}``) would be rewritten by a later replacement.
+    A single regex pass only ever substitutes placeholders present in the
+    template itself.
+    """
+
+    def _substitute(match: re.Match[str]) -> str:
+        return str(values.get(match.group(1), match.group(0)))
+
+    return _PLACEHOLDER_PATTERN.sub(_substitute, template)
+
+
+def _escape_delimiters(text: str) -> str:
+    """Neutralize section delimiters inside model-generated data.
+
+    The judge and refinement prompts delimit untrusted content with
+    ``<<<NAME>>>`` / ``<<<END_NAME>>>`` markers. Without escaping, content
+    containing a closing marker would end its own data region and anything
+    after it would be read as instructions. Breaking up every ``<<<``
+    sequence keeps the data visibly intact while making it impossible to
+    forge a marker line.
+    """
+
+    return text.replace("<<<", "<< <")
+
+
+# Thinking-block delimiters, built with chr() so tool pipelines that rewrite
+# think-tag literals in edit payloads cannot corrupt these strings. Dify
+# model plugins emit think/thinking tags (Azure OpenAI, Gemini, Anthropic,
+# DeepSeek); match both spellings.
+_THINK_PATTERN = re.compile(
+    chr(60) + r"think(?:ing)?" + chr(62) + r".*?" + chr(60) + chr(47) + r"think(?:ing)?" + chr(62),
+    flags=re.DOTALL,
+)
 
 
 class ExecutionMetadata(BaseModel):
@@ -74,8 +106,11 @@ class SelfRefineParams(BaseModel):
     instruction: str
     model: AgentModelConfig
     tools: list[ToolEntity] | None = None
-    maximum_iterations: int = 5
-    max_refinements: int = 2
+    # Bounds mirror the YAML declaration; the UI enforces them, but direct
+    # API invocations bypass the UI and could otherwise request unbounded
+    # numbers of executions/refinements.
+    maximum_iterations: int = Field(default=5, ge=1, le=500)
+    max_refinements: int = Field(default=2, ge=0, le=5)
     context: list[ContextItem] | None = None
 
 
@@ -85,10 +120,19 @@ SCORE_THRESHOLD = 80
 
 
 class EvaluationResult(BaseModel):
-    """Result of output evaluation"""
+    """Result of output evaluation.
+
+    Failures are reported through ``error`` (and ``raw_text`` for parse
+    failures) instead of being collapsed into a fake verdict, so the caller
+    can surface the real cause and stop refining.
+    """
+
     is_satisfactory: bool = False
     issues: str = ""
     score: int = 0
+    usage: LLMUsage | None = None
+    error: str | None = None
+    raw_text: str | None = None
 
 
 class SelfRefineStrategy(AgentStrategy):
@@ -118,10 +162,14 @@ class SelfRefineStrategy(AgentStrategy):
 
         refinement_count = 0
         previous_critique: Optional[str] = None
+        previous_output: str | None = None
         final_output = ""
         best_output: Optional[str] = None
         best_score: Optional[int] = None
+        final_score: int | None = None
+        stopped_reason = "max_refinements"
         total_metadata = ExecutionMetadata()
+        judge_metadata = ExecutionMetadata()
 
         while refinement_count <= params.max_refinements:
             attempt_number = refinement_count + 1
@@ -139,7 +187,7 @@ class SelfRefineStrategy(AgentStrategy):
                 execution_result = yield from self._execute_agent(
                     params=params,
                     previous_critique=previous_critique,
-                    attempt_number=attempt_number
+                    previous_output=previous_output
                 )
 
                 final_output = execution_result["output"]
@@ -149,6 +197,7 @@ class SelfRefineStrategy(AgentStrategy):
                 total_metadata.total_tokens += metadata.total_tokens
                 total_metadata.total_price += metadata.total_price
                 total_metadata.latency += metadata.latency
+                total_metadata.currency = metadata.currency or total_metadata.currency
 
                 yield self.create_log_message(
                     label=f"Attempt {attempt_number} Complete",
@@ -164,6 +213,16 @@ class SelfRefineStrategy(AgentStrategy):
                     status=ToolInvokeMessage.LogMessage.LogStatus.ERROR
                 )
 
+                if best_output is not None:
+                    # A later attempt failed, but an earlier output was
+                    # already evaluated: return it instead of discarding it
+                    # behind a bare error message.
+                    logger.info("Returning the best-scoring output after execution failure")
+                    final_output = best_output
+                    final_score = best_score
+                    stopped_reason = "execution_error"
+                    break
+
                 if refinement_count >= params.max_refinements:
                     yield self.create_text_message(f"Error: Execution failed - {str(e)}")
                     return
@@ -174,6 +233,12 @@ class SelfRefineStrategy(AgentStrategy):
             # === EVALUATION PHASE ===
             # Every successful attempt is evaluated, including the last one, so
             # the best-scoring output can be returned when the budget runs out.
+            # The exception is max_refinements=0: with a single attempt there
+            # is nothing to refine and no selection to make.
+            if params.max_refinements == 0:
+                stopped_reason = "max_refinements"
+                break
+
             yield self.create_log_message(
                 label="Evaluating Output Quality",
                 data={},
@@ -181,10 +246,31 @@ class SelfRefineStrategy(AgentStrategy):
             )
 
             try:
+                judge_started_at = time.perf_counter()
                 evaluation = self._evaluate_output(
                     params=params,
                     output=final_output
                 )
+                judge_metadata.latency += time.perf_counter() - judge_started_at
+                # The judge may be billed independently, so its usage is
+                # accumulated separately instead of being dropped.
+                self._accumulate_usage(judge_metadata, evaluation.usage)
+
+                if evaluation.error:
+                    judge_error = evaluation.error
+                    logger.error(f"Evaluation failed: {judge_error}")
+                    yield self.create_log_message(
+                        label="Judge Error",
+                        data={"error": judge_error, "raw": evaluation.raw_text or ""},
+                        status=ToolInvokeMessage.LogMessage.LogStatus.ERROR
+                    )
+                    # Never refine blind on a failed evaluation: return the
+                    # best validly evaluated output, or the current output
+                    # marked as unevaluated when there is none yet.
+                    final_output = best_output if best_output is not None else final_output
+                    final_score = best_score
+                    stopped_reason = "judge_error"
+                    break
 
                 if best_score is None or evaluation.score > best_score:
                     best_score = evaluation.score
@@ -197,6 +283,8 @@ class SelfRefineStrategy(AgentStrategy):
                         status=ToolInvokeMessage.LogMessage.LogStatus.SUCCESS
                     )
                     logger.info(f"Output satisfactory (score: {evaluation.score})")
+                    final_score = evaluation.score
+                    stopped_reason = "threshold"
                     break
                 else:
                     yield self.create_log_message(
@@ -211,8 +299,11 @@ class SelfRefineStrategy(AgentStrategy):
                     if refinement_count >= params.max_refinements:
                         logger.info("Max refinements reached, returning the best-scoring output")
                         final_output = best_output if best_output is not None else final_output
+                        final_score = best_score
+                        stopped_reason = "max_refinements"
                         break
                     previous_critique = evaluation.issues
+                    previous_output = final_output
                     refinement_count += 1
 
             except Exception as e:
@@ -222,44 +313,69 @@ class SelfRefineStrategy(AgentStrategy):
                     data={"error": str(e)},
                     status=ToolInvokeMessage.LogMessage.LogStatus.ERROR
                 )
+                final_output = best_output if best_output is not None else final_output
+                final_score = best_score
+                stopped_reason = "judge_error"
                 break
 
         # === FINAL OUTPUT ===
         yield self.create_text_message(final_output)
 
+        # Prices are only summed into a single total when both roles report
+        # the same currency; mixing currencies would produce a meaningless
+        # number. Per-role prices/currencies are always reported.
+        same_currency = (
+            not total_metadata.currency
+            or not judge_metadata.currency
+            or total_metadata.currency == judge_metadata.currency
+        )
         yield self.create_json_message({
             "refinement_count": refinement_count,
             "total_attempts": refinement_count + 1,
-            "total_tokens": total_metadata.total_tokens,
-            "total_price": total_metadata.total_price,
-            "total_latency": total_metadata.latency
+            "total_tokens": total_metadata.total_tokens + judge_metadata.total_tokens,
+            "total_price": (
+                total_metadata.total_price + judge_metadata.total_price
+                if same_currency
+                else total_metadata.total_price
+            ),
+            "total_latency": total_metadata.latency + judge_metadata.latency,
+            "best_score": best_score,
+            "final_score": final_score,
+            "stopped_reason": stopped_reason,
+            "agent_price": total_metadata.total_price,
+            "agent_currency": total_metadata.currency,
+            "judge_price": judge_metadata.total_price,
+            "judge_currency": judge_metadata.currency,
+            "judge_tokens": judge_metadata.total_tokens,
+            "judge_latency": judge_metadata.latency
         })
 
     def _execute_agent(
         self,
         params: SelfRefineParams,
         previous_critique: Optional[str],
-        attempt_number: int
+        previous_output: str | None = None
     ) -> Generator[AgentInvokeMessage, None, dict[str, Any]]:
         """Execute agent task with optional refinement context"""
 
-        # Build system prompt
-        tools_json = json.dumps([
-            tool.model_dump(mode="json") for tool in (params.tools or [])
-        ])
-
+        # Build system prompt. Tools reach the model through the tools
+        # parameter of the LLM call (see _init_prompt_tools below); the full
+        # tool entities are never serialized into the prompt, which would
+        # leak credential ids and configured runtime values and repeat every
+        # tool schema on every attempt.
         if previous_critique:
-            system_prompt = (
-                SELF_REFINE_TEMPLATES["refinement_execution"]
-                .replace("{{instruction}}", params.instruction)
-                .replace("{{tools}}", tools_json)
-                .replace("{{critique}}", previous_critique)
+            system_prompt = _render_template(
+                SELF_REFINE_TEMPLATES["refinement_execution"],
+                {
+                    "instruction": params.instruction,
+                    "critique": _escape_delimiters(previous_critique),
+                    "previous_output": _escape_delimiters(previous_output or ""),
+                },
             )
         else:
-            system_prompt = (
-                SELF_REFINE_TEMPLATES["execution_system"]
-                .replace("{{instruction}}", params.instruction)
-                .replace("{{tools}}", tools_json)
+            system_prompt = _render_template(
+                SELF_REFINE_TEMPLATES["execution_system"],
+                {"instruction": params.instruction},
             )
 
         # Build prompt messages
@@ -437,17 +553,35 @@ class SelfRefineStrategy(AgentStrategy):
     def _parse_tool_calls(
         raw_tool_calls: list[AssistantPromptMessage.ToolCall]
     ) -> list[tuple[str, str, dict[str, Any]]]:
-        """Flatten SDK tool calls into (call_id, tool_name, parameters) tuples"""
+        """Flatten SDK tool calls into (call_id, tool_name, parameters) tuples."""
 
-        return [
-            (
-                tool_call.id or "",
-                tool_call.function.name,
-                json.loads(tool_call.function.arguments) if tool_call.function.arguments else {}
-            )
-            for tool_call in raw_tool_calls
-            if tool_call.function
-        ]
+        parsed: list[tuple[str, str, dict[str, Any]]] = []
+        for tool_call in raw_tool_calls:
+            if not tool_call.function:
+                continue
+
+            arguments = tool_call.function.arguments
+            if not arguments:
+                args: dict[str, Any] = {}
+            else:
+                try:
+                    args = json.loads(arguments)
+                except json.JSONDecodeError as e:
+                    raise ValueError(
+                        f"Failed to parse tool-call arguments for tool "
+                        f"'{tool_call.function.name}' as JSON (error at position {e.pos}). "
+                        f"This often happens when the model's output is truncated "
+                        f"or malformed mid-generation."
+                    ) from e
+                if not isinstance(args, dict):
+                    raise ValueError(
+                        f"Tool-call arguments for tool '{tool_call.function.name}' "
+                        f"must be a JSON object, got {type(args).__name__}."
+                    )
+
+            parsed.append((tool_call.id or "", tool_call.function.name, args))
+
+        return parsed
 
     @staticmethod
     def _accumulate_usage(metadata: ExecutionMetadata, usage: Optional[LLMUsage]) -> None:
@@ -484,7 +618,7 @@ class SelfRefineStrategy(AgentStrategy):
 
             yield self.create_log_message(
                 label=f"Executing Tool: {tool_name}",
-                data={"parameters": tool_params},
+                data={"parameters": json.dumps(tool_params, ensure_ascii=False)[:200]},
                 status=ToolInvokeMessage.LogMessage.LogStatus.START
             )
 
@@ -524,21 +658,74 @@ class SelfRefineStrategy(AgentStrategy):
 
         return results
 
+    @staticmethod
+    def _parse_evaluation_json(eval_text: str) -> dict[str, Any] | None:
+        """Extract the evaluation JSON from a judge response.
+
+        Reasoning models often embed their thoughts in think blocks that may
+        themselves contain braces, so the naive first-{ to last-} slice can
+        pick up invalid text. Strip thinking blocks first, then prefer a
+        JSON code fence — labelled ones first, then any fence — trying every
+        candidate before falling back to the brace slice.
+        """
+        stripped = _THINK_PATTERN.sub("", eval_text)
+
+        for label in (r"```json\s*", r"```\s*"):
+            for match in re.finditer(label + r"(\{.*?\})\s*```", stripped, flags=re.DOTALL):
+                try:
+                    data = json.loads(match.group(1))
+                except json.JSONDecodeError:
+                    continue
+                if isinstance(data, dict):
+                    return data
+
+        json_start = stripped.find("{")
+        json_end = stripped.rfind("}") + 1
+        if json_start < 0 or json_end <= json_start:
+            return None
+
+        try:
+            data = json.loads(stripped[json_start : json_end])
+        except json.JSONDecodeError:
+            return None
+        return data if isinstance(data, dict) else None
+
     def _evaluate_output(
         self,
         params: SelfRefineParams,
         output: str
     ) -> EvaluationResult:
-        """Evaluate output quality using LLM as judge"""
+        """Evaluate output quality using LLM as judge.
 
-        eval_prompt = (
-            SELF_REFINE_TEMPLATES["evaluation"]
-            .replace("{{query}}", params.query)
-            .replace("{{output}}", output)
-        )
+        The call streams and is collected chunk-by-chunk: with ``stream=False``
+        the plugin SDK only accumulates ``str`` content and silently drops
+        list content, so judges on providers answering with content blocks
+        (e.g. Gemini) came back empty. ``_collect_response`` handles both.
 
-        prompt_messages = [
-            UserPromptMessage(content=eval_prompt)
+        Every failure mode is reported through ``EvaluationResult.error``
+        instead of a fabricated verdict, so the caller can stop refining
+        instead of iterating on a generic fallback critique.
+        """
+
+        context_text = "\n".join(
+            f"- {ctx.title}: {ctx.content}" for ctx in (params.context or [])
+        ) or "(none)"
+
+        prompt_messages: list[PromptMessage] = [
+            SystemPromptMessage(
+                content=_render_template(SELF_REFINE_TEMPLATES["evaluation_system"], {})
+            ),
+            UserPromptMessage(
+                content=_render_template(
+                    SELF_REFINE_TEMPLATES["evaluation"],
+                    {
+                        "instruction": params.instruction,
+                        "context": context_text,
+                        "query": params.query,
+                        "output": _escape_delimiters(output),
+                    },
+                )
+            ),
         ]
 
         model_config = LLMModelConfig(**params.model.model_dump(mode="json"))
@@ -547,46 +734,88 @@ class SelfRefineStrategy(AgentStrategy):
             result = self.session.model.llm.invoke(
                 model_config=model_config,
                 prompt_messages=prompt_messages,
-                stream=False,
+                stream=True,
                 tools=[],
                 stop=[]
             )
 
-            if isinstance(result, Generator):
-                result = next(result)
-
-            eval_text = result.message.get_text_content() if result.message and result.message.content else ""
-
-            # Parse JSON response
-            try:
-                # Try to extract JSON from response
-                json_start = eval_text.find("{")
-                json_end = eval_text.rfind("}") + 1
-
-                if json_start >= 0 and json_end > json_start:
-                    json_str = eval_text[json_start:json_end]
-                    eval_data = json.loads(json_str)
-
-                    return EvaluationResult(
-                        is_satisfactory=eval_data.get("is_satisfactory", False),
-                        issues=eval_data.get("issues", ""),
-                        score=eval_data.get("score", 0)
-                    )
-                else:
-                    raise ValueError("No JSON found in response")
-
-            except Exception as e:
-                logger.warning(f"Failed to parse evaluation JSON: {e}, using fallback")
-                return EvaluationResult(
-                    is_satisfactory=False,
-                    issues=SELF_REFINE_TEMPLATES["fallback_critique"],
-                    score=50
-                )
+            eval_text, _, usage = self._collect_response(result, stream=True)
 
         except Exception as e:
             logger.error(f"Evaluation LLM call failed: {e}")
             return EvaluationResult(
-                is_satisfactory=False,
-                issues=SELF_REFINE_TEMPLATES["fallback_critique"],
-                score=50
+                error=f"Judge LLM call failed: {type(e).__name__}: {e}"
             )
+
+        if not eval_text or not eval_text.strip():
+            return EvaluationResult(
+                usage=usage,
+                error="Judge returned an empty response",
+            )
+
+        eval_data = self._parse_evaluation_json(eval_text)
+        if eval_data is None:
+            logger.warning("Failed to parse evaluation JSON")
+            return EvaluationResult(
+                usage=usage,
+                error="Judge response was not valid JSON",
+                raw_text=eval_text[:300],
+            )
+
+        def _schema_error(detail: str) -> EvaluationResult:
+            logger.warning(f"Judge response schema invalid: {detail}")
+            return EvaluationResult(
+                usage=usage,
+                error=f"Judge response schema was invalid ({detail})",
+                raw_text=eval_text[:300],
+            )
+
+        # Tolerant score handling: numeric strings coerce, booleans (an int
+        # subclass in Python) and non-numerics are rejected, and out-of-range
+        # values are errors rather than being clamped into a passing score.
+        # A missing score is an error too: defaulting it to 0 would invent a
+        # verdict the judge never gave and let the loop refine on it.
+        if "score" not in eval_data:
+            return _schema_error("missing score")
+        score_raw = eval_data.get("score", 0)
+        if isinstance(score_raw, bool) or score_raw is None:
+            return _schema_error("expected numeric score, got bool/null")
+        if isinstance(score_raw, str):
+            try:
+                score_value = float(score_raw)
+            except ValueError:
+                return _schema_error("expected numeric score, got non-numeric string")
+        elif isinstance(score_raw, (int, float)):
+            score_value = float(score_raw)
+        else:
+            return _schema_error(f"expected numeric score, got {type(score_raw).__name__}")
+        if not 0 <= score_value <= 100:
+            return _schema_error(f"score {score_value} out of range 0-100")
+        score = int(score_value)
+
+        issues_raw = eval_data.get("issues", "")
+        if isinstance(issues_raw, list):
+            issues = "\n".join(str(item) for item in issues_raw)
+        elif isinstance(issues_raw, str):
+            issues = issues_raw
+        elif issues_raw is None:
+            issues = ""
+        else:
+            issues = str(issues_raw)
+
+        if score < SCORE_THRESHOLD and not issues.strip():
+            return _schema_error("empty issues with score below threshold")
+
+        satisfactory_raw = eval_data.get("is_satisfactory")
+        is_satisfactory = (
+            satisfactory_raw
+            if isinstance(satisfactory_raw, bool)
+            else score >= SCORE_THRESHOLD
+        )
+
+        return EvaluationResult(
+            is_satisfactory=is_satisfactory,
+            issues=issues,
+            score=score,
+            usage=usage,
+        )

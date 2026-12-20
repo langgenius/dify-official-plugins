@@ -24,7 +24,7 @@ This plugin connects Dify to OpenAI language, embedding, moderation, speech-to-t
 - Structured outputs and function calling.
 - Reasoning effort, summaries, modes, and context controls where supported by the selected model.
 - URL and base64 image or document inputs through the Responses API.
-- Audio input through supported Chat Completions models.
+- Audio input through GPT-6.3 Astra on Responses and supported audio models on Chat Completions.
 - Text embeddings.
 - Text moderation through `omni-moderation-latest`.
 - Speech transcription and text-to-speech streaming.
@@ -49,12 +49,15 @@ The API only accepts metadata when storage is enabled, so enabling it also sends
 
 ## GPT-6 models
 
-GPT-6.2 Astra and Sol have a 1,050,000-token context, a 922,000-token input limit, and up to 128,000 output tokens.
+[GPT-6.3 Astra](https://developers.openai.com/api/docs/models/gpt-6.3-astra) accepts inline WAV, MP3, M4A, WebM and Ogg audio through Responses.
+Use Fast for lower latency. Pro mode and Ultrafast are unavailable on this model.
+
+GPT-6.3 Astra, GPT-6.2 Astra and GPT-6.2 Sol have a 1,050,000-token context, a 922,000-token input limit, and up to 128,000 output tokens.
 Dify reserves history space from the total context, so a smaller output allowance can leave more history than the API accepts.
 Responses accepts text, images, and supported document files, including file URLs.
 Chat Completions accepts text, images, and inline PDFs. [File inputs](https://developers.openai.com/api/docs/guides/file-inputs)
-Use the Responses protocol for tools and Ultrafast processing.
-The reasoning effort defaults to `medium`. [GPT-6.2 API guide](https://developers.openai.com/api/docs/guides/latest-model)
+Use Responses for tools. Ultrafast processing requires GPT-6.2 and Responses.
+The reasoning effort defaults to `medium`. [GPT-6.2 Astra model card](https://developers.openai.com/api/docs/models/gpt-6.2-astra)
 The plugin includes the 10% surcharge for official US, EU, and FedRAMP processing endpoints in reported usage. [API pricing](https://developers.openai.com/api/docs/pricing#text-tokens)
 
 GPT-6.1 Sol and Terra require Responses for function calling. Sol supports reasoning effort `low` through `max`, while Terra also supports `none`.
@@ -63,6 +66,15 @@ GPT-6 Astra, Sol, and Luna support text, vision, structured outputs, and streami
 GPT-6 Astra requires Responses for function calling and does not support reasoning effort `none`.
 GPT-6 Sol and Luna support function calling through Chat Completions only with reasoning effort `none`; use Responses to combine reasoning and tools.
 Sampling and log-probability parameters are omitted when reasoning is enabled.
+
+## Model availability
+
+OpenAI [shut down](https://developers.openai.com/api/docs/deprecations) GPT-5, GPT-5 mini, GPT-5 nano, o3 and o3-pro on December 11, 2026.
+Select a current model for workflows that still reference these IDs.
+Credential validation now uses GPT-6 Luna unless you specify a different model.
+
+For completed recordings up to 25 MB, use [GPT-Transcribe](https://developers.openai.com/api/docs/guides/speech-to-text).
+OpenAI schedules the older transcription models for retirement on February 26, 2027.
 
 ## Question classification with Decisions
 
@@ -148,10 +160,10 @@ The following smoke command sends one short request.
 
 ```bash
 uv run pytest \
-  'tests/live/test_llm.py::test_every_presented_llm_accepts_a_minimal_request[gpt-4o-mini]'
+  'tests/live/test_llm.py::test_every_presented_llm_accepts_a_minimal_request[gpt-6-luna]'
 ```
 
-The presentation matrix gives every LLM in `models/llm/_position.yaml` one minimal request, using streaming whenever the model contract supports it.
+The presentation matrix gives every non-deprecated LLM in `models/llm/_position.yaml` one minimal request, using streaming whenever the model contract supports it.
 
 Embedding, moderation, speech-to-text, and text-to-speech tests are derived from every YAML configuration in their respective model directories.
 

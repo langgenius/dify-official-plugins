@@ -33,6 +33,8 @@ SCHEMA_MODELS = (
     "qwen3.7-flash",
     "qwen3.7-flash-2026-07-15",
     "qwen3.8-max",
+    "qwen3.8-max-0902",
+    "qwen4-35b-a3b",
     "qwen3.8-flash",
 )
 CREDENTIALS = {"dashscope_api_key": "test-key", "api_host": "workspace.example.test"}

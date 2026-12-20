@@ -121,10 +121,11 @@ parameter_rules:
       zh_Hans: Standard 使用标准价格。Flex 价格更低，但可用性较低。Priority 价格更高，提供更高可用性和更低延迟。
   - name: json_schema
     use_template: json_schema
-# https://ai.google.dev/gemini-api/docs/pricing#gemini-4-argon
-# Introductory pricing through 2026-11-30; $4 input / $20 output per 1M tokens thereafter.
+# https://aistudio.google.com/docs/pricing#gemini-4-carbon
+# Google routes this alias to gemini-4-carbon.
 pricing:
-  input: '2.00'
-  output: '10.00'
+  input: '4.00'
+  output: '20.00'
   unit: '0.000001'
   currency: USD
+deprecated: true

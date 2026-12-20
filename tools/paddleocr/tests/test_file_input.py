@@ -961,11 +961,19 @@ def test_document_yaml_exposes_markdown_image_and_docx_controls(tool_name):
     ]
 
 
-def test_manifest_version_is_bumped():
+def test_manifest_registers_file_input_tools():
     with open(os.path.join(PLUGIN_DIR, "manifest.yaml"), encoding="utf-8") as manifest_file:
         manifest = yaml.safe_load(manifest_file)
 
-    assert manifest["version"] == "0.4.1"
+    assert manifest["plugins"]["tools"] == ["provider/paddleocr.yaml"]
+    with open(os.path.join(PLUGIN_DIR, "provider", "paddleocr.yaml"), encoding="utf-8") as provider_file:
+        provider = yaml.safe_load(provider_file)
+
+    assert {
+        "tools/text_recognition.yaml",
+        "tools/document_parsing.yaml",
+        "tools/document_parsing_vl.yaml",
+    } <= set(provider["tools"])
 
 
 def test_provider_validation_uses_latest_default_model(monkeypatch):
