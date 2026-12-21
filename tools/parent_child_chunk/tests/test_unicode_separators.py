@@ -65,3 +65,20 @@ def test_child_separator(separator_case, parent_mode):
 
     assert parent.parent_content == text
     assert parent.child_contents == ["第一段 Alpha", "Beta 第二段"]
+
+
+@pytest.mark.parametrize(
+    "text,expected",
+    [
+        ("naïve\n¿Cuánto?\n¾ cup", ["naïve", "¿Cuánto?", "¾ cup"]),
+        ("¾", ["¾"]),
+        ("a\x00b\x7fc\ufffed", ["abcd"]),
+    ],
+)
+def test_paragraph_cleaning_before_child_split(text, expected):
+    (parent,) = invoke_chunker(
+        text, "paragraph", parent_separator="\n\n", child_separator="\n"
+    )
+
+    assert parent.parent_content == "\n".join(expected)
+    assert parent.child_contents == expected
