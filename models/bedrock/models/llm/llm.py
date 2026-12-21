@@ -261,6 +261,9 @@ class BedrockLargeLanguageModel(LargeLanguageModel):
             and isinstance(block.get("reasoningContent"), dict)
             and isinstance(block["reasoningContent"].get("reasoningText"), dict)
             and isinstance(block["reasoningContent"]["reasoningText"].get("text"), str)
+            # Skip empty reasoning text (e.g. thinking display "omitted"), so no
+            # empty <think></think> block is added to the answer.
+            and block["reasoningContent"]["reasoningText"]["text"]
         ]
         filtered = [b for b in content if not isinstance(b, dict) or "reasoningContent" not in b]
         reasoning_prefix = f"<think>\n{''.join(reasoning_texts)}\n</think>\n" if reasoning_texts else ""
@@ -997,8 +1000,9 @@ class BedrockLargeLanguageModel(LargeLanguageModel):
                             # Get reasoning content text
                             reasoning_text = delta["reasoningContent"]["text"] or ""
 
-                            # start point of reasoningContent
-                            if not reasoning_header_added:
+                            # start point of reasoningContent. Empty text (e.g. thinking
+                            # display "omitted") must not open an empty <think> block.
+                            if not reasoning_header_added and reasoning_text:
                                 formatted_reasoning = "<think>\n" + reasoning_text
                                 reasoning_header_added = True
                             else:
