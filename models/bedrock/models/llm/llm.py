@@ -280,6 +280,27 @@ class BedrockLargeLanguageModel(LargeLanguageModel):
         }
         return fb_params, fb_credentials, fallback_model_id
 
+    # Claude 4.6 and newer reject an assistant prefill, so the code-block JSON
+    # wrapper must not append one for those models.
+    CLAUDE_PREFILL_MIN_VERSION = (4, 6)
+
+    @staticmethod
+    def _claude_supports_assistant_prefill(model_id: Optional[str]) -> bool:
+        """
+        Report whether the model accepts a trailing assistant prefill message.
+
+        Claude 4.6+ answers a conversation that ends with an assistant message
+        with "This model does not support assistant message prefill", so the
+        code-block JSON wrapper has to leave the prefill out for them. Unknown
+        and non-Anthropic model IDs keep the prefill.
+        """
+        if not model_id:
+            return True
+        version = re.search(r"claude-(?:(?:opus|sonnet|haiku|fable|mythos)-)?(\d+)(?:-(\d+))?", model_id)
+        if not version:
+            return True
+        return (int(version[1]), int(version[2] or 0)) < BedrockLargeLanguageModel.CLAUDE_PREFILL_MIN_VERSION
+
     def _code_block_mode_wrapper(
             self,
             model: str,
@@ -320,7 +341,10 @@ class BedrockLargeLanguageModel(LargeLanguageModel):
                 prompt_messages[0] = format_prompt
             else:
                 prompt_messages.insert(0, format_prompt)
-            prompt_messages.append(AssistantPromptMessage(content=f"\n```{response_format}"))
+            model_name = model_parameters.get("model_name")
+            resolved_model_id = model_ids.get_model_id(model, model_name) if model_name else None
+            if self._claude_supports_assistant_prefill(resolved_model_id):
+                prompt_messages.append(AssistantPromptMessage(content=f"\n```{response_format}"))
         return self._invoke(model, credentials, prompt_messages, model_parameters, tools, stop, stream, user)
 
     def _invoke(
@@ -395,12 +419,7 @@ class BedrockLargeLanguageModel(LargeLanguageModel):
                             else:
                                 prompt_messages.insert(0, format_prompt)
                             # Claude 4.6+ rejects assistant prefill.
-                            version = re.search(r"claude-(?:(?:opus|sonnet|haiku|fable|mythos)-)?(\d+)(?:-(\d+))?", underlying_model_id)
-                            supports_prefill = True
-                            if version:
-                                major, minor = int(version[1]), int(version[2] or 0)
-                                supports_prefill = (major, minor) < (4, 6)
-                            if supports_prefill:
+                            if self._claude_supports_assistant_prefill(underlying_model_id):
                                 prompt_messages.append(AssistantPromptMessage(content=f"\n```{response_format}"))
                         else:
                             # For non-Anthropic models, just remove response_format parameter
