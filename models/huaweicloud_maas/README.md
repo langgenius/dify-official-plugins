@@ -15,8 +15,14 @@ Huawei Cloud MaaS provides access to various models (LLMs), configurable via mod
 3. Add the credentials in the plugin settings.
 4. Save the configuration.
 
+For the Huawei Cloud MaaS public v2 endpoint, saving the provider configuration requires an API key with permission to list models. This check does not send a chat request or verify access to individual models.
+
 ## Usage
 Select **Huawei Cloud MaaS** as the model provider in Dify, choose an available model, and use it in applications, agents, or workflows.
+
+If a saved workflow uses a preset that is no longer in the plugin, select a replacement manually. For `openpangu-2.0-flash`, `deepseek-v4.1-flash`, or `deepseek-v4-flash`, select `deepseek-v4.1-flash-1017`. For `openpangu-2.0-pro` or `glm-5.1`, select `glm-5.3`. Confirm you have access to the replacement before running the workflow.
+
+On the public v2 endpoint, use **Thinking mode** to turn thinking on or off for openPangu-2.1-Pro, DeepSeek-V4.1-Flash-1017, GLM-5.2, and GLM-5.2-ArkTS-SPARK.
 
 ### GLM-5.3 and GLM-5.4
 
