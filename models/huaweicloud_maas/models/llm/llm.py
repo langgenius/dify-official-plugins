@@ -22,7 +22,7 @@ class HuaweiCloudMaasLargeLanguageModel(OAICompatLargeLanguageModel):
         {"openpangu-2.1-pro", "glm-5.2", "glm-5.2-arkts-spark", "deepseek-v4.1-flash-1017"}
     )
 
-    # Kept for customizable models that reuse a built-in model name.
+    # Custom deployments can still use IDs retired from the public preset catalog.
     thinking_mapping = {
         "qwen3-32b": _THINKING_PATH_VLLM,
         "qwen3-30b-a3b": _THINKING_PATH_VLLM,

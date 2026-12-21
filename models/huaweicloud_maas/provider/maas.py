@@ -12,7 +12,7 @@ class HuaweiCloudMaasProvider(ModelProvider):
         if not isinstance(endpoint, str) or not endpoint.strip():
             raise CredentialsValidateFailedError("Missing MaaS endpoint.")
         if endpoint.rstrip("/") != _PUBLIC_V2:
-            # Custom deployments may not implement the public model list API.
+            # Keep the legacy probe for custom deployments without the public list API.
             self.get_model_instance(ModelType.LLM).validate_credentials(
                 model="openpangu-2.0-flash", credentials=credentials
             )

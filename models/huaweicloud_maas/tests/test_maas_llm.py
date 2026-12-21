@@ -17,12 +17,69 @@ from provider.maas import HuaweiCloudMaasProvider
 LLM_DIR = Path(__file__).resolve().parents[1] / "models" / "llm"
 PANGU = "openpangu-2.1-pro"
 DEEPSEEK = "deepseek-v4.1-flash-1017"
+RETIRED_PRESETS = (
+    "openpangu-2.0-flash",
+    "openpangu-2.0-pro",
+    "deepseek-v4.1-flash",
+    "deepseek-v4-flash",
+    "glm-5.1",
+)
 SWITCHABLE = (PANGU, DEEPSEEK, "glm-5.2", "glm-5.2-arkts-spark")
 PUBLIC_V2 = "https://api.modelarts-maas.com/v2"
 CUSTOM = "https://example.invalid/v2"
 
 
 class TestMaaS(TestCase):
+    def test_mainland_preset_catalog(self):
+        positions = yaml.safe_load((LLM_DIR / "_position.yaml").read_text())
+        presets = {
+            path.stem: yaml.safe_load(path.read_text())["model"]
+            for path in LLM_DIR.glob("*.yaml")
+            if path.name != "_position.yaml"
+        }
+        self.assertCountEqual(positions, presets.keys())
+        self.assertEqual(presets, {model: model for model in positions})
+        for model in RETIRED_PRESETS:
+            with self.subTest(model=model):
+                self.assertNotIn(model, positions)
+                self.assertNotIn(model, presets)
+        self.assertTrue({*SWITCHABLE, "glm-5.3", "glm-5.4"}.issubset(positions))
+
+    def test_legacy_custom_thinking(self):
+        for model, enabled in product(RETIRED_PRESETS, (True, False)):
+            with self.subTest(model=model, enabled=enabled):
+                result = self.invoke(model, {"enable_thinking": enabled}, CUSTOM)
+                expected = "enabled" if enabled else "disabled"
+                self.assertEqual(result, {"thinking": {"type": expected}})
+
+    def test_custom_invocation_without_preset_schema(self):
+        llm = object.__new__(HuaweiCloudMaasLargeLanguageModel)
+        for model in RETIRED_PRESETS:
+            with (
+                self.subTest(model=model),
+                patch.object(type(llm), "get_model_schema", return_value=None),
+                patch.object(OAICompatLargeLanguageModel, "_invoke") as send,
+            ):
+                llm._invoke(model, {"maas_base_url": CUSTOM}, [], {"enable_thinking": False})
+                send.assert_called_once()
+                name, credentials, _, params = send.call_args.args[:4]
+                self.assertEqual(name, model)
+                self.assertEqual(credentials["endpoint_url"], CUSTOM)
+                self.assertNotIn("function_calling_type", credentials)
+                self.assertEqual(params, {"thinking": {"type": "disabled"}})
+
+    def test_legacy_model_validation(self):
+        llm = object.__new__(HuaweiCloudMaasLargeLanguageModel)
+        for model in RETIRED_PRESETS:
+            with self.subTest(model=model), patch.object(
+                OAICompatLargeLanguageModel, "validate_credentials"
+            ) as validate:
+                llm.validate_credentials(model, {"maas_base_url": CUSTOM})
+                validate.assert_called_once_with(
+                    model,
+                    {"maas_base_url": CUSTOM, "endpoint_url": CUSTOM, "mode": "chat"},
+                )
+
     def test_preset(self):
         positions = yaml.safe_load((LLM_DIR / "_position.yaml").read_text())
         self.assertEqual(positions.count(PANGU), 1)
