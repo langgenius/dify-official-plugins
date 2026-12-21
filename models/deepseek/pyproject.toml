@@ -1,6 +1,6 @@
 [project]
 name = "deepseek"
-version = "0.0.29"
+version = "0.0.30"
 description = "Dify model provider for the official DeepSeek API"
 readme = "README.md"
 requires-python = ">=3.12"

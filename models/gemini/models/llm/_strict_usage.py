@@ -133,8 +133,14 @@ def with_terminal_usage(
     terminal = None
     for chunk in chunks:
         if not chunk.candidates:
-            if terminal is not None and chunk.usage_metadata is not None:
-                terminal.usage_metadata = chunk.usage_metadata
+            # A rolling alias can report its billable version separately.
+            if terminal is None:
+                yield chunk
+            else:
+                if chunk.usage_metadata is not None:
+                    terminal.usage_metadata = chunk.usage_metadata
+                if chunk.model_version:
+                    terminal.model_version = chunk.model_version
             continue
         if terminal is not None:
             # A repeated candidate must not discard already received text

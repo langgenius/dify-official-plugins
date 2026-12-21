@@ -1,4 +1,5 @@
 import copy
+import re
 from typing import Any
 
 from dify_plugin.entities.model.message import (
@@ -20,14 +21,20 @@ from ..common_openai import inline_document
 OUTPUT_KEY = "responses_output"
 
 
-def input_items(prompt_messages: list[PromptMessage]) -> list[dict[str, Any]]:
+def input_items(
+    prompt_messages: list[PromptMessage], model: str | None = None
+) -> list[dict[str, Any]]:
     result: list[dict[str, Any]] = []
     for message in prompt_messages:
         if isinstance(
             message,
             (SystemPromptMessage, DeveloperPromptMessage, UserPromptMessage),
         ):
-            value = _input_content(message.content)
+            value = _input_content(
+                message.content,
+                allow_audio=model == "gpt-6.3-astra"
+                and isinstance(message, UserPromptMessage),
+            )
             if value not in (None, "", []):
                 result.append(
                     {
@@ -73,7 +80,7 @@ def input_items(prompt_messages: list[PromptMessage]) -> list[dict[str, Any]]:
     return result
 
 
-def _input_content(value: Any) -> Any:
+def _input_content(value: Any, *, allow_audio: bool = False) -> Any:
     if isinstance(value, str) or value is None:
         return value
     result = []
@@ -95,6 +102,16 @@ def _input_content(value: Any) -> Any:
                 result.append({"type": "input_file", "file_url": item.url})
             else:
                 result.append({"type": "input_file", **inline_document(item)})
+        elif allow_audio and item.type == PromptMessageContentType.AUDIO:
+            # https://developers.openai.com/api/docs/guides/audio-understanding
+            data = item.data
+            if not re.fullmatch(
+                r"data:audio/(?:wav|mpeg|mp4|webm|ogg);base64,[A-Za-z0-9+/]+=*", data
+            ):
+                raise InvokeBadRequestError(
+                    "GPT-6.3 Astra requires inline WAV, MP3, M4A, WebM or Ogg audio"
+                )
+            result.append({"type": "input_audio", "audio_url": data})
         elif item.type in (
             PromptMessageContentType.AUDIO,
             PromptMessageContentType.VIDEO,

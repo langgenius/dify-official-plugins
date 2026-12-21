@@ -400,10 +400,20 @@ def test_internal_credential_survives_sdk_request_validation():
     ("returned_tier", "expected_price"),
     [(None, "0.01792"), ("default", "0.00896")],
 )
-def test_strict_gpt62_pricing_keeps_cache_tokens_and_service_tier(
-    protocol, stream, returned_tier, expected_price, wire, no_estimates
+@pytest.mark.parametrize(
+    ("model_name", "requested_tier"),
+    [("gpt-6.2-astra", "priority"), ("gpt-6.3-astra", "fast")],
+)
+def test_strict_gpt6_pricing_keeps_cache_tokens_and_service_tier(
+    protocol,
+    stream,
+    returned_tier,
+    expected_price,
+    model_name,
+    requested_tier,
+    wire,
+    no_estimates,
 ):
-    model_name = "gpt-6.2-astra"
     reply, requests, _ = wire
     reported = usage(protocol, (1000, 100))
     details = (
@@ -426,11 +436,11 @@ def test_strict_gpt62_pricing_keeps_cache_tokens_and_service_tier(
             protocol,
             stream,
             model_name=model_name,
-            service_tier="priority",
+            service_tier=requested_tier,
         )
     )
     assert_text(chunks, stream)
-    assert json.loads(requests[0].content)["service_tier"] == "priority"
+    assert json.loads(requests[0].content)["service_tier"] == requested_tier
     result = chunks[-1].delta.usage
     assert (result.prompt_tokens, result.completion_tokens) == (1000, 100)
     assert result.total_price == Decimal(expected_price)

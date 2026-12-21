@@ -2,7 +2,7 @@
 
 import json
 import logging
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 from unittest.mock import Mock
 
@@ -40,7 +40,12 @@ def model():
             AIModelEntity.model_validate(
                 yaml.safe_load((SCHEMAS / f"{name}.yaml").read_text())
             )
-            for name in (MODEL, "gemini-2.5-flash", "gemini-3.7-flash")
+            for name in (
+                MODEL,
+                "gemini-2.5-flash",
+                "gemini-3.7-flash",
+                "gemini-flash-latest",
+            )
         ]
     )
 
@@ -263,10 +268,31 @@ def test_metadata_only_tail(model, wire, no_estimates, empty_candidates, tail, c
     if counts == (17, 10):
         # Search tokens remain in physical usage and outside token pricing.
         usage = chunks[-1].delta.usage
-        assert (
-            usage.prompt_price
-            == Decimal(13) * usage.prompt_unit_price * usage.prompt_price_unit
+        billable = Decimal(13) * usage.prompt_unit_price * usage.prompt_price_unit
+        assert usage.prompt_price == billable.quantize(
+            Decimal("0.0000001"), rounding=ROUND_HALF_UP
         )
+
+
+@pytest.mark.parametrize("version_in_tail", [False, True])
+def test_flash_alias_stream_prices_separate_version_and_usage(
+    model, wire, no_estimates, version_in_tail
+):
+    events = set_reply(wire, GENERATE, True, ABSENT)
+    events.append({"usageMetadata": report(GENERATE, 100, 10)})
+    version = {"modelVersion": f"models/{MODEL}"}
+    if version_in_tail:
+        events[-1].update(version)
+    else:
+        events.insert(0, version)
+
+    chunks = list(invoke(model, GENERATE, True, name="gemini-flash-latest"))
+    check_chunks(chunks, True, (100, 10))
+    price = model.get_model_schema(MODEL).pricing
+    assert (
+        chunks[-1].delta.usage.total_price
+        == (100 * price.input + 10 * price.output) * price.unit
+    )
 
 
 def test_no_early_or_modality_fallback(model, wire, no_estimates):

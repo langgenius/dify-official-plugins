@@ -16,7 +16,7 @@ from dify_plugin.entities.model.message import (
 from dify_plugin.errors.model import InvokeBadRequestError, InvokeConnectionError
 from openai.types.chat import ChatCompletion
 
-from ..common_openai import apply_gpt62_pricing, field
+from ..common_openai import apply_gpt6_pricing, field
 from . import tokens
 from ._strict_usage import (
     MISSING_USAGE_MESSAGE,
@@ -75,7 +75,7 @@ def result(
     return LLMResult(
         model=field(response, "model"),
         message=message,
-        usage=apply_gpt62_pricing(
+        usage=apply_gpt6_pricing(
             llm._calc_response_usage(
                 model, credentials, prompt_tokens, completion_tokens
             ),
@@ -179,7 +179,7 @@ def stream(
         counts = (prompt_tokens, completion_tokens)
     result_usage = None
     if counts is not None:
-        result_usage = apply_gpt62_pricing(
+        result_usage = apply_gpt6_pricing(
             llm._calc_response_usage(model, credentials, *counts),
             model,
             field(usage, "prompt_tokens_details"),

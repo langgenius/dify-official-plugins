@@ -21,7 +21,7 @@ from openai import OpenAI
 from ..common_openai import (
     _normalize_gpt6_parameters,
     _user_digest,
-    apply_gpt62_pricing,
+    apply_gpt6_pricing,
     field,
 )
 from . import tokens
@@ -53,7 +53,7 @@ def generate(
         client.responses,
         credentials,
         model=model,
-        input=cast(Any, input_items(prompt_messages)),
+        input=cast(Any, input_items(prompt_messages, model)),
         **parameters(model, model_parameters, tools, user, credentials),
     )
     raise_for_status(response, allow_incomplete=True)
@@ -302,7 +302,7 @@ def usage(
     usage = llm._calc_response_usage(
         model, credentials, prompt_tokens, completion_tokens
     )
-    return apply_gpt62_pricing(
+    return apply_gpt6_pricing(
         usage,
         model,
         field(response_usage, "input_tokens_details"),

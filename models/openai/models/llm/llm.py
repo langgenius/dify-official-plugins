@@ -11,12 +11,12 @@ from openai import OpenAI
 
 from dify_plugin import LargeLanguageModel
 from dify_plugin.entities import I18nObject
-from dify_plugin.entities.model import AIModelEntity, FetchFrom
+from dify_plugin.entities.model import AIModelEntity, FetchFrom, ModelFeature
 from dify_plugin.entities.model.llm import LLMResult, LLMResultChunk
 from dify_plugin.entities.model.message import PromptMessage, PromptMessageTool
 from dify_plugin.errors.model import CredentialsValidateFailedError
 
-from ..common_openai import GPT62_MODELS, _CommonOpenAI
+from ..common_openai import TIERED_GPT6_MODELS, _CommonOpenAI
 from . import chat, decisions, responses, stream as response_stream, tokens
 from ._client_cache import ClientCache
 
@@ -35,7 +35,7 @@ NON_STREAMING_MODELS = {
     "gpt-audio-mini-2025-12-15",
     "o3-pro",
 }
-GPT62_REGIONAL_HOSTS = {
+GPT6_REGIONAL_HOSTS = {
     "us.api.openai.com",
     "eu.api.openai.com",
     "mtls-us.api.openai.com",
@@ -49,19 +49,23 @@ class OpenAILargeLanguageModel(_CommonOpenAI, LargeLanguageModel):
         self, model: str, credentials: Mapping | None = None
     ) -> AIModelEntity | None:
         schema = super().get_model_schema(model, credentials)
-        if schema is None or model not in GPT62_MODELS:
+        if schema is None or model not in TIERED_GPT6_MODELS:
             return schema
         credentials = credentials or {}
         base_url = credentials.get("openai_api_base") or os.getenv(
             "OPENAI_BASE_URL", ""
         )
-        regional = urlsplit(base_url).hostname in GPT62_REGIONAL_HOSTS
+        regional = urlsplit(base_url).hostname in GPT6_REGIONAL_HOSTS
         use_chat = not _uses_responses(model, credentials)
         if not (use_chat or regional):
             return schema
 
         schema = schema.model_copy(deep=True)
         if use_chat:
+            if model == "gpt-6.3-astra":
+                schema.features = [
+                    f for f in schema.features or [] if f != ModelFeature.AUDIO
+                ]
             for rule in schema.parameter_rules:
                 if rule.name == "max_tokens":
                     rule.min = 1
