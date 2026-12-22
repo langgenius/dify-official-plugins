@@ -76,3 +76,15 @@ def test_filter_thinking_stream_keeps_content_without_think_tag():
 
 def test_filter_thinking_stream_drops_unclosed_split_think_tag():
     assert _filtered_text("<", "think>", "reasoning") == ""
+
+
+def test_filter_thinking_stream_removes_think_block_not_at_start():
+    assert _filtered_text("pre<think>a</think>mid<think>b</think>post") == "premidpost"
+
+
+def test_filter_thinking_stream_removes_multiple_blocks_in_one_chunk():
+    assert _filtered_text("<think>a</think>mid<think>b</think>", "post") == "midpost"
+
+
+def test_filter_thinking_stream_removes_blocks_after_prefix_in_same_chunk():
+    assert _filtered_text("pre<think>a</think>mid<think>b</think>", "post") == "premidpost"

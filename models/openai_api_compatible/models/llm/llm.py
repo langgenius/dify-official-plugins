@@ -995,63 +995,83 @@ class OpenAILargeLanguageModel(OAICompatLargeLanguageModel):
         return result
 
     def _filter_thinking_stream(self, stream: Generator) -> Generator:
-        """Filter thinking content from streaming result"""
+        """Filter thinking content from streaming result.
+
+        Removes every think block, matching `_strip_think_blocks`: blocks may
+        appear anywhere in the response and several blocks may share a chunk.
+        """
         buffer = ""
         in_thinking = False
         strip_leading_whitespace = False
-        held_chunk = None
+        last_content_chunk = None
 
-        for chunk in stream:
-            if chunk.delta and chunk.delta.message and chunk.delta.message.content:
-                content = chunk.delta.message.content
-                buffer += content
-
-                if not in_thinking:
-                    # Detect start of thinking block
-                    if buffer.startswith("<think>"):
-                        in_thinking = True
-                        held_chunk = None
-                    elif "<think>".startswith(buffer):
-                        # The opening tag may be split across chunks, e.g. "<" + "think>"
-                        held_chunk = chunk
-                        continue
-
+        def drain(final: bool) -> Generator:
+            nonlocal buffer, in_thinking, strip_leading_whitespace
+            while True:
                 if in_thinking:
-                    # Detect end of thinking block
-                    if "</think>" not in buffer:
-                        continue
-                    # Remove thinking block and continue with remaining content
-                    end_idx = buffer.find("</think>") + len("</think>")
-                    buffer = buffer[end_idx:]
+                    end = buffer.find("</think>")
+                    if end < 0:
+                        return
+                    buffer = buffer[end + len("</think>") :]
                     in_thinking = False
                     strip_leading_whitespace = True
-
-                # Skip whitespace after </think>, which may arrive in later chunks
+                    continue
                 if strip_leading_whitespace:
-                    buffer = buffer.lstrip()
-                    if not buffer:
-                        continue
+                    stripped = buffer.lstrip()
+                    if not stripped:
+                        return
+                    buffer = stripped
                     strip_leading_whitespace = False
+                opening = buffer.find("<think>")
+                if opening >= 0:
+                    prefix = buffer[:opening]
+                    buffer = buffer[opening + len("<think>") :]
+                    in_thinking = True
+                    if prefix:
+                        yield prefix
+                    continue
+                if final:
+                    output, buffer = buffer, ""
+                else:
+                    keep = 0
+                    for size in range(len("<think>") - 1, 0, -1):
+                        if buffer.endswith("<think>"[:size]):
+                            keep = size
+                            break
+                    if keep:
+                        output, buffer = buffer[:-keep], buffer[-keep:]
+                    else:
+                        output, buffer = buffer, ""
+                if output:
+                    yield output
+                return
 
-                held_chunk = None
-                chunk.delta.message.content = buffer
-                buffer = ""
-                yield chunk
+        for chunk in stream:
+            content = chunk.delta.message.content if chunk.delta and chunk.delta.message else None
+            if content:
+                last_content_chunk = chunk
+                buffer += content
+                for text in drain(final=False):
+                    out = chunk.model_copy(deep=True)
+                    out.delta.message.content = text
+                    yield out
             else:
-                # Flush content held as a possible opening tag before chunks without content,
-                # such as the final chunk with finish_reason and usage
-                if held_chunk is not None:
-                    held_chunk.delta.message.content = buffer
-                    yield held_chunk
-                    held_chunk = None
-                    buffer = ""
+                # Flush buffered text before chunks without content, such as the
+                # final chunk with finish_reason and usage.
+                if last_content_chunk is not None:
+                    for text in drain(final=True):
+                        out = last_content_chunk.model_copy(deep=True)
+                        out.delta.message.content = text
+                        yield out
                 # Yield chunks without content as-is
                 yield chunk
 
-        # Flush content held as a possible opening tag when the stream ends
-        if held_chunk is not None:
-            held_chunk.delta.message.content = buffer
-            yield held_chunk
+        # Flush buffered text when the stream ends. Unclosed reasoning is dropped.
+        if last_content_chunk is not None:
+            for text in drain(final=True):
+                out = last_content_chunk.model_copy(deep=True)
+                out.delta.message.content = text
+                yield out
 
     def _handle_generate_response(
         self,
