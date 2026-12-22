@@ -1,0 +1,79 @@
+identity:
+  name: approve_task
+  author: langgenius
+  label:
+    en_US: Approve
+    zh_Hans: 同意
+    ja_JP: 承認
+    ko_KR: 승인
+description:
+  human:
+    en_US: Approve a pending approval task.
+    zh_Hans: 同意一个待审批任务。
+    ja_JP: 承認待ちのタスクを承認します。
+    ko_KR: 대기 중인 결재 작업을 승인합니다.
+  llm: 'Approve a pending approval task (instance_code and task_id from List Approval Tasks). Each user signs in: approves as the signed-in user.'
+parameters:
+- name: instance_code
+  type: string
+  required: true
+  form: llm
+  label:
+    en_US: Approval request
+    zh_Hans: 审批实例
+    ja_JP: 承認申請
+    ko_KR: 결재 요청
+  human_description:
+    en_US: Instance code of the approval request.
+    zh_Hans: 审批实例 Code。
+    ja_JP: 承認申請のインスタンスコード。
+    ko_KR: 결재 요청의 인스턴스 코드.
+  llm_description: instance_code of the approval request (from List Approval Tasks or List Approval Requests).
+- name: task_id
+  type: string
+  required: true
+  form: llm
+  label:
+    en_US: Task
+    zh_Hans: 审批任务
+    ja_JP: 承認タスク
+    ko_KR: 결재 작업
+  human_description:
+    en_US: Task ID of the approval step.
+    zh_Hans: 审批任务 ID。
+    ja_JP: 承認ステップのタスク ID。
+    ko_KR: 결재 단계의 작업 ID.
+  llm_description: task_id of the pending approval task (from List Approval Tasks).
+- name: comment
+  type: string
+  required: false
+  form: llm
+  label:
+    en_US: Comment
+    zh_Hans: 审批意见
+    ja_JP: コメント
+    ko_KR: 의견
+  human_description:
+    en_US: Optional comment.
+    zh_Hans: 可选的审批意见。
+    ja_JP: 任意のコメント。
+    ko_KR: 선택 의견.
+  llm_description: Optional comment shown with the decision.
+- name: user
+  type: string
+  required: false
+  form: llm
+  label:
+    en_US: Act for (App identity only)
+    zh_Hans: 代表的用户（仅应用身份）
+    ja_JP: 代理するユーザー（アプリとして実行時のみ）
+    ko_KR: 대신할 사용자(앱으로 실행 시에만)
+  human_description:
+    en_US: 'With the ''App identity'' credential: open_id (ou_...) of the person to approve for. Ignored when each user signs in.'
+    zh_Hans: 仅“应用身份”凭证使用：要代为同意的人的 open_id（ou_...）。每个用户自己登录时忽略。
+    ja_JP: 「アプリとして実行」の認証情報でのみ使用：代理で承認するユーザーの open_id（ou_...）。各ユーザーがサインインする場合は無視されます。
+    ko_KR: '''앱으로 실행'' 자격 증명에서만 사용: 대신 승인할 사람의 open_id(ou_...). 사용자별 로그인 시에는 무시됩니다.'
+  llm_description: 'Only for the ''App identity'' credential: the open_id (ou_...) of the person to approve for. Leave empty otherwise.'
+extra:
+  python:
+    source: tools/approve_task.py

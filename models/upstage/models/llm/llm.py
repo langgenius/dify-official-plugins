@@ -22,7 +22,7 @@ from openai.types.chat import (ChatCompletion, ChatCompletionChunk,
 from openai.types.chat.chat_completion_chunk import (ChoiceDeltaFunctionCall,
                                                      ChoiceDeltaToolCall)
 from openai.types.chat.chat_completion_message import FunctionCall
-from tokenizers import Tokenizer
+from tokenizers import CompiledTokenizer
 
 from .._common import _CommonUpstage
 
@@ -507,9 +507,6 @@ class UpstageLargeLanguageModel(_CommonUpstage, LargeLanguageModel):
 
         return message_dict
 
-    def _get_tokenizer(self) -> Tokenizer:
-        return Tokenizer.from_pretrained("upstage/solar-1-mini-tokenizer")
-
     def _num_tokens_from_messages(
         self, model: str, messages: list[PromptMessage], tools: Optional[list[PromptMessageTool]] = None
     ) -> int:
@@ -517,7 +514,7 @@ class UpstageLargeLanguageModel(_CommonUpstage, LargeLanguageModel):
         Calculate num tokens for solar with Huggingface Solar tokenizer.
         Solar tokenizer is opened in huggingface https://huggingface.co/upstage/solar-1-mini-tokenizer
         """
-        tokenizer = self._get_tokenizer()
+        tokenizer = self._tokenizer
         tokens_per_message = 5  # <|im_start|>{role}\n{message}<|im_end|>
         tokens_prefix = 1  # <|startoftext|>
         tokens_suffix = 3  # <|im_start|>assistant\n
@@ -556,7 +553,7 @@ class UpstageLargeLanguageModel(_CommonUpstage, LargeLanguageModel):
 
         return num_tokens
 
-    def _num_tokens_for_tools(self, tokenizer: Tokenizer, tools: list[PromptMessageTool]) -> int:
+    def _num_tokens_for_tools(self, tokenizer: CompiledTokenizer, tools: list[PromptMessageTool]) -> int:
         """
         Calculate num tokens for tool calling with upstage tokenizer.
 

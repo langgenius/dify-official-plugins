@@ -36,6 +36,22 @@ def test_extract(tool: Tool, content: str, expression: str, expected: list) -> N
     assert messages[0].message.text == str(expected)
 
 
+@pytest.mark.parametrize(
+    "content,expression,expected",
+    [
+        ("", "a", "Invalid content"),
+        ("abc", "", "Invalid expression"),
+        ("", "", "Invalid content"),
+    ],
+)
+def test_stops_after_invalid_input(
+    tool: Tool, content: str, expression: str, expected: str
+) -> None:
+    messages = list(tool.invoke({"content": content, "expression": expression}))
+    assert len(messages) == 1
+    assert messages[0].message.text == expected
+
+
 def test_invalid_pattern(tool: Tool) -> None:
     messages = list(tool.invoke({"content": "abc", "expression": "["}))
     assert len(messages) == 1

@@ -1,0 +1,80 @@
+identity:
+  name: replace_text
+  author: langgenius
+  label:
+    en_US: Replace Text
+    zh_Hans: 查找替换
+    ja_JP: テキストを置換
+    ko_KR: 텍스트 바꾸기
+description:
+  human:
+    en_US: Replace a word or phrase everywhere in a document.
+    zh_Hans: 在整篇文档中把某段文字替换为另一段。
+    ja_JP: ドキュメント全体で語句を置換します。
+    ko_KR: 문서 전체에서 단어나 문구를 바꿉니다.
+  llm: Replace every occurrence of a text in a document. A phrase that changes formatting midway (part bold, part plain) is not matched.
+parameters:
+- name: document_id
+  type: string
+  required: true
+  form: llm
+  label:
+    en_US: Document
+    zh_Hans: 文档
+    ja_JP: ドキュメント
+    ko_KR: 문서
+  human_description:
+    en_US: Document ID or link (a /docx/ link or a /wiki/ link to a document).
+    zh_Hans: 文档 ID 或链接（/docx/ 链接，或指向文档的 /wiki/ 链接）。
+    ja_JP: ドキュメント ID またはリンク（/docx/ リンク、またはドキュメントを指す /wiki/ リンク）。
+    ko_KR: 문서 ID 또는 링크(/docx/ 링크 또는 문서를 가리키는 /wiki/ 링크).
+  llm_description: The document ID, or the document's URL (/docx/... or a /wiki/... link to a document).
+- name: find
+  type: string
+  required: true
+  form: llm
+  label:
+    en_US: Find
+    zh_Hans: 查找内容
+    ja_JP: 検索する文字列
+    ko_KR: 찾을 텍스트
+  human_description:
+    en_US: Text to find.
+    zh_Hans: 要查找的文字。
+    ja_JP: 検索する文字列。
+    ko_KR: 찾을 텍스트.
+  llm_description: Exact text to find.
+- name: replace
+  type: string
+  required: false
+  form: llm
+  label:
+    en_US: Replace with
+    zh_Hans: 替换为
+    ja_JP: 置換後の文字列
+    ko_KR: 바꿀 텍스트
+  human_description:
+    en_US: Replacement text (empty deletes the matches).
+    zh_Hans: 替换成的文字（留空表示删除）。
+    ja_JP: 置換後の文字列（空欄の場合は削除）。
+    ko_KR: 바꿀 텍스트(비워 두면 삭제).
+  llm_description: Replacement text; empty removes the matches.
+- name: match_case
+  type: boolean
+  required: false
+  form: llm
+  label:
+    en_US: Match case
+    zh_Hans: 区分大小写
+    ja_JP: 大文字と小文字を区別
+    ko_KR: 대소문자 구분
+  human_description:
+    en_US: Whether letter case must match.
+    zh_Hans: 是否区分大小写。
+    ja_JP: 大文字と小文字を区別するかどうか。
+    ko_KR: 대소문자를 구분할지 여부.
+  llm_description: Whether the match is case sensitive.
+  default: true
+extra:
+  python:
+    source: tools/replace_text.py

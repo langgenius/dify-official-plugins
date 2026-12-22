@@ -1,0 +1,74 @@
+# https://platform.minimax.io/docs/guides/text-models-matrix
+# https://platform.minimax.cn/docs/pricing/overview (mainland peak rates)
+model: deepseek-flash
+label:
+  en_US: DeepSeek-Flash
+model_type: llm
+features:
+  - agent-thought
+  - vision
+  - tool-call
+  - stream-tool-call
+model_properties:
+  mode: chat
+  context_size: 1000000
+parameter_rules:
+  - name: max_tokens
+    label:
+      en_US: Maximum output tokens
+      zh_Hans: 最大输出长度
+    type: int
+    required: false
+    min: 1
+    max: 393216
+    help:
+      en_US: Leave blank for 8K with thinking off, 128K at max effort, or 64K otherwise.
+      zh_Hans: 留空时，关闭思考为 8K，最高强度为 128K，其余为 64K。
+  - name: effort
+    label:
+      en_US: Thinking effort
+      zh_Hans: 思考强度
+    type: string
+    default: high
+    required: false
+    options:
+      - none
+      - low
+      - medium
+      - high
+      - xhigh
+      - max
+    help:
+      en_US: Select none to turn thinking off.
+      zh_Hans: 选择 none 关闭思考。
+  - name: temperature
+    use_template: temperature
+    default: 1
+    min: 0
+    max: 2
+    help:
+      en_US: Applies only when thinking is off.
+      zh_Hans: 仅在关闭思考时生效。
+  - name: top_p
+    use_template: top_p
+    default: 1
+    min: 0.95
+    max: 1
+    help:
+      en_US: Applies only when thinking is on.
+      zh_Hans: 仅在开启思考时生效。
+  - name: exclude_reasoning_tokens
+    label:
+      en_US: Hide the thought process
+      zh_Hans: 隐藏思考过程
+    type: boolean
+    default: true
+    required: false
+    help:
+      en_US: Whether to hide the thought process.
+      zh_Hans: 是否隐藏思考过程。
+pricing:
+  input: "2"
+  output: "8"
+  unit: "0.000001"
+  currency: RMB

@@ -21,10 +21,10 @@ IMAGE_EXTENSIONS = {".bmp", ".jpeg", ".jpg", ".png", ".tif", ".tiff", ".webp"}
 
 DEFAULT_OCR_MODEL = "PP-OCRv6"
 DEFAULT_DOCUMENT_MODEL = "PP-StructureV3"
-DEFAULT_VL_MODEL = "PaddleOCR-VL-1.6"
+DEFAULT_VL_MODEL = "PaddleOCR-VL-1.8"
 OCR_MODELS = frozenset({"PP-OCRv5", "PP-OCRv5-latin", "PP-OCRv6"})
 DOCUMENT_MODELS = frozenset(
-    {"PP-StructureV3", "PaddleOCR-VL", "PaddleOCR-VL-1.5", "PaddleOCR-VL-1.6"}
+    {"PP-StructureV3", "PaddleOCR-VL", "PaddleOCR-VL-1.5", "PaddleOCR-VL-1.6", "PaddleOCR-VL-1.8"}
 )
 EXTRA_OPTIONS_PARAMETER = "extraOptions"
 RESERVED_EXTRA_OPTION_KEYS = frozenset(
@@ -406,11 +406,14 @@ def render_document_markdown(
     failed_images: list[str] = []
 
     for page in result.get("pages", []):
-        for image_path, image_url in (page.get("markdown_images") or {}).items():
+        for image_path, image_value in (page.get("markdown_images") or {}).items():
             if image_path in image_path_map:
                 continue
             try:
-                image_bytes = download_image_from_url(image_url)
+                if image_value.startswith(("http://", "https://")):
+                    image_bytes = download_image_from_url(image_value)
+                else:
+                    image_bytes = base64.b64decode(image_value, validate=True)
                 file_name = f"{image_filename_prefix}_{len(image_path_map)}.jpg"
                 upload_response = tool_instance.session.file.upload(
                     file_name, image_bytes, "image/jpeg"
@@ -585,7 +588,7 @@ def _response_data(response: Any, *, operation: str) -> dict[str, Any]:
     if not isinstance(payload, dict):
         raise RuntimeError(f"{operation} response must be a JSON object.")
 
-    code = payload.get("code", 0)
+    code = payload.get("code", payload.get("errorCode", 0))
     if code not in (0, None):
         raise RuntimeError(f"{operation} failed (code {code}): {message}")
 

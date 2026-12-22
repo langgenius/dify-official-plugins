@@ -1,0 +1,142 @@
+identity:
+  name: feishu_search_base_records
+  author: langgenius
+  label:
+    en_US: Search Base Records
+    zh_Hans: 查询多维表格记录
+    ja_JP: Base レコードを検索
+    ko_KR: Base 레코드 검색
+description:
+  human:
+    en_US: Read records from a Feishu Base (Bitable) table
+    zh_Hans: 读取飞书多维表格中的记录
+    ja_JP: Feishu Base（Bitable）のテーブルからレコードを読み取る
+    ko_KR: Feishu Base(Bitable) 테이블의 레코드 읽기
+  llm: Read records from a Feishu Base table. Pass the Base URL (it carries table and view) or app_token + table_id.
+parameters:
+- name: base
+  type: string
+  required: true
+  form: llm
+  label:
+    en_US: Base
+    zh_Hans: 多维表格
+    ja_JP: Base
+    ko_KR: Base
+  human_description:
+    en_US: Base URL (…/base/<app_token>?table=…) or app_token.
+    zh_Hans: Base URL (…/base/<app_token>?table=…) or app_token.
+    ja_JP: Base の URL（…/base/<app_token>?table=…）または app_token。
+    ko_KR: Base URL(…/base/<app_token>?table=…) 또는 app_token입니다.
+  llm_description: Base URL (…/base/<app_token>?table=…) or app_token.
+- name: table_id
+  type: string
+  required: false
+  form: llm
+  label:
+    en_US: Table ID
+    zh_Hans: 数据表 ID
+    ja_JP: テーブル ID
+    ko_KR: 테이블 ID
+  human_description:
+    en_US: Table ID if the URL does not contain ?table=.
+    zh_Hans: Table ID if the URL does not contain ?table=.
+    ja_JP: URL に ?table= が含まれていない場合のテーブル ID。
+    ko_KR: URL에 ?table=이 포함되지 않은 경우의 테이블 ID입니다.
+  llm_description: Table ID if the URL does not contain ?table=.
+- name: view_id
+  type: string
+  required: false
+  form: llm
+  label:
+    en_US: View ID
+    zh_Hans: 视图 ID
+    ja_JP: ビュー ID
+    ko_KR: 뷰 ID
+  human_description:
+    en_US: Optional view to read through.
+    zh_Hans: Optional view to read through.
+    ja_JP: 任意。読み取りに使用するビュー。
+    ko_KR: 데이터를 읽을 뷰입니다(선택 사항).
+  llm_description: Optional view to read through.
+- name: field_names
+  type: string
+  required: false
+  form: llm
+  label:
+    en_US: Fields
+    zh_Hans: 字段
+    ja_JP: フィールド
+    ko_KR: 필드
+  human_description:
+    en_US: Optional comma-separated field names to return.
+    zh_Hans: Optional comma-separated field names to return.
+    ja_JP: 任意。返すフィールド名（カンマ区切り）。
+    ko_KR: 반환할 필드 이름이며 쉼표로 구분합니다(선택 사항).
+  llm_description: Optional comma-separated field names to return.
+- name: filter
+  type: string
+  required: false
+  form: llm
+  label:
+    en_US: Filter
+    zh_Hans: 筛选
+    ja_JP: フィルター
+    ko_KR: 필터
+  human_description:
+    en_US: Optional filter as JSON, e.g. {"conjunction":"and","conditions":[{"field_name":"Status","operator":"is","value":["Open"]}]}.
+    zh_Hans: Optional filter as JSON, e.g. {"conjunction":"and","conditions":[{"field_name":"Status","operator":"is","value":["Open"]}]}.
+    ja_JP: 任意。JSON 形式のフィルター。例：{"conjunction":"and","conditions":[{"field_name":"Status","operator":"is","value":["Open"]}]}。
+    ko_KR: 'JSON 형식의 필터입니다(선택 사항). 예: {"conjunction":"and","conditions":[{"field_name":"Status","operator":"is","value":["Open"]}]}.'
+  llm_description: Optional filter as JSON, e.g. {"conjunction":"and","conditions":[{"field_name":"Status","operator":"is","value":["Open"]}]}.
+- name: page_size
+  type: number
+  required: false
+  form: llm
+  label:
+    en_US: Page size
+    zh_Hans: 每页数量
+    ja_JP: ページサイズ
+    ko_KR: 페이지 크기
+  human_description:
+    en_US: How many items to return.
+    zh_Hans: How many items to return.
+    ja_JP: 返す件数。
+    ko_KR: 반환할 항목 수입니다.
+  llm_description: How many items to return.
+  default: 20
+- name: page_token
+  type: string
+  required: false
+  form: llm
+  label:
+    en_US: Page token
+    zh_Hans: 分页标记
+    ja_JP: ページトークン
+    ko_KR: 페이지 토큰
+  human_description:
+    en_US: page_token from the previous result, to get the next page.
+    zh_Hans: page_token from the previous result, to get the next page.
+    ja_JP: 前回の結果の page_token。次のページを取得する場合に指定します。
+    ko_KR: 이전 결과의 page_token으로, 다음 페이지를 가져올 때 사용합니다.
+  llm_description: page_token from the previous result, to get the next page.
+output_schema:
+  type: object
+  properties:
+    items:
+      type: array
+      items:
+        type: object
+    page_token:
+      type: string
+    has_more:
+      type: boolean
+    success:
+      type: boolean
+      description: True when the tool finished; false when it stopped with an error
+    error:
+      type: string
+      description: Why the tool stopped, empty on success
+extra:
+  python:
+    source: tools/search_base_records.py

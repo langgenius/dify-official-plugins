@@ -1,10 +1,10 @@
-# this model corresponds to qwen3.7-max, for more details
-# please refer to (https://help.aliyun.com/zh/model-studio/getting-started/models#b356ab6cbdlyh)
+# https://help.aliyun.com/zh/model-studio/qwen3-7-max
 model: qwen3.7-max
 label:
   en_US: qwen3.7-max
 model_type: llm
 features:
+  - structured-output
   - multi-tool-call
   - agent-thought
   - stream-tool-call
@@ -26,7 +26,7 @@ parameter_rules:
     type: int
     default: 8192
     min: 1
-    max: 65536
+    max: 131072
     help:
       zh_Hans: 用于指定模型在生成内容时 token 的最大数量，它定义了生成的上限，但不保证每次都会生成到这个数量。
       en_US: It is used to specify the maximum number of tokens when the model generates content. It defines the upper limit of generation, but does not guarantee that this number will be generated every time.
@@ -112,6 +112,9 @@ parameter_rules:
     options:
       - text
       - json_object
+      - json_schema
+  - name: json_schema
+    use_template: json_schema
   - name: extra_headers
     required: false
     type: string
@@ -125,4 +128,4 @@ pricing:
   input: '0.012'
   output: '0.036'
   unit: '0.001'
-  currency: USD
+  currency: RMB

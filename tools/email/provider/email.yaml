@@ -1,27 +1,27 @@
 credentials_for_provider:
   email_account:
     help:
-      en_US: email account
-      zh_Hans: 邮件账号
+      en_US: Email account for SMTP authentication. Leave empty for unauthenticated SMTP servers (requires Sender Address).
+      zh_Hans: SMTP 认证邮箱账号。无认证 SMTP 服务器可留空（需填写发件人地址）。
     label:
       en_US: email account
       zh_Hans: 邮件账号
     placeholder:
-      en_US: input you email account
-      zh_Hans: 输入你的邮箱账号
-    required: true
+      en_US: input your email account (optional)
+      zh_Hans: 输入你的邮箱账号（可选）
+    required: false
     type: text-input
   email_password:
     help:
-      en_US: email password
-      zh_Hans: 邮件密码
+      en_US: Email password for SMTP authentication. Leave empty for unauthenticated SMTP servers.
+      zh_Hans: SMTP 认证邮箱密码。无认证 SMTP 服务器可留空。
     label:
       en_US: email password
       zh_Hans: 邮件密码
     placeholder:
-      en_US: email password
-      zh_Hans: 邮件密码
-    required: true
+      en_US: email password (optional)
+      zh_Hans: 邮件密码（可选）
+    required: false
     type: secret-input
   encrypt_method:
     help:
@@ -71,8 +71,8 @@ credentials_for_provider:
     type: text-input
   sender_address:
     help:
-      en_US: The designated sender address if different to the `email_account`. This may be required for using something like AWS's Simple EMail Service
-      zh_Hans: 指定的发件人地址与 `email_account` 不同。使用类似 AWS 的 Simple EMail Service 时可能需要此设置。
+      en_US: The designated sender address if different to `email_account`. Required when `email_account` is left empty for unauthenticated SMTP servers.
+      zh_Hans: 指定的发件人地址（与 `email_account` 不同时使用）。当 `email_account` 留空（无认证 SMTP）时必填。
     label:
       en_US: Sender Address
       zh_Hans: 发件人地址

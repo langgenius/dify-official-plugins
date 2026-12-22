@@ -57,6 +57,13 @@ Agent Strategies provide reasoning strategies for the new [**Agent Nodes**](http
 
 Extensions facilitate external integrations through HTTP webhooks. Build custom APIs to handle complex workflows, process data, or connect with external services, making your applications more versatile and powerful.
 
+### Reviewing regional endpoints
+
+When a provider uses separate regional API hosts, offer an optional region selector and keep the current host as the default for existing credentials.
+For a choice between domestic and international hosts, see `use_international_endpoint` in [Stepfun](models/stepfun/provider/stepfun.yaml) and [SiliconFlow](tools/siliconflow/provider/siliconflow.yaml).
+Check that credential validation and runtime requests use the same region, both with the setting omitted and with each option selected.
+A failed request should never send the same key to a different region.
+
 ### Update
 
 In the future, all new official plugins developed by Dify will be updated and maintained in this repository.
