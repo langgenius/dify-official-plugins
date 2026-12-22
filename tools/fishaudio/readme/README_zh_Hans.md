@@ -29,6 +29,7 @@ Fish Audio 工具提供一个主要功能：**TTS（文本转语音）**。
 
 * **Text**：您想要转换为语音的文本内容。
 * **Voice ID**：用于生成语音的唯一语音标识符。Fish Audio 支持多种语音选项，允许进行自定义。
+* **TTS 模型**：默认并推荐使用 `s3-pro`。`s1`、`speech-1.6` 和 `speech-1.5` 已弃用，详见[模型弃用说明](https://docs.fish.audio/developer-guide/models-pricing/deprecations)。
 
 <img src="./_assets/fishaudio-02.png" width="400" />
 

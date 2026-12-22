@@ -27,6 +27,7 @@ Converts text into speech using the Fish Audio API. To use the TTS action, you n
 
 * **Text**: The text content you want to convert into speech.
 * **Voice ID**: The unique voice identifier to be used for generating speech. Fish Audio supports multiple voice options, allowing for customization.
+* **TTS model**: `s3-pro` is the default and the recommended model. `s1`, `speech-1.6` and `speech-1.5` are deprecated; see [Model deprecations](https://docs.fish.audio/developer-guide/models-pricing/deprecations).
 
 <img src="./_assets/fishaudio-02.png" width="400" />
 
