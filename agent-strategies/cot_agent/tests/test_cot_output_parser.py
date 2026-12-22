@@ -211,6 +211,48 @@ class TestReActStreamParsing(unittest.TestCase):
         actions = [r for r in results if isinstance(r, AgentScratchpadUnit.Action)]
         self.assertEqual(len(actions), 1)
 
+    def test_inline_examples_remain_text_across_chunks(self):
+        example = '{"action": "webSearch", "action_input": {"q": 1}}'
+        for text in (
+            example,
+            f"I should call {example} first",
+            f"see [1], {example}",
+            f"see\n[1] {example}",
+            f"compare {example} {example}",
+            f"avoid Action: {example}",
+            f"payload: {' ' * 20}{example}",
+            f"the next action would be {example}",
+            f"preview [{example}]",
+        ):
+            with self.subTest(text=text):
+                results = _parse(*("Thought: " + text))
+                self.assertTrue(all(isinstance(r, ReactChunk) for r in results))
+                self.assertFalse(any(r.parse_failed for r in results))
+                self.assertEqual("".join(r.content for r in results).strip(), text)
+
+    def test_standalone_actions_keep_working(self):
+        blob = '{"action": "webSearch", "action_input": {"q": 1}}'
+        for prefix in ("", "Action:", "Action Input:    ", "aCtIoN iNpUt: ", "Action:\n"):
+            with self.subTest(prefix=prefix):
+                results = _parse("Thought: search\n  ", *prefix, blob)
+                actions = [r for r in results if isinstance(r, AgentScratchpadUnit.Action)]
+                self.assertEqual([a.action_name for a in actions], ["webSearch"])
+                self.assertEqual(actions[0].action_input, {"q": 1})
+
+    def test_partial_marker_does_not_hide_the_final_answer(self):
+        results = _parse("Thought: planning\nAction ", 'FinalAnswer: done\n{"action":"getfile"}')
+        self.assertTrue(all(isinstance(r, ReactChunk) for r in results))
+        answer = "".join(r.content for r in results if r.state is ReactState.ANSWER)
+        self.assertEqual(answer.strip(), 'done\n{"action":"getfile"}')
+
+    def test_final_answer_keeps_literal_action_marker(self):
+        text = 'Example\nAction: {"action": "webSearch"}'
+        results = _parse("FinalAnswer: ", text)
+        self.assertTrue(
+            all(isinstance(r, ReactChunk) and r.state == ReactState.ANSWER for r in results)
+        )
+        self.assertEqual("".join(r.content for r in results).strip(), text)
+
     def test_action_input_free_text_flags_parse_failure(self):
         # Issue #3699 (2nd scenario): "Action_input: {...}" written as free
         # text inside the thought instead of a properly formatted action line.
