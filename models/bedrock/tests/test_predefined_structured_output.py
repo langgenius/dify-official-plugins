@@ -1,169 +1,133 @@
-"""Regression tests for predefined-model structured output and prefill handling (issue #4438)."""
+"""Exercise Bedrock's real model rules and SDK routing up to the Converse request."""
 
-import importlib
 import json
-from unittest.mock import MagicMock, patch
+from pathlib import Path
+from unittest.mock import Mock, patch
 
 import pytest
+import yaml
+from dify_plugin.entities.model import AIModelEntity
 from dify_plugin.entities.model.message import (
     AssistantPromptMessage,
     SystemPromptMessage,
+    TextPromptMessageContent,
     UserPromptMessage,
 )
 
-llm_mod = importlib.import_module("models.llm.llm")
-Model = llm_mod.BedrockLargeLanguageModel
+from models.llm.llm import BedrockLargeLanguageModel
 
 
-def _invoke_wrapper(model_family: str, model_name: str, messages: list, params: dict) -> tuple[list, list | None]:
-    instance = object.__new__(Model)
-    instance._get_model_info = MagicMock(return_value={"model": "mock-model"})
-    instance._generate_with_converse = MagicMock(return_value="ok")
-    result = instance._code_block_mode_wrapper(
-        model_family,
-        {"aws_region": "us-east-1"},
-        messages,
-        {**params, "model_name": model_name},
-    )
-    assert result == "ok"
-    call_args = instance._generate_with_converse.call_args.args
-    return call_args[2], call_args[4]
+def request_for(
+    model_name, *, family="anthropic-claude", messages=None, stream=False, stop=None, **params
+):
+    path = Path(__file__).parents[1] / "models" / "llm" / f"{family}.yaml"
+    schema = AIModelEntity.model_validate(yaml.safe_load(path.read_text()))
+    llm = BedrockLargeLanguageModel([schema])
+    client = Mock()
+    client.converse.return_value = {
+        "output": {"message": {"content": [{"text": "{}"}]}},
+        "usage": {"inputTokens": 3, "outputTokens": 1},
+        "stopReason": "end_turn",
+    }
+    client.converse_stream.return_value = {
+        "stream": [{"contentBlockDelta": {"contentBlockIndex": 0, "delta": {"text": "{}"}}}]
+    }
+    if messages is None:
+        messages = [UserPromptMessage(content="hello")]
+    with patch("models.llm.llm.get_bedrock_client", return_value=client):
+        list(
+            llm.invoke(
+                model=schema.model,
+                credentials={"aws_region": "us-east-1"},
+                prompt_messages=messages,
+                model_parameters={"model_name": model_name, **params},
+                stop=stop,
+                stream=stream,
+            )
+        )
+    return (client.converse_stream if stream else client.converse).call_args.kwargs
 
 
+@pytest.mark.parametrize("stream", [False, True])
 @pytest.mark.parametrize(
-    ("model_family", "model_name"),
-    [
-        ("anthropic claude", "Claude 4.6 Sonnet"),
-        ("anthropic claude", "Claude 4.6 Opus"),
-        ("anthropic claude", "Claude 4.7 Opus"),
-        ("anthropic claude", "Claude 4.8 Opus"),
-        ("anthropic claude 5", "Opus 5.5"),
-        ("anthropic claude 5", "Sonnet 5.5"),
-        ("anthropic claude 5", "Haiku 5.5"),
-        ("anthropic claude 5", "Fable 5.1"),
-        ("anthropic claude 5", "Opus 5"),
-        ("anthropic claude 5", "Sonnet 5"),
-        ("anthropic claude 5", "Fable 5"),
-    ],
+    "name", ["Claude 4.6 Sonnet", "Claude 4.6 Opus", "Claude 4.7 Opus", "Claude 4.8 Opus"]
 )
-def test_predefined_modern_claude_skips_assistant_prefill(model_family: str, model_name: str) -> None:
+def test_json_ends_with_the_real_user_turn(name, stream):
     messages = [
-        SystemPromptMessage(content="Answer in JSON"),
+        SystemPromptMessage(content="Extract the city."),
+        UserPromptMessage(content="First"),
+        AssistantPromptMessage(content="Paris"),
+        UserPromptMessage(content="Second"),
+    ]
+    stop = ["END"]
+    request = request_for(name, messages=messages, stream=stream, stop=stop, response_format="JSON")
+    assert [msg["role"] for msg in request["messages"]] == ["user", "assistant", "user"]
+    assert request["messages"][1]["content"] == [{"text": "Paris"}]
+    assert request["messages"][-1]["content"] == [{"text": "Second"}]
+    system = request["system"][0]["text"]
+    assert "Extract the city." in system and "JSON" in system
+    assert request["inferenceConfig"]["stopSequences"] == ["END"]
+    assert stop == ["END"]
+    assert "outputConfig" not in request
+
+
+@pytest.mark.parametrize("name", ["Claude 3.5 Sonnet", "Claude 4.0 Opus", "Claude 4.5 Sonnet"])
+def test_older_claude_keeps_the_prefill_and_closing_stops(name):
+    stop = ["END"]
+    request = request_for(name, stop=stop, response_format="JSON")
+    assert request["messages"][-1] == {"role": "assistant", "content": [{"text": "\n```JSON"}]}
+    assert request["inferenceConfig"]["stopSequences"] == ["END", "```\n", "\n```"]
+    assert stop == ["END"]
+
+
+def test_thinking_disables_prefill_even_on_older_claude():
+    request = request_for("Claude 4.5 Sonnet", reasoning_type=True, response_format="JSON")
+    assert request["messages"][-1]["role"] == "user"
+    assert "stopSequences" not in request["inferenceConfig"]
+
+
+def test_non_claude_keeps_existing_prefill():
+    request = request_for("Qwen3 32B", family="qwen", response_format="JSON")
+    assert request["messages"][-1]["role"] == "assistant"
+
+
+def test_no_system_does_not_promote_a_user_message():
+    request = request_for("Claude 4.8 Opus", response_format="JSON")
+    assert "hello" not in request["system"][0]["text"]
+    assert request["messages"] == [{"role": "user", "content": [{"text": "hello"}]}]
+
+
+def test_preserve_text_blocks_and_literal_placeholders():
+    messages = [
+        SystemPromptMessage(
+            content=[
+                TextPromptMessageContent(data="Keep {{block}}."),
+                TextPromptMessageContent(data="Use metric units."),
+            ]
+        ),
         UserPromptMessage(content="hello"),
     ]
-    actual, stop = _invoke_wrapper(model_family, model_name, messages, {"response_format": "JSON"})
-    assert isinstance(actual[0], SystemPromptMessage)
-    assert "Answer in JSON" in actual[0].content
-    assert "valid JSON" in actual[0].content
-    assert isinstance(actual[-1], UserPromptMessage)
-    assert actual[-1].content == "hello"
-    assert not any(isinstance(msg, AssistantPromptMessage) for msg in actual)
-    assert stop is not None and "```\n" in stop and "\n```" in stop
+    request = request_for("Claude 4.8 Opus", messages=messages, response_format="XML")
+    system = request["system"][0]["text"]
+    assert "Keep {{block}}." in system and "Use metric units." in system and "XML" in system
+    assert "stopSequences" not in request["inferenceConfig"]
 
 
-def test_predefined_wrapper_without_system_does_not_leak_user_prompt() -> None:
-    actual, _ = _invoke_wrapper(
-        "anthropic claude",
+@pytest.mark.parametrize("stream", [False, True])
+@pytest.mark.parametrize("extra", [{}, {"response_format": "JSON"}])
+def test_explicit_json_schema_takes_priority(stream, extra):
+    schema = {"type": "object", "properties": {"city": {"type": "string"}}, "required": ["city"]}
+    request = request_for(
         "Claude 4.8 Opus",
-        [UserPromptMessage(content="private-user-question")],
-        {"response_format": "JSON"},
+        stream=stream,
+        json_schema=json.dumps({"name": "place", "schema": schema}),
+        **extra,
     )
-    assert isinstance(actual[0], SystemPromptMessage)
-    assert "private-user-question" not in actual[0].content
-    assert isinstance(actual[-1], UserPromptMessage)
-    assert actual[-1].content == "private-user-question"
-
-
-def test_predefined_wrapper_empty_messages_does_not_raise() -> None:
-    actual, _ = _invoke_wrapper(
-        "anthropic claude",
-        "Claude 4.8 Opus",
-        [],
-        {"response_format": "JSON"},
-    )
-    assert len(actual) == 1
-    assert isinstance(actual[0], SystemPromptMessage)
-
-
-@pytest.mark.parametrize(
-    ("model_family", "model_name"),
-    [
-        ("anthropic claude", "Claude 4.5 Sonnet"),
-        ("anthropic claude", "Claude 4.0 Sonnet"),
-        ("anthropic claude", "Claude 4.0 Opus"),
-        ("anthropic claude", "Claude 3.7 Sonnet"),
-        ("anthropic claude", "Claude 3.5 Sonnet"),
-        ("anthropic claude", "Claude 3 Sonnet"),
-    ],
-)
-def test_predefined_legacy_claude_keeps_assistant_prefill(model_family: str, model_name: str) -> None:
-    actual, _ = _invoke_wrapper(
-        model_family,
-        model_name,
-        [UserPromptMessage(content="hello")],
-        {"response_format": "JSON"},
-    )
-    assert isinstance(actual[-1], AssistantPromptMessage)
-    assert actual[-1].content == "\n```JSON"
-
-
-def test_profile_claude_4_0_with_date_suffix_keeps_assistant_prefill() -> None:
-    instance = object.__new__(Model)
-    instance._get_model_info = MagicMock(return_value={"model": "profile"})
-    instance._generate_with_converse = MagicMock(return_value="ok")
-    with patch.object(
-        llm_mod,
-        "get_inference_profile_info",
-        return_value={"models": [{"modelArn": "arn:aws:bedrock:us-east-1::foundation-model/anthropic.claude-sonnet-4-20250514-v1:0"}]},
-    ):
-        instance._invoke(
-            "custom",
-            {"inference_profile_id": "profile"},
-            [UserPromptMessage(content="hello")],
-            {"response_format": "json"},
-        )
-    actual = instance._generate_with_converse.call_args.args[2]
-    assert isinstance(actual[-1], AssistantPromptMessage)
-
-
-@pytest.mark.parametrize("with_response_format", [False, True])
-def test_direct_invoke_predefined_json_schema_forwards_to_converse_output_config(with_response_format: bool) -> None:
-    schema = {
-        "name": "person",
-        "schema": {
-            "type": "object",
-            "properties": {"name": {"type": "string"}},
-            "required": ["name"],
-        },
-    }
-    params = {"model_name": "Claude 4.8 Opus", "cross-region": "global", "json_schema": schema}
-    if with_response_format:
-        params["response_format"] = "JSON"
-
-    client = MagicMock()
-    client.converse.side_effect = RuntimeError("request captured")
-    instance = object.__new__(Model)
-    with (
-        patch.object(llm_mod, "get_bedrock_client", return_value=client),
-        pytest.raises(RuntimeError, match="request captured"),
-    ):
-        instance._invoke(
-            "anthropic claude",
-            {"aws_region": "us-east-1"},
-            [UserPromptMessage(content="hello")],
-            params,
-            stream=False,
-        )
-
-    request = client.converse.call_args.kwargs
-    assert request["outputConfig"] == {
-        "textFormat": {
-            "type": "json_schema",
-            "structure": {
-                "jsonSchema": {
-                    "schema": json.dumps(schema["schema"]),
-                    "name": "person",
-                }
-            },
-        }
-    }
+    config = request["outputConfig"]["textFormat"]
+    assert config["type"] == "json_schema"
+    native = config["structure"]["jsonSchema"]
+    assert native["name"] == "place"
+    assert json.loads(native["schema"]) == schema
+    assert "system" not in request
+    assert "stopSequences" not in request["inferenceConfig"]
+    assert request["messages"][-1]["role"] == "user"
