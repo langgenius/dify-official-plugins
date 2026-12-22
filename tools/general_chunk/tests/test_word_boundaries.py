@@ -54,6 +54,19 @@ from tools.general import GeneralChunkTool
         pytest.param(
             "abcdefghijk", 5, 0, ["abcde", "fghij", "k"], id="character-fallback"
         ),
+        pytest.param(
+            "abcdefghij", 4, 2, ["abcd", "cdef", "efgh", "ghij"], id="half-overlap"
+        ),
+        pytest.param(
+            "甲乙丙丁戊己庚",
+            4,
+            3,
+            ["甲乙丙丁", "乙丙丁戊", "丙丁戊己", "丁戊己庚"],
+            id="cjk-overlap",
+        ),
+        pytest.param(
+            "abcdef", 4, 4, ["abcd", "bcde", "cdef"], id="full-overlap-makes-progress"
+        ),
     ],
 )
 def test_general_chunk_word_boundaries(text, max_length, overlap, expected):
