@@ -1,0 +1,32 @@
+version: 0.1.0
+type: plugin
+author: langgenius
+name: exa
+repo: https://github.com/langgenius/dify-official-plugins
+label:
+  en_US: Exa
+  zh_Hans: Exa
+  ja_JP: Exa
+  pt_BR: Exa
+description:
+  en_US: Search the web, extract page content, and get answers with citations from Exa.
+  zh_Hans: 使用 Exa 搜索网页、提取页面内容并获取带引用的回答。
+  ja_JP: Exa でウェブを検索し、ページの内容を抽出して、出典付きの回答を取得します。
+  pt_BR: Pesquise na web, extraia conteúdo de páginas e obtenha respostas com fontes usando a Exa.
+icon: exa.jpg
+tags: [search, productivity]
+resource:
+  memory: 268435456
+  permission: {}
+plugins:
+  tools:
+    - provider/exa.yaml
+meta:
+  version: 0.0.1
+  arch: [amd64, arm64]
+  runner:
+    language: python
+    version: "3.12"
+    entrypoint: main
+privacy: PRIVACY.md
+created_at: "2026-12-18T14:35:00+08:00"

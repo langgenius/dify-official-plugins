@@ -2,6 +2,8 @@ description:
   human:
     en_US: Create Feishu Task
     zh_Hans: 创建飞书任务
+    ja_JP: Feishu タスクを作成
+    ko_KR: Feishu 작업 생성
   llm: A tool for creating tasks in Feishu.(创建飞书任务)
 extra:
   python:
@@ -11,15 +13,21 @@ identity:
   label:
     en_US: Create Task
     zh_Hans: 创建飞书任务
+    ja_JP: タスクを作成
+    ko_KR: 작업 생성
   name: create_task
 parameters:
 - form: llm
   human_description:
     en_US: The title of the task.
     zh_Hans: 任务标题
+    ja_JP: タスクのタイトル。
+    ko_KR: 작업 제목입니다.
   label:
     en_US: Task Title
     zh_Hans: 任务标题
+    ja_JP: タスクのタイトル
+    ko_KR: 작업 제목
   llm_description: 任务标题
   name: summary
   required: true
@@ -28,9 +36,13 @@ parameters:
   human_description:
     en_US: The description or notes for the task.
     zh_Hans: 任务备注
+    ja_JP: タスクの説明またはメモ。
+    ko_KR: 작업에 대한 설명 또는 메모입니다.
   label:
     en_US: Task Description
     zh_Hans: 任务备注
+    ja_JP: タスクの説明
+    ko_KR: 작업 설명
   llm_description: 任务备注
   name: description
   required: false
@@ -41,9 +53,13 @@ parameters:
 
       '
     zh_Hans: 任务开始时间，格式为：2006-01-02 15:04:05
+    ja_JP: タスクの開始日時。形式：2006-01-02 15:04:05
+    ko_KR: '작업 시작 시간입니다. 형식: 2006-01-02 15:04:05'
   label:
     en_US: Start Time
     zh_Hans: 任务开始时间
+    ja_JP: 開始日時
+    ko_KR: 시작 시간
   llm_description: 任务开始时间，格式为：2006-01-02 15:04:05
   name: start_time
   required: false
@@ -54,24 +70,30 @@ parameters:
 
       '
     zh_Hans: 任务结束时间，格式为：2006-01-02 15:04:05
+    ja_JP: タスクの終了日時。形式：2006-01-02 15:04:05
+    ko_KR: '작업 종료 시간입니다. 형식: 2006-01-02 15:04:05'
   label:
     en_US: End Time
     zh_Hans: 任务结束时间
+    ja_JP: 終了日時
+    ko_KR: 종료 시간
   llm_description: 任务结束时间，格式为：2006-01-02 15:04:05
   name: end_time
   required: false
   type: string
 - form: llm
   human_description:
-    en_US: 'The completion time of the task, in the format: 2006-01-02 15:04:05. Leave
-      empty to create an incomplete task; fill in a specific time to create a completed
-      task.
+    en_US: 'The completion time of the task, in the format: 2006-01-02 15:04:05. Leave empty to create an incomplete task; fill in a specific time to create a completed task.
 
       '
     zh_Hans: 任务完成时间，格式为：2006-01-02 15:04:05，不填写表示创建一个未完成任务；填写一个具体的时间表示创建一个已完成任务。
+    ja_JP: タスクの完了日時。形式：2006-01-02 15:04:05。空欄にすると未完了のタスクを作成し、具体的な日時を入力すると完了済みのタスクを作成します。
+    ko_KR: '작업 완료 시간입니다. 형식: 2006-01-02 15:04:05. 비워 두면 미완료 작업이 생성되고, 특정 시간을 입력하면 완료된 작업이 생성됩니다.'
   label:
     en_US: Completed Time
     zh_Hans: 任务完成时间
+    ja_JP: 完了日時
+    ko_KR: 완료 시간
   llm_description: 任务完成时间，格式为：2006-01-02 15:04:05，不填写表示创建一个未完成任务；填写一个具体的时间表示创建一个已完成任务。
   name: completed_time
   required: false

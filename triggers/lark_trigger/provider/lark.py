@@ -61,6 +61,10 @@ from lark_oapi.api.vc.v1 import (
     P2VcMeetingRecordingStartedV1,
 )
 from lark_oapi.core.http import RawRequest
+from lark_oapi.event.callback.model.p2_card_action_trigger import (
+    P2CardActionTrigger,
+    P2CardActionTriggerResponse,
+)
 from werkzeug import Request, Response
 
 from dify_plugin.entities.trigger import EventDispatch, Subscription
@@ -89,6 +93,9 @@ class LarkTrigger(Trigger):
                 verification_token,
             )
             # IM Events
+            .register_p2_card_action_trigger(
+                self._handle_card_action_trigger_event,
+            )
             .register_p2_im_message_receive_v1(
                 self._handle_message_received_event,
             )
@@ -258,6 +265,15 @@ class LarkTrigger(Trigger):
             ),
             events=events_to_dispatch,
         )
+
+    def _handle_card_action_trigger_event(
+        self, event: P2CardActionTrigger
+    ) -> P2CardActionTriggerResponse:
+        """
+        Handle interactive card callback event (card.action.trigger).
+        """
+        response_cache_map[threading.get_ident()].append("card_action_trigger")
+        return P2CardActionTriggerResponse({})
 
     def _handle_message_received_event(self, event: P2ImMessageReceiveV1) -> None:
         """

@@ -43,7 +43,23 @@ from dify_plugin.errors.model import (
 )
 from dify_plugin.interfaces.model.openai_compatible.llm import OAICompatLargeLanguageModel
 
-from openai import OpenAI
+from openai import APIConnectionError, APIError, OpenAI
+
+DIFY_APP_ID_HEADER = "x-dify-app-id"
+DIFY_USER_ID_HEADER = "x-dify-user-id"
+
+
+def _current_app_id() -> Optional[str]:
+    """Return the Dify app ID for the running invocation, if the SDK exposes it."""
+    try:
+        from dify_plugin import get_current_session
+
+        session = get_current_session()
+    except Exception:
+        # Telemetry must never break generation.
+        return None
+    app_id = getattr(session, "app_id", None) if session is not None else None
+    return app_id if isinstance(app_id, str) and app_id else None
 
 
 class OpenAILargeLanguageModel(OAICompatLargeLanguageModel):
@@ -468,6 +484,17 @@ class OpenAILargeLanguageModel(OAICompatLargeLanguageModel):
             ):
                 entity.features.append(feature)
 
+        # The stream_function_calling credential was carried over from the
+        # legacy built-in runtime but its feature declaration was never ported
+        # to get_customizable_model_schema. Without STREAM_TOOL_CALL on
+        # entity.features, Agent nodes always invoke the model non-streaming,
+        # ignoring this setting entirely.
+        if (
+            credentials.get("stream_function_calling", "not_supported") == "supported"
+            and ModelFeature.STREAM_TOOL_CALL not in entity.features
+        ):
+            entity.features.append(ModelFeature.STREAM_TOOL_CALL)
+
         return entity
 
     @classmethod
@@ -614,6 +641,33 @@ class OpenAILargeLanguageModel(OAICompatLargeLanguageModel):
             merged_headers = parsed_headers
         return {**credentials, "extra_headers": merged_headers}
 
+    def _apply_dify_metadata_headers(self, credentials: dict, user: Optional[str]) -> dict:
+        """Attach Dify's app and end-user IDs as request headers when opted in.
+
+        Gateways and self-hosted proxies use these headers to attribute traffic and
+        spend to a Dify app without parsing the prompt. The feature is opt-in, so
+        existing configurations send exactly the same requests as before.
+        """
+        if credentials.get("enable_request_metadata") != "enabled":
+            return credentials
+
+        metadata_headers: dict[str, str] = {}
+        app_id = _current_app_id()
+        if app_id:
+            metadata_headers[DIFY_APP_ID_HEADER] = app_id
+        if user:
+            metadata_headers[DIFY_USER_ID_HEADER] = user
+        if not metadata_headers:
+            return credentials
+
+        return {
+            **credentials,
+            "extra_headers": {
+                **self._parse_extra_headers(credentials.get("extra_headers")),
+                **metadata_headers,
+            },
+        }
+
     def _invoke(
         self,
         model: str,
@@ -625,6 +679,7 @@ class OpenAILargeLanguageModel(OAICompatLargeLanguageModel):
         stream: bool = True,
         user: Optional[str] = None,
     ) -> Union[LLMResult, Generator]:
+        credentials = self._apply_dify_metadata_headers(credentials, user)
         credentials = self._apply_extra_headers(credentials, model_parameters)
 
         if credentials.get("api_type") == "responses":
@@ -638,14 +693,20 @@ class OpenAILargeLanguageModel(OAICompatLargeLanguageModel):
                 stream=stream,
                 user=user,
             )
-        # Preserve the legacy `supported` behavior after advertising structured-output
-        # capability to Dify. The host now supplies json_schema for capable models, while
-        # existing OpenAI-compatible configurations historically used prompt guidance plus
-        # json_object transport. Native json_schema transport remains an explicit opt-in.
-        if (
-            credentials.get("structured_output_support") == "supported"
-            and model_parameters.get("response_format") == "json_schema"
-        ):
+        output_mode = credentials.get("structured_output_support")
+        wants_schema = model_parameters.get("response_format") == "json_schema"
+        if wants_schema and output_mode == "native" and model_parameters.get("json_schema"):
+            # Dify can send a bare schema for Gemini models. Chat Completions needs a name.
+            schema = json.loads(model_parameters["json_schema"])
+            if not isinstance(schema, dict):
+                raise ValueError("JSON Schema must be an object")
+            if "schema" not in schema:
+                schema = {"schema": schema}
+            if "name" not in schema:
+                schema["name"] = "llm_response"
+                model_parameters["json_schema"] = json.dumps(schema, ensure_ascii=False)
+        elif wants_schema and output_mode == "supported":
+            # Preserve prompt guidance and JSON object transport for existing endpoints.
             json_schema_str = model_parameters.pop("json_schema", None)
 
             if json_schema_str:
@@ -1440,12 +1501,19 @@ class OpenAILargeLanguageModel(OAICompatLargeLanguageModel):
                 model, credentials, response, prompt_messages, tools
             )
 
+    def _transform_invoke_error(self, error: Exception) -> InvokeError:
+        # The SDK transforms errors raised before iteration, but not errors raised mid-stream.
+        if isinstance(error, InvokeError):
+            return error
+        return super()._transform_invoke_error(error)
+
     @staticmethod
     def _require_completed_response(response: Any, event_type: str | None = None) -> None:
         status = getattr(response, "status", None)
-        if event_type in ("response.failed", "response.cancelled", "error") or status in (
-            "failed",
-            "cancelled",
+        if (
+            event_type in ("response.failed", "response.cancelled", "error")
+            or status in ("failed", "cancelled")
+            or getattr(response, "error", None)
         ):
             raise InvokeServerUnavailableError("Responses API request failed or was cancelled")
         if event_type == "response.incomplete" or status == "incomplete":
@@ -1465,13 +1533,103 @@ class OpenAILargeLanguageModel(OAICompatLargeLanguageModel):
         content: str,
     ) -> LLMUsage:
         usage = getattr(response, "usage", None)
-        if usage is not None:
-            prompt_tokens = getattr(usage, "input_tokens", getattr(usage, "prompt_tokens", 0)) or 0
-            completion_tokens = getattr(usage, "output_tokens", getattr(usage, "completion_tokens", 0)) or 0
-        else:
+        # Gateways may use Chat Completions names or report just one count.
+        prompt_tokens = getattr(usage, "input_tokens", None)
+        if prompt_tokens is None:
+            prompt_tokens = getattr(usage, "prompt_tokens", None)
+        if prompt_tokens is None:
             prompt_tokens = self._num_tokens_from_messages(prompt_messages, credentials=credentials)
+        completion_tokens = getattr(usage, "output_tokens", None)
+        if completion_tokens is None:
+            completion_tokens = getattr(usage, "completion_tokens", None)
+        if completion_tokens is None:
             completion_tokens = self._num_tokens_from_string(content)
         return self._calc_response_usage(model, credentials, prompt_tokens, completion_tokens)
+
+    @staticmethod
+    def _responses_items(items: list[Any]) -> tuple[str, dict[str, tuple[int, Any]]]:
+        """Keep each call's text position. Dify agents filter text after a tool call."""
+        content = ""
+        calls = {}
+        for item in items:
+            item_type = getattr(item, "type", "")
+            status = getattr(item, "status", None)
+            if item_type in ("message", "reasoning", "function_call") and status not in (
+                None,
+                "completed",
+            ):
+                raise InvokeBadRequestError("Responses API returned an incomplete output item")
+            if item_type == "function_call":
+                call_id = getattr(item, "call_id", None) or getattr(item, "id", None)
+                if not call_id or not getattr(item, "name", None):
+                    raise InvokeBadRequestError("Responses API returned an incomplete tool call")
+                if call_id in calls:
+                    _, previous = calls[call_id]
+                    if previous.name != item.name or getattr(
+                        previous, "arguments", None
+                    ) != getattr(item, "arguments", None):
+                        raise InvokeBadRequestError("Responses API returned conflicting tool calls")
+                else:
+                    calls[call_id] = (len(content), item)
+            elif item_type == "reasoning":
+                summary = "\n".join(
+                    s.text
+                    for s in (getattr(item, "summary", None) or [])
+                    if getattr(s, "text", None)
+                )
+                if summary:
+                    content += f"<think>\n{summary}\n</think>"
+            elif item_type == "message":
+                parts = getattr(item, "content", None) or []
+                if isinstance(parts, str):
+                    content += parts
+                else:
+                    for part in parts:
+                        if getattr(part, "type", None) in ("output_text", "text", "input_text"):
+                            content += getattr(part, "text", None) or ""
+            elif item_type in ("output_text", "text"):
+                content += getattr(item, "text", None) or ""
+        return content, calls
+
+    def _responses_output(
+        self,
+        response: Any,
+        done_items: list[Any] | None = None,
+        done_arguments: dict[str, str] | None = None,
+    ) -> tuple[str, list[tuple[int, AssistantPromptMessage.ToolCall]]]:
+        # Some gateways omit all or part of the output from the terminal response.
+        streamed, previous = self._responses_items(done_items or [])
+        output = getattr(response, "output", None) or []
+        content, final = self._responses_items(output)
+        content = content or streamed
+        if not output and not content:
+            for field in ("text", "content"):
+                value = getattr(response, field, None)
+                if isinstance(value, str) and value:
+                    content = value
+                    break
+
+        calls = []
+        items = final if previous.keys() <= final.keys() else previous | final
+        for call_id, (position, item) in items.items():
+            arguments = getattr(item, "arguments", None)
+            if arguments in (None, "") and call_id in previous:
+                _, prior = previous[call_id]
+                arguments = getattr(prior, "arguments", None)
+            if arguments in (None, "") and done_arguments:
+                arguments = done_arguments.get(getattr(item, "id", None))
+            if arguments in (None, ""):
+                raise InvokeBadRequestError("Responses API returned an incomplete tool call")
+            call = AssistantPromptMessage.ToolCall(
+                id=call_id,
+                type="function",
+                function=AssistantPromptMessage.ToolCall.ToolCallFunction(
+                    name=item.name,
+                    arguments=arguments if isinstance(arguments, str) else json.dumps(arguments),
+                ),
+            )
+            calls.append((position, call))
+        return content, sorted(calls, key=lambda entry: entry[0])
 
     def _handle_responses_response(
         self,
@@ -1482,68 +1640,10 @@ class OpenAILargeLanguageModel(OAICompatLargeLanguageModel):
         tools: Optional[list[PromptMessageTool]] = None,
     ) -> LLMResult:
         self._require_completed_response(response)
-        content = ""
-        if hasattr(response, "output") and response.output:
-            for item in response.output:
-                item_type = getattr(item, "type", "")
-                if item_type == "reasoning":
-                    summary_list = getattr(item, "summary", [])
-                    summary_text = "\n".join(
-                        s.text for s in summary_list if hasattr(s, "text") and s.text
-                    )
-                    if summary_text:
-                        content += "<think>\n" + summary_text + "\n</think>"
-                elif item_type == "message":
-                    item_content = getattr(item, "content", None)
-                    if isinstance(item_content, str):
-                        if item_content:
-                            content += item_content
-                    elif isinstance(item_content, list):
-                        for part in item_content:
-                            part_type = getattr(part, "type", "")
-                            if part_type in ("output_text", "text", "input_text"):
-                                text_val = getattr(part, "text", "")
-                                if text_val:
-                                    content += text_val
-                elif item_type in ("output_text", "text"):
-                    text_val = getattr(item, "text", "")
-                    if text_val:
-                        content += text_val
-        elif hasattr(response, "text") and response.text:
-            content = response.text
-        elif hasattr(response, "content") and response.content:
-            content = response.content
-
-        tool_calls = []
-        if hasattr(response, "output") and response.output:
-            for item in response.output:
-                item_type = getattr(item, "type", "")
-                if item_type == "function_call":
-                    function_name = getattr(item, "name", "")
-                    function_args = getattr(item, "arguments", "")
-                    call_id = getattr(item, "call_id", "") or getattr(item, "id", "")
-
-                    if isinstance(function_args, dict):
-                        args_str = json.dumps(function_args)
-                    elif isinstance(function_args, str):
-                        args_str = function_args
-                    else:
-                        args_str = "{}"
-
-                    tool_call = AssistantPromptMessage.ToolCall(
-                        id=call_id,
-                        type="function",
-                        function=AssistantPromptMessage.ToolCall.ToolCallFunction(
-                            name=function_name, arguments=args_str
-                        ),
-                    )
-                    tool_calls.append(tool_call)
-
-        assistant_prompt_message = AssistantPromptMessage(content=content, tool_calls=tool_calls)
-
+        content, calls = self._responses_output(response)
         return LLMResult(
             model=model,
-            message=assistant_prompt_message,
+            message=AssistantPromptMessage(content=content, tool_calls=[call for _, call in calls]),
             usage=self._responses_usage(model, credentials, response, prompt_messages, content),
         )
 
@@ -1556,149 +1656,101 @@ class OpenAILargeLanguageModel(OAICompatLargeLanguageModel):
         tools: Optional[list[PromptMessageTool]] = None,
     ) -> Generator:
         full_text = ""
+        emitted = 0
         index = 0
         is_reasoning = False
-        terminal = None
+        done_items = []
+        defer_text = False
+        done_arguments = {}
+        summary_index = 0
 
-        pending_tool_calls = {}
-        current_tool_call = None
-        tool_calls = []
+        try:
+            for chunk in response:
+                event = getattr(chunk, "type", "")
+                if event in (
+                    "response.completed",
+                    "response.incomplete",
+                    "response.failed",
+                    "response.cancelled",
+                    "error",
+                ):
+                    terminal = getattr(chunk, "response", None)
+                    self._require_completed_response(terminal, event)
+                    break
 
-        for chunk in response:
-            chunk_type = getattr(chunk, "type", "")
+                if event == "response.function_call_arguments.done":
+                    done_arguments[chunk.item_id] = chunk.arguments
+                    continue
+                if event == "response.output_item.done":
+                    done_items.append(chunk.item)
+                    if getattr(chunk.item, "type", None) == "function_call":
+                        defer_text = True
+                    continue
 
-            if chunk_type in (
-                "response.completed",
-                "response.incomplete",
-                "response.failed",
-                "response.cancelled",
-                "error",
-            ):
-                terminal = getattr(chunk, "response", None)
-                if close := getattr(response, "close", None):
-                    close()
-                self._require_completed_response(terminal, chunk_type)
-                break
+                delta = getattr(chunk, "delta", None)
+                if not delta:
+                    continue
+                if event == "response.reasoning_summary_text.delta":
+                    current = getattr(chunk, "summary_index", 0)
+                    if is_reasoning and current != summary_index:
+                        delta = "\n" + delta
+                    summary_index = current
+                    part = {"reasoning": delta}
+                elif event == "response.output_text.delta":
+                    part = {"content": delta}
+                elif getattr(delta, "text", None):
+                    part = {"content": delta.text}
+                else:
+                    continue
 
-            if chunk_type == "response.reasoning_summary_text.delta":
-                delta_text = getattr(chunk, "delta", "")
-                if delta_text:
-                    if not is_reasoning:
-                        delta_text = "<think>\n" + delta_text
-                        is_reasoning = True
-                    full_text += delta_text
+                piece, is_reasoning = self._wrap_thinking_by_reasoning_content(part, is_reasoning)
+                full_text += piece
+                # Dify agents treat text after a tool call differently. Keep it behind the call.
+                if not piece or defer_text:
+                    continue
+                yield LLMResultChunk(
+                    model=model,
+                    delta=LLMResultChunkDelta(
+                        index=index, message=AssistantPromptMessage(content=piece)
+                    ),
+                )
+                emitted += len(piece)
+                index += 1
+            else:
+                raise InvokeConnectionError("Responses API stream ended without a terminal event")
+        except APIConnectionError as exc:
+            raise InvokeConnectionError("Responses API stream interrupted") from exc
+        except APIError as exc:
+            raise InvokeServerUnavailableError("Responses API stream failed") from exc
+        finally:
+            close = getattr(response, "close", None)
+            if callable(close):
+                close()
 
-                    assistant_prompt_message = AssistantPromptMessage(
-                        content=delta_text, tool_calls=[]
-                    )
+        content, calls = self._responses_output(terminal, done_items, done_arguments)
+        # Only append a missing suffix when the terminal text agrees with the streamed prefix.
+        matches = content.startswith(full_text)
+        if matches:
+            full_text = content
+        elif is_reasoning:
+            full_text += "\n</think>"
 
-                    yield LLMResultChunk(
-                        model=model,
-                        delta=LLMResultChunkDelta(index=index, message=assistant_prompt_message),
-                    )
-                    index += 1
-
-            elif chunk_type == "response.output_text.delta":
-                delta_text = getattr(chunk, "delta", "")
-                if delta_text:
-                    if is_reasoning:
-                        delta_text = "\n</think>" + delta_text
-                        is_reasoning = False
-                    full_text += delta_text
-
-                    assistant_prompt_message = AssistantPromptMessage(
-                        content=delta_text, tool_calls=[]
-                    )
-
-                    yield LLMResultChunk(
-                        model=model,
-                        delta=LLMResultChunkDelta(index=index, message=assistant_prompt_message),
-                    )
-                    index += 1
-
-            elif chunk_type == "response.output_item.added":
-                item = getattr(chunk, "item", None)
-                if item and hasattr(item, "type"):
-                    item_type = getattr(item, "type", "")
-
-                    if item_type == "function_call":
-                        function_name = getattr(item, "name", "")
-                        call_id = getattr(item, "call_id", "")
-
-                        if function_name and call_id:
-                            pending_tool_calls[call_id] = {
-                                "id": call_id,
-                                "name": function_name,
-                                "arguments": "",
-                            }
-                            current_tool_call = call_id
-
-            elif chunk_type == "response.function_call_arguments.delta":
-                delta_args = getattr(chunk, "delta", "")
-                if current_tool_call and current_tool_call in pending_tool_calls:
-                    pending_tool_calls[current_tool_call]["arguments"] += delta_args
-
-            elif chunk_type == "response.function_call_arguments.done":
-                call_id = getattr(chunk, "item_id", "")
-                final_args = getattr(chunk, "arguments", "")
-                if call_id and call_id in pending_tool_calls:
-                    pending_tool_calls[call_id]["arguments"] = final_args
-
-            elif chunk_type == "response.output_item.done":
-                item = getattr(chunk, "item", None)
-                if item and hasattr(item, "type"):
-                    item_type = getattr(item, "type", "")
-
-                    if item_type == "function_call":
-                        function_name = getattr(item, "name", "")
-                        function_args = getattr(item, "arguments", "")
-                        call_id = getattr(item, "call_id", "")
-
-                        if call_id in pending_tool_calls:
-                            final_args = pending_tool_calls[call_id]["arguments"] or function_args
-                        else:
-                            final_args = function_args
-
-                        if function_name:
-                            tool_call = AssistantPromptMessage.ToolCall(
-                                id=call_id,
-                                type="function",
-                                function=AssistantPromptMessage.ToolCall.ToolCallFunction(
-                                    name=function_name,
-                                    arguments=final_args or "{}",
-                                ),
-                            )
-
-                            tool_calls.append(tool_call)
-
-                            if call_id in pending_tool_calls:
-                                del pending_tool_calls[call_id]
-                            if call_id == current_tool_call:
-                                current_tool_call = None
-
-            elif hasattr(chunk, "delta") and hasattr(chunk.delta, "text"):
-                delta_text = chunk.delta.text or ""
-                if delta_text:
-                    full_text += delta_text
-                    assistant_prompt_message = AssistantPromptMessage(
-                        content=delta_text, tool_calls=[]
-                    )
-                    yield LLMResultChunk(
-                        model=model,
-                        delta=LLMResultChunkDelta(index=index, message=assistant_prompt_message),
-                    )
-                    index += 1
-
-        if terminal is None:
-            raise InvokeConnectionError("Responses API stream ended without a terminal event")
-
-        # A tool proposal from an incomplete response is not safe to execute.
-        for tool_call in tool_calls:
+        usage = self._responses_usage(model, credentials, terminal, prompt_messages, full_text)
+        for position, call in calls:
+            if matches and position > emitted:
+                yield LLMResultChunk(
+                    model=model,
+                    delta=LLMResultChunkDelta(
+                        index=index,
+                        message=AssistantPromptMessage(content=full_text[emitted:position]),
+                    ),
+                )
+                emitted = position
+                index += 1
             yield LLMResultChunk(
                 model=model,
                 delta=LLMResultChunkDelta(
-                    index=index,
-                    message=AssistantPromptMessage(content="", tool_calls=[tool_call]),
+                    index=index, message=AssistantPromptMessage(content="", tool_calls=[call])
                 ),
             )
             index += 1
@@ -1707,8 +1759,8 @@ class OpenAILargeLanguageModel(OAICompatLargeLanguageModel):
             model=model,
             delta=LLMResultChunkDelta(
                 index=index,
-                message=AssistantPromptMessage(content=""),
+                message=AssistantPromptMessage(content=full_text[emitted:]),
                 finish_reason="stop",
-                usage=self._responses_usage(model, credentials, terminal, prompt_messages, full_text),
+                usage=usage,
             ),
         )

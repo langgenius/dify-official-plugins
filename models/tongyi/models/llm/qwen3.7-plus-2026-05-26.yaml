@@ -1,12 +1,13 @@
-# this model corresponds to qwen3.7-plus-2026-05-26, for more details
-# please refer to (https://help.aliyun.com/zh/model-studio/getting-started/models#b356ab6cbdlyh)
+# https://help.aliyun.com/zh/model-studio/qwen3-7-plus
 model: qwen3.7-plus-2026-05-26
 label:
   zh_Hans: qwen3.7-plus-2026-05-26(Qwen3.7)
   en_US: qwen3.7-plus-2026-05-26(Qwen3.7)
 model_type: llm
 features:
+  - structured-output
   - vision
+  - video
   - multi-tool-call
   - agent-thought
   - stream-tool-call
@@ -28,7 +29,7 @@ parameter_rules:
     type: int
     default: 8192
     min: 1
-    max: 65536
+    max: 131072
     help:
       zh_Hans: 用于指定模型在生成内容时 token 的最大数量，它定义了生成的上限，但不保证每次都会生成到这个数量。
       en_US: It is used to specify the maximum number of tokens when the model generates content. It defines the upper limit of generation, but does not guarantee that this number will be generated every time.
@@ -114,6 +115,12 @@ parameter_rules:
     options:
       - text
       - json_object
+      - json_schema
+  - name: json_schema
+    use_template: json_schema
+    help:
+      zh_Hans: 纯文本输入使用 JSON Schema；对于模型支持的媒体输入，使用 JSON Object 和 schema 提示，不保证严格遵循字段约束。
+      en_US: Text input uses JSON Schema. Media inputs supported by the model use JSON Object with schema instructions; field constraints are not guaranteed.
   - name: extra_headers
     required: false
     type: string

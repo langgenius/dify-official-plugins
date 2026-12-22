@@ -44,7 +44,6 @@ def test_m3_yaml_parameters_match_official_limits() -> None:
         "agent-thought",
         "vision",
         "video",
-        "document",
         "tool-call",
         "stream-tool-call",
     ]
@@ -52,7 +51,8 @@ def test_m3_yaml_parameters_match_official_limits() -> None:
     assert "top_p" not in rules
     assert "top_k" not in rules
     assert rules["max_tokens"]["max"] == 524288
-    assert rules["thinking"]["options"] == ["adaptive"]
+    assert rules["thinking"]["options"] == ["disabled", "adaptive"]
+    assert rules["thinking"]["default"] == "disabled"
     assert rules["exclude_reasoning_tokens"]["default"] is True
 
 

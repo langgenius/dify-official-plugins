@@ -1,0 +1,17 @@
+[project]
+name = "feishu_workspace"
+version = "1.0.0"
+description = "Feishu / Lark docs, wiki, messages, calendar, tasks, Base and Sheets, with per-user sign-in so every chat user acts as themselves."
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "dify-plugin>=0.11.1,<0.12.0",
+    "httpx>=0.28.1",
+    "cryptography>=44.0.0",
+    "requests>=2.32.0",
+    "werkzeug>=3.1.0",
+    "pyyaml>=6.0",
+]
+
+[dependency-groups]
+dev = ["pytest>=8"]

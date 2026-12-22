@@ -1,0 +1,34 @@
+identity:
+  name: get_approval_definition
+  author: langgenius
+  label:
+    en_US: Get Approval Form
+    zh_Hans: 获取审批表单
+    ja_JP: 承認フォームを取得
+    ko_KR: 결재 양식 가져오기
+description:
+  human:
+    en_US: Read an approval definition and its form fields.
+    zh_Hans: 读取审批定义及其表单字段。
+    ja_JP: 承認定義とそのフォーム項目を読み取ります。
+    ko_KR: 결재 정의와 양식 필드를 읽습니다.
+  llm: 'Read an approval definition: its name and form fields (id, type, name, options). Call it before Create Approval Request to know which fields to fill.'
+parameters:
+- name: approval_code
+  type: string
+  required: true
+  form: llm
+  label:
+    en_US: Approval definition
+    zh_Hans: 审批定义
+    ja_JP: 承認定義
+    ko_KR: 결재 정의
+  human_description:
+    en_US: Approval code of the approval definition (from the approval admin console URL).
+    zh_Hans: 审批定义 Code（可在审批管理后台的链接中找到）。
+    ja_JP: 承認定義のコード（承認管理画面の URL に含まれます）。
+    ko_KR: 결재 정의 코드(결재 관리 콘솔 URL에서 확인).
+  llm_description: approval_code of the approval definition.
+extra:
+  python:
+    source: tools/get_approval_definition.py

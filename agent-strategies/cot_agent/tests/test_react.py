@@ -40,7 +40,7 @@ class TestReActFileForwarding(unittest.TestCase):
         session.tool.invoke.return_value = iter([response])
         strategy = ReActAgentStrategy(runtime=Mock(), session=session)
 
-        result, _, additional_messages = strategy._handle_invoke_action(
+        result, _, additional_messages, _ = strategy._handle_invoke_action(
             action=AgentScratchpadUnit.Action(action_name="getfile", action_input={"a": "get"}),
             tool_instances={"getfile": self._tool()},
             message_file_ids=[],
@@ -187,6 +187,42 @@ class TestReActSilentRoundTermination(unittest.TestCase):
         # the final answer is streamed chunk by chunk
         self.assertEqual("".join(self._texts(messages)).strip(), "done")
 
+    def test_only_the_explicit_action_reaches_the_tool(self):
+        # #3861: a JSON example must not truncate the thought or replace the real arguments.
+        example = '{"action":"getfile","action_input":{"q":"sample"}}'
+        thought = f"The next action would be {example} but I need another file."
+        strategy = self._strategy(
+            [
+                self._llm_chunks(
+                    f"Thought: {thought}\nAct",
+                    'ion Input:    {"action":"getfile","action_input":{"q":"real"}}',
+                ),
+                self._llm_chunks("FinalAnswer: done"),
+            ]
+        )
+        messages = self._run(strategy, maximum_iterations=2)
+
+        strategy.session.tool.invoke.assert_called_once()
+        self.assertEqual(strategy.session.tool.invoke.call_args.kwargs["parameters"], {"q": "real"})
+        prompts = strategy.session.model.llm.invoke.call_args.kwargs["prompt_messages"]
+        self.assertTrue(any(thought in message.content for message in prompts))
+        self.assertEqual("".join(self._texts(messages)).strip(), "done")
+
+    def test_quoted_call_after_citation_does_not_override_final_answer(self):
+        strategy = self._strategy(
+            [
+                self._llm_chunks(
+                    'Thought: see [1] {"action":"getfile","action_input":{"q":"sample"}}',
+                    "\nFinalAnswer: no file needed",
+                )
+            ]
+        )
+        messages = self._run(strategy, maximum_iterations=2)
+
+        strategy.session.tool.invoke.assert_not_called()
+        self.assertEqual(self._error_logs(messages), [])
+        self.assertEqual("".join(self._texts(messages)).strip(), "no file needed")
+
     def test_unparseable_output_surfaces_error_log(self):
         # Issue #3699 (2nd scenario): "Action_input: {...}" written as free
         # text must surface a visible error instead of ending the round
@@ -330,6 +366,128 @@ class TestReActFinalAnswerVariants(unittest.TestCase):
 
         strategy.session.tool.invoke.assert_not_called()
         self.assertEqual("".join(self._texts(messages)).strip(), "done")
+
+
+class TestReActToolErrorLogStatus(unittest.TestCase):
+    """Issue #4321: failed tool calls must not be logged as success."""
+
+    @staticmethod
+    def _tool() -> ToolEntity:
+        return ToolEntity.model_validate(
+            {
+                "identity": {
+                    "author": "test",
+                    "name": "slow_api",
+                    "label": {"en_US": "slow_api"},
+                    "provider": "test",
+                },
+                "provider_type": "api",
+                "runtime_parameters": {},
+                "parameters": [
+                    {
+                        "name": "q",
+                        "label": {"en_US": "q"},
+                        "human_description": {"en_US": "query"},
+                        "type": "string",
+                        "form": "llm",
+                        "required": True,
+                    }
+                ],
+            }
+        )
+
+    @staticmethod
+    def _chunks(content: str) -> list[LLMResultChunk]:
+        return [
+            LLMResultChunk(
+                model="test-model",
+                delta=LLMResultChunkDelta(
+                    index=0,
+                    message=AssistantPromptMessage(content=content),
+                    usage=None,
+                ),
+            )
+        ]
+
+    def _run(self, action: str, tool_invoke_side_effect=None) -> list:
+        session = Mock()
+        session.model.llm.invoke.side_effect = [
+            iter(
+                self._chunks(
+                    'Thought: call it\nAction: {"action": "%s", "action_input": {"q": "x"}}'
+                    % action
+                )
+            ),
+            iter(self._chunks("FinalAnswer: done")),
+        ]
+        if tool_invoke_side_effect is not None:
+            session.tool.invoke.side_effect = tool_invoke_side_effect
+        else:
+            session.tool.invoke.return_value = iter(
+                [
+                    ToolInvokeMessage(
+                        type=ToolInvokeMessage.MessageType.TEXT,
+                        message=ToolInvokeMessage.TextMessage(text="ok"),
+                    )
+                ]
+            )
+        strategy = ReActAgentStrategy(runtime=Mock(), session=session)
+        return list(
+            strategy._invoke(
+                {
+                    "query": "call the tool",
+                    "instruction": "you are a helpful agent",
+                    "model": AgentModelConfig(
+                        provider="test-provider",
+                        model="test-model",
+                        mode="chat",
+                        completion_params={},
+                        history_prompt_messages=[],
+                    ),
+                    "tools": [self._tool()],
+                    "maximum_iterations": 2,
+                }
+            )
+        )
+
+    @staticmethod
+    def _finished_call_log(messages: list, tool_name: str):
+        logs = [
+            m.message
+            for m in messages
+            if m.type == AgentInvokeMessage.MessageType.LOG
+            and m.message.label == f"CALL {tool_name}"
+            and m.message.status != ToolInvokeMessage.LogMessage.LogStatus.START
+        ]
+        assert len(logs) == 1, logs
+        return logs[0]
+
+    def test_timed_out_tool_call_is_logged_as_error(self):
+        messages = self._run(
+            "slow_api",
+            tool_invoke_side_effect=TimeoutError(
+                "read tool response failed: request failed: timed out"
+            ),
+        )
+
+        log = self._finished_call_log(messages, "slow_api")
+        self.assertEqual(log.status, ToolInvokeMessage.LogMessage.LogStatus.ERROR)
+        self.assertIn("timed out", log.error)
+        self.assertIn("tool invoke error", log.data["output"])
+
+    def test_successful_tool_call_is_logged_as_success(self):
+        messages = self._run("slow_api")
+
+        log = self._finished_call_log(messages, "slow_api")
+        self.assertEqual(log.status, ToolInvokeMessage.LogMessage.LogStatus.SUCCESS)
+        self.assertIsNone(log.error)
+
+    def test_unknown_tool_call_is_logged_as_error(self):
+        messages = self._run("missing_tool")
+
+        log = self._finished_call_log(messages, "missing_tool")
+        self.assertEqual(log.status, ToolInvokeMessage.LogMessage.LogStatus.ERROR)
+        self.assertIn("there is not a tool named missing_tool", log.error)
 
 
 if __name__ == "__main__":

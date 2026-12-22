@@ -137,30 +137,46 @@ def test_introductory_flash_models_share_one_rate_card():
 def test_latest_models_are_first_in_display_order():
     position = yaml.safe_load((LLM_SCHEMA_DIR / "_position.yaml").read_text())
     assert position[:6] == [
-        "gemini-4-argon",
+        "gemini-4-carbon",
+        "gemini-4-neon",
+        "gemini-4-hydrogen",
         "gemini-3.8-flash",
-        "gemini-3.7-flash",
         "gemini-3.6-flash",
-        "gemini-3.5-flash",
         "gemini-3.5-flash-lite",
     ]
+    for model in _load_llm_model_schemas():
+        if model.deprecated:
+            assert model.model not in position
 
 
-def test_gemini4_context_output_limits_and_pricing():
+@pytest.mark.parametrize(
+    ("model", "thinking", "input_price", "output_price"),
+    [
+        ("gemini-4-argon", "Medium", "4.00", "20.00"),
+        ("gemini-4-carbon", "Medium", "4.00", "20.00"),
+        ("gemini-4-hydrogen", "High", "1.50", "7.50"),
+        ("gemini-4-neon", "High", "3.00", "15.00"),
+    ],
+)
+def test_gemini4_context_output_limits_and_pricing(
+    model, thinking, input_price, output_price
+):
     llm = GoogleLargeLanguageModel(_load_llm_model_schemas())
-    schema = llm.get_model_schema("gemini-4-argon")
+    schema = llm.get_model_schema(model)
     assert schema is not None
     assert schema.model_properties[ModelPropertyKey.CONTEXT_SIZE] == 1_048_576
     rules = {rule.name: rule for rule in schema.parameter_rules}
     assert rules["max_output_tokens"].default == 65_536
     assert rules["max_output_tokens"].max == 1_048_576
-    assert rules["thinking_level"].default == "Medium"
-    assert rules["thinking_level"].options == ["Low", "Medium", "High"]
+    assert rules["thinking_level"].default == thinking
+    assert rules["thinking_level"].options == ["Low", "Medium", "High"] + (
+        ["Xhigh"] if thinking == "High" else []
+    )
     assert (
         not {"temperature", "top_p", "top_k", "thinking_budget", "thinking_mode"}
         & rules.keys()
     )
     assert schema.pricing is not None
-    assert schema.pricing.input == Decimal("2.00")
-    assert schema.pricing.output == Decimal("10.00")
+    assert schema.pricing.input == Decimal(input_price)
+    assert schema.pricing.output == Decimal(output_price)
     assert schema.pricing.unit == Decimal("0.000001")

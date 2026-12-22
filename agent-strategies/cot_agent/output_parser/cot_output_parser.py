@@ -6,11 +6,10 @@ from typing import Union
 from dify_plugin.entities.model.llm import LLMResultChunk
 from dify_plugin.interfaces.agent import AgentScratchpadUnit
 
-PREFIX_DELIMITERS = frozenset({"\n", "\t", "\r", " ", ""})
+PREFIX_DELIMITERS = frozenset({"\n", "\t", "\r", " ", "", "}", "]"})
 # Tags injected by Gemini when include_thoughts=True; stripped so ReAct sees only Thought:/Action:/FinalAnswer:
 THINK_START = "<think>"
 THINK_END = "</think>"
-
 
 # Keys that may carry the tool name, checked in priority order.
 ACTION_NAME_KEYS = ("action", "tool", "tool_name", "name", "function")
@@ -186,6 +185,20 @@ class ReactState(Enum):
         self.state = state
 
 
+_TEXT_PREFIXES = (ReactState.THINKING.prefix_lower, ReactState.ANSWER.prefix_lower)
+_ACTION_PREFIXES = ("action:", "action input:", "action_input:")
+_ALL_PREFIXES = _TEXT_PREFIXES + _ACTION_PREFIXES
+
+
+def _marker_prefix(text: str, previous: str, action_position: bool) -> str:
+    """Return the matching full or partial marker, keeping the buffer bounded."""
+    if previous not in PREFIX_DELIMITERS:
+        return ""
+    markers = _ALL_PREFIXES if action_position or previous == "\t" else _TEXT_PREFIXES
+    candidate = text.lower()
+    return candidate if any(marker.startswith(candidate) for marker in markers) else ""
+
+
 class ReactChunk:
     def __init__(self, state: ReactState, content: str, parse_failed: bool = False):
         self.state = state
@@ -201,86 +214,27 @@ class CotAgentOutputParser:
     def handle_react_stream_output(
         cls, llm_response: Generator[LLMResultChunk, None, None], usage_dict: dict
     ) -> Generator[Union[ReactChunk, AgentScratchpadUnit.Action], None, None]:
-        json_cache = ""
-        in_json = False
-        got_json = False
-
-        json_in_string = False
-        json_escape = False
-        pending_action_json = False
-        json_stack: list[str] = []
-
         cur_state = ReactState.THINKING
         last_character = ""
+        prefix = ""
+        action_position = True
+        pending_action_json = False
+        json_cache = ""
+        json_stack: list[str] = []
+        json_in_string = False
+        json_escape = False
 
-        def emit_json_blob(blob: str):
-            """Yield a completed JSON blob as an Action or as (flagged) text."""
+        def emit_json_blob(blob: str) -> ReactChunk | AgentScratchpadUnit.Action:
+            # Inline examples and final answers are text, even if they name a real tool.
+            if cur_state is ReactState.ANSWER or not action_position:
+                return ReactChunk(cur_state, blob)
+
             action = parse_action(blob)
-            if action is not None and cur_state is ReactState.THINKING:
-                yield action
-            elif (
-                action is None
-                and cur_state is ReactState.THINKING
-                and (pending_action_json or _is_action_shaped(blob))
-            ):
-                # JSON that looks like an attempted Action but could not be
-                # parsed (e.g. an unexpected wrapper or a malformed input):
-                # keep it as thought text but flag the parse failure so the
-                # strategy can surface it instead of ending the round
-                # silently. Innocent JSON (citations, links, arbitrary
-                # objects) is yielded as plain text with no flag.
-                yield ReactChunk(cur_state, blob, parse_failed=True)
-            else:
-                # In the answer state a JSON blob is part of the final answer
-                # and can never become a tool call.
-                yield ReactChunk(cur_state, blob)
-
-        class PrefixMatcher:
-            __slots__ = ("prefix", "state_on_full_match", "cache", "idx")
-
-            def __init__(self, spec: ReactState | str):
-                if isinstance(spec, ReactState):
-                    self.prefix = spec.prefix_lower
-                    self.state_on_full_match = spec
-                else:
-                    self.prefix = spec.lower()
-                    self.state_on_full_match = None
-                self.cache = ""
-                self.idx = 0
-
-            def step(self, delta: str) -> tuple[bool, ReactChunk | None, bool, bool]:
-                nonlocal last_character, cur_state
-
-                yield_raw_delta = False
-                emitted_chunk = None
-                delta_consumed = False
-                matched_full_prefix = False
-
-                if delta.lower() == self.prefix[self.idx]:
-                    if self.idx == 0 and last_character not in PREFIX_DELIMITERS:
-                        yield_raw_delta = True
-                    else:
-                        last_character = delta
-                        self.cache += delta
-                        self.idx += 1
-                        if self.idx == len(self.prefix):
-                            self.cache = ""
-                            self.idx = 0
-                            if self.state_on_full_match is not None:
-                                cur_state = self.state_on_full_match
-                            matched_full_prefix = True
-                        delta_consumed = True
-                elif self.cache:
-                    last_character = delta
-                    emitted_chunk = ReactChunk(cur_state, self.cache)
-                    self.cache = ""
-                    self.idx = 0
-
-                return yield_raw_delta, emitted_chunk, delta_consumed, matched_full_prefix
-
-        action_matcher = PrefixMatcher("action:")
-        answer_matcher = PrefixMatcher(ReactState.ANSWER)
-        thought_matcher = PrefixMatcher(ReactState.THINKING)
+            if action is not None:
+                return action
+            return ReactChunk(
+                cur_state, blob, parse_failed=pending_action_json or _is_action_shaped(blob)
+            )
 
         _in_think = False
         _think_buf = ""
@@ -346,88 +300,9 @@ class CotAgentOutputParser:
             if not response_content:
                 continue
 
-            # stream
-            index = 0
-            while index < len(response_content):
-                steps = 1
-                delta = response_content[index: index + steps]
-                yield_delta = False
-
-                # Flush a completed JSON blob before processing the next
-                # character, so that adjacent roots like {...}{...} cannot
-                # overwrite an unprocessed blob in json_cache.
-                if got_json:
-                    got_json = False
-                    yield from emit_json_blob(json_cache)
-                    json_cache = ""
-                    in_json = False
-                    json_in_string = False
-                    json_escape = False
-                    json_stack = []
-                    # The blob's closing bracket must not act as the previous
-                    # character for a prefix that starts right after it
-                    # ({...}Action: {...}); reset to a delimiter so the
-                    # PrefixMatcher accepts the first char.
-                    last_character = "\n"
-                    pending_action_json = False
-
-                if not in_json:
-                    yield_raw_delta, emitted_chunk, delta_consumed, matched_action_prefix = action_matcher.step(delta)
-                    if emitted_chunk is not None:
-                        yield emitted_chunk
-                    yield_delta = yield_delta or yield_raw_delta
-                    if matched_action_prefix:
-                        pending_action_json = True
-                    if delta_consumed:
-                        index += steps
-                        continue
-
-                    yield_raw_delta, emitted_chunk, delta_consumed, _ = answer_matcher.step(delta)
-                    if emitted_chunk is not None:
-                        yield emitted_chunk
-                    yield_delta = yield_delta or yield_raw_delta
-                    if delta_consumed:
-                        index += steps
-                        continue
-
-                    if cur_state is not ReactState.ANSWER:
-                        yield_raw_delta, emitted_chunk, delta_consumed, _ = thought_matcher.step(delta)
-                        if emitted_chunk is not None:
-                            yield emitted_chunk
-                        yield_delta = yield_delta or yield_raw_delta
-                        if delta_consumed:
-                            index += steps
-                            continue
-                    # In the answer state a later "Thought:" must not switch
-                    # the parser back to thinking mode: the final answer is
-                    # terminal, so JSON emitted after "FinalAnswer:" can never
-                    # become a tool call.
-
-                    if yield_delta:
-                        index += steps
-                        last_character = delta
-                        yield ReactChunk(cur_state, delta)
-                        continue
-
-                if not in_json and delta in {"{", "["}:
-                    in_json = True
-                    got_json = False
-                    json_cache = delta
-                    json_in_string = False
-                    json_escape = False
-                    json_stack = ["}" if delta == "{" else "]"]
-                    last_character = delta
-                    index += steps
-                    continue
-
-                if not in_json and pending_action_json:
-                    if not delta.isspace():
-                        pending_action_json = False
-
-                if in_json:
-                    last_character = delta
+            for delta in response_content:
+                if json_stack:
                     json_cache += delta
-
                     if json_in_string:
                         if json_escape:
                             json_escape = False
@@ -435,36 +310,64 @@ class CotAgentOutputParser:
                             json_escape = True
                         elif delta == '"':
                             json_in_string = False
-                    else:
-                        if delta == '"':
-                            json_in_string = True
-                        elif delta in {"{", "["}:
-                            json_stack.append("}" if delta == "{" else "]")
-                        elif delta in {"}", "]"} and json_stack and delta == json_stack[-1]:
-                            json_stack.pop()
-                            if not json_stack:
-                                in_json = False
-                                got_json = True
-                                index += steps
-                                continue
+                    elif delta == '"':
+                        json_in_string = True
+                    elif delta in "{[":
+                        json_stack.append("}" if delta == "{" else "]")
+                    elif delta == json_stack[-1]:
+                        json_stack.pop()
+                        if not json_stack:
+                            yield emit_json_blob(json_cache)
+                            json_cache = ""
+                            pending_action_json = False
+                            last_character = delta
+                    continue
 
-                if not in_json:
-                    last_character = delta
-                    yield ReactChunk(cur_state, delta)
+                if cur_state is ReactState.THINKING:
+                    marker = _marker_prefix(prefix + delta, last_character, action_position)
+                    if prefix and not marker:
+                        # A partial marker can end at a word boundary, e.g.
+                        # "Action FinalAnswer:". Reconsider the current character.
+                        yield ReactChunk(cur_state, prefix)
+                        last_character = prefix[-1]
+                        prefix = ""
+                        action_position = False
+                        pending_action_json = False
+                        marker = _marker_prefix(delta, last_character, action_position)
+                    if marker:
+                        prefix += delta
+                        if marker not in _ALL_PREFIXES:
+                            continue
+                        pending_action_json = marker in _ACTION_PREFIXES
+                        action_position = pending_action_json
+                        if marker == ReactState.ANSWER.prefix_lower:
+                            cur_state = ReactState.ANSWER
+                        elif marker == "action_input:":
+                            # Keep the legacy free-text label in diagnostics (#3699).
+                            yield ReactChunk(cur_state, prefix)
+                        prefix = ""
+                        last_character = delta
+                        continue
 
-                index += steps
+                if delta in "{[":
+                    json_cache = delta
+                    json_stack.append("}" if delta == "{" else "]")
+                    continue
+
+                # Adjacent roots keep their original position (#3705). Whitespace
+                # after a citation like "[1] " must not start a new action.
+                if delta in "\r\n":
+                    action_position = True
+                elif not delta.isspace() or last_character in {"}", "]"}:
+                    action_position = False
+                    pending_action_json = False
+                last_character = delta
+                yield ReactChunk(cur_state, delta)
 
         if json_cache:
-            yield from emit_json_blob(json_cache)
-
-        # Flush any partial prefix held by the state matchers (e.g. a stream
-        # cut mid-"FinalAnswer:") so those characters are not silently
-        # dropped; they belong to the current state as plain text.
-        for matcher in (action_matcher, answer_matcher, thought_matcher):
-            if matcher.cache:
-                yield ReactChunk(cur_state, matcher.cache)
-                matcher.cache = ""
-                matcher.idx = 0
+            yield emit_json_blob(json_cache)
+        if prefix:
+            yield ReactChunk(cur_state, prefix)
 
         # Flush the chunk tail held back as a possible partial think tag.
         # (If the stream ended inside an unclosed think block, the buffered

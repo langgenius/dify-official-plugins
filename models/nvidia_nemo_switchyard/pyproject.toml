@@ -1,6 +1,6 @@
 [project]
 name = "nvidia-nemo-switchyard-plugin"
-version = "0.0.1"
+version = "0.0.2"
 description = "Dify model provider that routes LLM calls with NVIDIA NeMo Switchyard"
 readme = "README.md"
 requires-python = ">=3.12"
