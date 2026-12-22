@@ -686,14 +686,20 @@ class OpenAILargeLanguageModel(OAICompatLargeLanguageModel):
                 stream=stream,
                 user=user,
             )
-        # Preserve the legacy `supported` behavior after advertising structured-output
-        # capability to Dify. The host now supplies json_schema for capable models, while
-        # existing OpenAI-compatible configurations historically used prompt guidance plus
-        # json_object transport. Native json_schema transport remains an explicit opt-in.
-        if (
-            credentials.get("structured_output_support") == "supported"
-            and model_parameters.get("response_format") == "json_schema"
-        ):
+        output_mode = credentials.get("structured_output_support")
+        wants_schema = model_parameters.get("response_format") == "json_schema"
+        if wants_schema and output_mode == "native" and model_parameters.get("json_schema"):
+            # Dify can send a bare schema for Gemini models. Chat Completions needs a name.
+            schema = json.loads(model_parameters["json_schema"])
+            if not isinstance(schema, dict):
+                raise ValueError("JSON Schema must be an object")
+            if "schema" not in schema:
+                schema = {"schema": schema}
+            if "name" not in schema:
+                schema["name"] = "llm_response"
+                model_parameters["json_schema"] = json.dumps(schema, ensure_ascii=False)
+        elif wants_schema and output_mode == "supported":
+            # Preserve prompt guidance and JSON object transport for existing endpoints.
             json_schema_str = model_parameters.pop("json_schema", None)
 
             if json_schema_str:
