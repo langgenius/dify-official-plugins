@@ -1,5 +1,4 @@
 import json
-from datetime import datetime
 from decimal import Decimal
 from pathlib import Path
 from unittest.mock import Mock, patch
@@ -121,8 +120,8 @@ def test_structured_output_with_tools_uses_generate_content(
 @pytest.mark.parametrize(
     ("model", "price"),
     [
-        ("gemini-4-argon", "0.000212"),
-        ("gemini-4-carbon", "0.000212"),
+        ("gemini-4-argon", "0.000424"),
+        ("gemini-4-carbon", "0.000424"),
         ("gemini-4-hydrogen", "0.000159"),
         ("gemini-4-neon", "0.000318"),
     ],
@@ -177,10 +176,8 @@ def test_sdk_continuation_preserves_text_and_billed_usage(stream, model, price):
         ) as client,
         patch("models.llm.llm.genai.Client", return_value=client),
         patch.object(Models, method, side_effect=responses) as transport,
-        patch("models.llm.llm.datetime") as clock,
         patch.object(llm, "get_num_tokens") as estimate_tokens,
     ):
-        clock.now.return_value = datetime(2026, 11, 30)
         chunks = list(
             llm.invoke(
                 model=model,

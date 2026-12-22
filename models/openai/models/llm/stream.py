@@ -32,7 +32,7 @@ def generate(
 ) -> Generator[LLMResultChunk, None, None]:
     events = client.responses.create(
         model=model,
-        input=cast(Any, responses.input_items(prompt_messages)),
+        input=cast(Any, responses.input_items(prompt_messages, model)),
         stream=True,
         **responses.parameters(model, model_parameters, tools, user, credentials),
     )

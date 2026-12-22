@@ -42,31 +42,6 @@ class GPUStackLanguageModel(ConfigurableTimeoutLLM):
         content: object
         tool_calls: object
 
-    def _wrap_thinking_by_reasoning_content(
-        self, delta: dict, is_reasoning: bool
-    ) -> tuple[str, bool]:
-        # Prefer the new key when present, otherwise fall back to legacy
-        reasoning_piece = delta.get("reasoning") or delta.get("reasoning_content")
-        content_piece = delta.get("content") or ""
-
-        if reasoning_piece:
-            if not is_reasoning:
-                # Open a think block on first reasoning token
-                output = f"<think>\n{reasoning_piece}"
-                is_reasoning = True
-            else:
-                # Continue streaming inside the think block
-                output = str(reasoning_piece)
-        elif is_reasoning:
-            # No reasoning token in this delta, close the think block
-            is_reasoning = False
-            output = f"\n</think>{content_piece}"
-        else:
-            # No reasoning token and not in a reasoning block
-            output = content_piece
-
-        return output, is_reasoning
-
     @staticmethod
     def _needs_max_completion_tokens(m: str) -> bool:
         return bool(GPUStackLanguageModel._NEEDS_MAX_COMPLETION_TOKENS_PATTERN.match(m))
