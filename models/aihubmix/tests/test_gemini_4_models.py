@@ -11,9 +11,10 @@ from models.llm.google import GEMINI_API_VERSION, GoogleLargeLanguageModel
 
 MODEL_DIR = Path(__file__).parents[1] / "models" / "llm"
 
-# specs.reasoning_options from https://aihubmix.com/api/v1/models: Hydrogen and Neon
-# expose xhigh and default to high; Carbon and Argon stop at high and default to medium.
-GEMINI_4_THINKING = {
+# specs.reasoning_options from https://aihubmix.com/api/v1/models: Helium, Hydrogen and
+# Neon expose xhigh and default to high; Carbon and Argon stop at high and default to medium.
+GEMINI_THINKING = {
+    "gemini-helium": (["Low", "Medium", "High", "XHigh"], "High"),
     "gemini-4-hydrogen": (["Low", "Medium", "High", "XHigh"], "High"),
     "gemini-4-neon": (["Low", "Medium", "High", "XHigh"], "High"),
     "gemini-4-carbon": (["Low", "Medium", "High"], "Medium"),
@@ -25,8 +26,8 @@ def _schema(model: str) -> dict:
     return yaml.safe_load((MODEL_DIR / f"{model}.yaml").read_text(encoding="utf-8"))
 
 
-@pytest.mark.parametrize("model, expected", GEMINI_4_THINKING.items())
-def test_gemini_4_schemas_expose_thinking_and_tool_controls(model: str, expected: tuple) -> None:
+@pytest.mark.parametrize("model, expected", GEMINI_THINKING.items())
+def test_gemini_schemas_expose_thinking_and_tool_controls(model: str, expected: tuple) -> None:
     options, default = expected
     rules = {rule["name"]: rule for rule in _schema(model)["parameter_rules"]}
 
