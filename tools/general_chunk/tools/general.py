@@ -52,9 +52,14 @@ def _clean_text(text: str, separator: str, *, remove_links: bool, normalize: boo
 
 class GeneralChunkTool(Tool):
     def _invoke(self, tool_parameters: dict[str, Any]) -> Generator[ToolInvokeMessage, None, None]:
-        splitter = FixedRecursiveCharacterTextSplitter.from_encoder(
-            chunk_size=tool_parameters.get("max_chunk_length", 1000),
-            chunk_overlap=tool_parameters.get("chunk_overlap_length", 100),
+        size = tool_parameters.get("max_chunk_length", 1000)
+        overlap = tool_parameters.get("chunk_overlap_length")
+        if overlap is None:
+            # Leave at least half of a small chunk for new text by default.
+            overlap = min(100, size // 2)
+        splitter = FixedRecursiveCharacterTextSplitter(
+            chunk_size=size,
+            chunk_overlap=overlap,
             fixed_separator=tool_parameters.get("delimiter", "。"),
             separators=["\n\n", "。", ". ", " ", ""],
         )

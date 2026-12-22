@@ -50,12 +50,12 @@ parameters:
   type: number
 - form: llm
   human_description:
-    en_US: The chunk overlap length.
-    zh_Hans: 块的重叠长度。
+    en_US: The default overlap is 100 characters or half the maximum chunk length, whichever is smaller. A high overlap can produce many chunks.
+    zh_Hans: 默认重叠 100 个字符。如果最大块长度不足 200，默认重叠一半，向下取整。设置过大的重叠长度可能产生大量分块。
   label:
     en_US: Chunk Overlap Length
     zh_Hans: 块的重叠长度
-  llm_description: The chunk overlap length, the format of the chunk overlap length must be an integer.
+  llm_description: Overlap in characters, an integer from 0 to the maximum chunk length. Defaults to 100 or half the maximum chunk length, whichever is smaller.
   name: chunk_overlap_length
   required: false
   type: number
