@@ -242,14 +242,15 @@ class BedrockLargeLanguageModel(LargeLanguageModel):
                 saw_content = True
             yield chunk
 
-    _THINK_TAG_RE = re.compile(r"<think>.*?</think>\s*", re.DOTALL)
-
     @classmethod
-    def _strip_think_tags(cls, text: str) -> str:
-        """Remove folded ``<think>...</think>`` reasoning blocks from assistant history text."""
-        if "<think>" not in text:
-            return text
-        return cls._THINK_TAG_RE.sub("", text)
+    def _raise_if_claude5_refused(cls, response: dict) -> None:
+        reason = response.get("stopReason")
+        if cls._is_claude5_refusal(reason, response.get("additionalModelResponseFields")):
+            raise InvokeError(f"Claude 5 refused this request (stop reason: {reason}).")
+
+    # Match only the leading blocks emitted by our two Converse handlers.
+    # The optional newline is added by the non-streaming handler.
+    _REASONING_PREFIX = re.compile(r"\A(?:<think>\n.*?\n</think>\n?)+", re.DOTALL)
 
     @staticmethod
     def _fold_reasoning_content(content: list) -> tuple[list, str]:
@@ -270,11 +271,10 @@ class BedrockLargeLanguageModel(LargeLanguageModel):
             and isinstance(block.get("reasoningContent"), dict)
             and isinstance(block["reasoningContent"].get("reasoningText"), dict)
             and isinstance(block["reasoningContent"]["reasoningText"].get("text"), str)
-            and block["reasoningContent"]["reasoningText"]["text"]
         ]
         filtered = [b for b in content if not isinstance(b, dict) or "reasoningContent" not in b]
-        reasoning_prefix = f"<think>\n{''.join(reasoning_texts)}\n</think>\n" if reasoning_texts else ""
-        return filtered, reasoning_prefix
+        reasoning = "".join(reasoning_texts)
+        return filtered, f"<think>\n{reasoning}\n</think>\n" if reasoning.strip() else ""
 
     @staticmethod
     def _claude5_fallback_call_inputs(parameters: dict, credentials: dict) -> tuple[dict, dict, str]:
@@ -390,6 +390,8 @@ class BedrockLargeLanguageModel(LargeLanguageModel):
                 return self._generate_with_converse(
                     model_info, credentials, prompt_messages, model_parameters, stop, stream, user, tools, model
                 )
+            except InvokeError:
+                raise
             except Exception as e:
                 logger.error(f"Failed to invoke inference profile: {str(e)}")
                 raise InvokeError(f"Failed to invoke inference profile {inference_profile_id}: {str(e)}") from e
@@ -554,36 +556,27 @@ class BedrockLargeLanguageModel(LargeLanguageModel):
 
         # Claude 5 refusal fallback (pop BEFORE parameter conversion)
         refusal_fallback = model_parameters.pop("refusal_fallback", True)
-        is_claude5_direct = model_ids.is_claude5_profile_id(model_info["model"])
-        is_claude5 = is_claude5_direct or model_ids.is_claude5_profile_id(
-            model_info.get("underlying_model_id", "")
-        )
-        can_refusal_fallback = refusal_fallback and is_claude5_direct
-
         model_id = model_info["model"]
-        logger.debug(f"Model: {model_id}, Cache checkpoints - System: {system_cache_checkpoint}, Penultimate: {latest_two_messages_cache_checkpoint}")
+        underlying_id = model_info.get("underlying_model_id", model_id)
+        is_claude5 = model_ids.is_claude5_profile_id(model_id)
+        # Custom profiles must stay on the configured ARN, even on refusal.
+        custom_claude5 = not is_claude5 and model_ids.is_claude5_profile_id(underlying_id)
 
-        # Enable cache if either checkpoint is enabled
-        # For inference profiles, use underlying model ID for cache support check
-        cache_check_model_id = model_info.get("underlying_model_id", model_id)
-        cache_supported = is_cache_supported(cache_check_model_id)
-        logger.debug(f"Model: {model_id}, Underlying: {cache_check_model_id}, Cache supported: {cache_supported}")
-        if cache_supported == False:
+        cache_supported = is_cache_supported(underlying_id)
+        logger.debug(f"Model: {model_id}, Underlying: {underlying_id}, Cache supported: {cache_supported}")
+        if not cache_supported:
             system_cache_checkpoint = False
             latest_two_messages_cache_checkpoint = False
 
         # Convert messages with cache points if enabled
-        # For inference profiles, use underlying model ID for cache configuration
-        cache_config_model_id = model_info.get("underlying_model_id", model_id)
         system, prompt_message_dicts = self._convert_converse_prompt_messages(
             prompt_messages,
-            model_id=cache_config_model_id,
+            model_id=underlying_id,
             system_cache_checkpoint=system_cache_checkpoint,
             latest_two_messages_cache_checkpoint=latest_two_messages_cache_checkpoint
         )
         # Haiku 5.5 uses adaptive thinking by default. Saved legacy
         # sampling and token-budget controls must not reach Converse.
-        underlying_id = model_info.get("underlying_model_id", model_id)
         if model_ids.strip_profile_prefix(underlying_id) == "anthropic.claude-haiku-5-5":
             model_parameters = {
                 key: value for key, value in model_parameters.items()
@@ -598,7 +591,7 @@ class BedrockLargeLanguageModel(LargeLanguageModel):
             "additionalModelRequestFields": additional_model_fields,
         }
 
-        if is_claude5_direct:
+        if is_claude5:
             parameters["additionalModelResponseFieldPaths"] = self.CLAUDE5_RESPONSE_FIELD_PATHS
 
         # Bedrock native Structured Outputs via Converse API outputConfig.
@@ -680,11 +673,11 @@ class BedrockLargeLanguageModel(LargeLanguageModel):
             if stream:
                 response = bedrock_client.converse_stream(**parameters)
                 stream_gen = self._handle_converse_stream_response(
-                    model_info["model"], credentials, response, prompt_messages
+                    model_id, credentials, response, prompt_messages, custom_claude5=custom_claude5
                 )
                 if is_claude5:
                     fallback_factory = None
-                    if can_refusal_fallback:
+                    if refusal_fallback:
                         def fallback_factory():
                             fb_params, fb_credentials, fb_id = self._claude5_fallback_call_inputs(
                                 parameters, credentials
@@ -715,13 +708,15 @@ class BedrockLargeLanguageModel(LargeLanguageModel):
             else:
                 logger.info(f"converse: {parameters}")
                 response = bedrock_client.converse(**parameters)
+                if custom_claude5:
+                    self._raise_if_claude5_refused(response)
 
                 # Claude 5: safety-classifier block (content_filtered / stop_details)
                 if is_claude5 and self._is_claude5_refusal(
                     response.get("stopReason"), response.get("additionalModelResponseFields")
                 ):
                     detail = self._extract_refusal_detail(response)
-                    if can_refusal_fallback:
+                    if refusal_fallback:
                         fb_params, fb_credentials, fallback_model_id = (
                             self._claude5_fallback_call_inputs(parameters, credentials)
                         )
@@ -894,6 +889,8 @@ class BedrockLargeLanguageModel(LargeLanguageModel):
         credentials: dict,
         response: dict,
         prompt_messages: list[PromptMessage],
+        *,
+        custom_claude5: bool = False,
     ) -> Generator:
         """
         Handle llm chat stream response
@@ -906,7 +903,6 @@ class BedrockLargeLanguageModel(LargeLanguageModel):
         """
 
         try:
-            full_assistant_content = ""
             return_model = model
             input_tokens = 0
             output_tokens = 0
@@ -914,14 +910,18 @@ class BedrockLargeLanguageModel(LargeLanguageModel):
             index = 0
             tool_calls: list[AssistantPromptMessage.ToolCall] = []
             tool_use = {}
-            reasoning_header_added = False
-            reasoning_tailer_added = False
+            reasoning_open = False
+            saw_reasoning_text = False
 
             for chunk in response["stream"]:
                 if "messageStart" in chunk:
                     return_model = model
                 elif "messageStop" in chunk:
                     finish_reason = chunk["messageStop"]["stopReason"]
+                    # Suppressing a formerly visible empty block must not trigger
+                    # a new fallback. Profiles never switch models.
+                    if custom_claude5 or (saw_reasoning_text and model_ids.is_claude5_profile_id(model)):
+                        self._raise_if_claude5_refused(chunk["messageStop"])
                 elif "contentBlockStart" in chunk:
                     tool = chunk["contentBlockStart"]["start"]["toolUse"]
                     tool_use["toolUseId"] = tool["toolUseId"]
@@ -965,76 +965,47 @@ class BedrockLargeLanguageModel(LargeLanguageModel):
                         ),
                     )
                 elif "contentBlockDelta" in chunk:
-                    delta = chunk["contentBlockDelta"]["delta"]
+                    block = chunk["contentBlockDelta"]
+                    delta = block["delta"]
+                    if "toolUse" in delta:
+                        tool_use["input"] = tool_use.get("input", "") + delta["toolUse"]["input"]
+                        continue
+
                     if "reasoningContent" in delta:
-                        formatted_reasoning = ''
-                        if "text" in delta["reasoningContent"]:
-                            # Get reasoning content text
-                            reasoning_text = delta["reasoningContent"]["text"] or ""
-
-                            if reasoning_text:
-                                # start point of reasoningContent
-                                if not reasoning_header_added:
-                                    formatted_reasoning = "<think>\n" + reasoning_text
-                                    reasoning_header_added = True
-                                else:
-                                    formatted_reasoning = reasoning_text
-
-                        if not formatted_reasoning:
+                        reasoning = delta["reasoningContent"]
+                        if "text" not in reasoning:
+                            continue
+                        saw_reasoning_text = True
+                        text = reasoning["text"]
+                        if not text or (not reasoning_open and not text.strip()):
+                            continue
+                        if not reasoning_open:
+                            text = "<think>\n" + text
+                            reasoning_open = True
+                    else:
+                        text = delta.get("text")
+                        if not text:
                             continue
 
-                        # Update complete content, although it may not be needed here, but maintains code consistency
-                        full_assistant_content += formatted_reasoning
-
-                        assistant_prompt_message = AssistantPromptMessage(
-                            content=formatted_reasoning
-                        )
-                        index = chunk["contentBlockDelta"]["contentBlockIndex"]
-                        yield LLMResultChunk(
-                            model=model,
-                            prompt_messages=prompt_messages,
-                            delta=LLMResultChunkDelta(
-                                index=index + 1,
-                                message=assistant_prompt_message,
-                            ),
-                        )
-                    elif "text" in delta and delta["text"]:
-                        text = delta["text"]
-
-                        full_assistant_content += text
-
-                        assistant_prompt_message = AssistantPromptMessage(
-                            content=text or "",
-                        )
-                        index = chunk["contentBlockDelta"]["contentBlockIndex"]
-                        yield LLMResultChunk(
-                            model=model,
-                            prompt_messages=prompt_messages,
-                            delta=LLMResultChunkDelta(
-                                index=index + 1,
-                                message=assistant_prompt_message,
-                            ),
-                        )
-                    elif "toolUse" in delta:
-                        if "input" not in tool_use:
-                            tool_use["input"] = ""
-                        tool_use["input"] += delta["toolUse"]["input"]
+                    index = block["contentBlockIndex"]
+                    yield LLMResultChunk(
+                        model=model,
+                        prompt_messages=prompt_messages,
+                        delta=LLMResultChunkDelta(
+                            index=index + 1,
+                            message=AssistantPromptMessage(content=text),
+                        ),
+                    )
                 elif "contentBlockStop" in chunk:
-                    # If reasoning was started but never completed (no text content followed)
-                    # we need to close the thinking tag
-                    if reasoning_tailer_added is False and full_assistant_content.startswith("<think>"):
-                        assistant_prompt_message = AssistantPromptMessage(
-                            content="\n</think>"
-                        )
-                        full_assistant_content += "\n</think>"
-                        reasoning_tailer_added = True
+                    if reasoning_open:
+                        reasoning_open = False
                         index += 1
                         yield LLMResultChunk(
                             model=model,
                             prompt_messages=prompt_messages,
                             delta=LLMResultChunkDelta(
                                 index=index + 1,
-                                message=assistant_prompt_message,
+                                message=AssistantPromptMessage(content="\n</think>"),
                             ),
                         )
 
@@ -1144,26 +1115,27 @@ class BedrockLargeLanguageModel(LargeLanguageModel):
 
         # Add system messages
         for message in system_messages:
-            message.content = message.content.strip()
+            text = message.get_text_content().strip()
             # Bedrock Converse rejects system blocks whose text is shorter than
             # one character, so skip system messages that are empty after
             # stripping (e.g. an empty drive/skill prefix prompt).
-            if not message.content:
-                continue
-            system.append({"text": message.content})
+            if text:
+                system.append({"text": text})
 
-            # Add cache point to system if it's not empty and caching is supported for system field
-        # and system_cache_checkpoint is enabled
         if system and cache_config and "system" in cache_config["supported_fields"] and system_cache_checkpoint:
             system.append({"cachePoint": {"type": "default"}})
             logger.debug(f"Added cache point to system messages for model: {model_id}")
 
-            # Process other messages
+        claude5 = model_ids.is_claude5_profile_id(model_id or "")
         for message in other_messages:
-            message_dict = self._convert_prompt_message_to_dict(message)
-            prompt_message_dicts.append(message_dict)
+            if claude5 and isinstance(message, AssistantPromptMessage) and not message.tool_calls:
+                # Dify's tagged history stores the display prefix alongside the answer.
+                answer = self._REASONING_PREFIX.sub("", message.get_text_content())
+                if not answer.strip():
+                    continue
+                message = message.model_copy(update={"content": answer})
+            prompt_message_dicts.append(self._convert_prompt_message_to_dict(message))
 
-            # Only add cache point to messages if supported and latest_two_messages_cache_checkpoint is enabled
         if cache_config and "messages" in cache_config["supported_fields"] and latest_two_messages_cache_checkpoint:
             # Find all user messages
             user_message_indices = [i for i, msg in enumerate(prompt_message_dicts) if msg["role"] in ["user"]]
@@ -1280,12 +1252,7 @@ class BedrockLargeLanguageModel(LargeLanguageModel):
                         }
                     })
             else:
-                content = (
-                    self._strip_think_tags(message.content)
-                    if isinstance(message.content, str)
-                    else message.content
-                )
-                message_dict = {"role": "assistant", "content": [{"text": content}]}
+                message_dict = {"role": "assistant", "content": [{"text": message.content}]}
         elif isinstance(message, SystemPromptMessage):
             message = cast(SystemPromptMessage, message)
             message_dict = [{"text": message.content}]
@@ -1857,8 +1824,8 @@ class BedrockLargeLanguageModel(LargeLanguageModel):
         if not model_schema.parameter_rules:
             return []
 
-        # Always exclude model_name since it's determined by inference profile
-        excluded_params = ['model_name']
+        # A custom profile fixes the destination and never retries on another model.
+        excluded_params = ["model_name", "refusal_fallback"]
         if underlying_model_id and model_ids.strip_profile_prefix(underlying_model_id) == "anthropic.claude-haiku-5-5":
             excluded_params.extend(["temperature", "top_p", "top_k", "reasoning_type", "reasoning_budget"])
 
