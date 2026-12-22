@@ -376,6 +376,9 @@ tools:
   - tools/send_message.yaml
   - tools/send_draft.yaml
   - tools/draft_message.yaml
+  - tools/reply_message.yaml
+  - tools/reply_all_message.yaml
+  - tools/forward_message.yaml
   - tools/list_draft.yaml
   - tools/add_attachment_to_draft.yaml
   - tools/prioritize_message_tool.yaml

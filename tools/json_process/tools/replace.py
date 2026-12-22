@@ -15,15 +15,19 @@ class JSONReplaceTool(Tool):
         content = tool_parameters.get("content", "")
         if not content:
             yield self.create_text_message("Invalid parameter content")
+            return
         query = tool_parameters.get("query", "")
         if not query:
             yield self.create_text_message("Invalid parameter query")
-        replace_value = tool_parameters.get("replace_value", "")
-        if not replace_value:
+            return
+        replace_value = tool_parameters.get("replace_value")
+        if replace_value is None:
             yield self.create_text_message("Invalid parameter replace_value")
+            return
         replace_model = tool_parameters.get("replace_model", "")
         if not replace_model:
             yield self.create_text_message("Invalid parameter replace_model")
+            return
         value_decode = tool_parameters.get("value_decode", False)
         ensure_ascii = tool_parameters.get("ensure_ascii", True)
         try:
@@ -31,6 +35,7 @@ class JSONReplaceTool(Tool):
                 replace_pattern = tool_parameters.get("replace_pattern", "")
                 if not replace_pattern:
                     yield self.create_text_message("Invalid parameter replace_pattern")
+                    return
                 result = self._replace_pattern(
                     content, query, replace_pattern, replace_value, ensure_ascii, value_decode
                 )

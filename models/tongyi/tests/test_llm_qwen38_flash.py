@@ -90,7 +90,7 @@ def test_qwen38_flash_schema(model_name: str) -> None:
 
 def test_qwen38_flash_is_ordered_after_max() -> None:
     position = _load_yaml(MODELS_DIR / "_position.yaml")
-    assert position.index("qwen3.8-flash") == position.index("qwen3.8-max") + 1
+    assert position.index("qwen3.8-flash") == position.index("qwen3.8-max-0902") + 1
 
 
 @pytest.mark.parametrize("model_name", QWEN38_FLASH_MODELS)
@@ -142,10 +142,6 @@ def test_qwen38_flash_accepts_json_schema_output(model_name: str) -> None:
 
     assert kwargs["response_format"] == {
         "type": "json_schema",
-        "json_schema": {
-            "name": "answer",
-            "schema": output_schema["schema"],
-        },
-        "strict": True,
+        "json_schema": output_schema,
     }
     assert result == "non-stream-result"

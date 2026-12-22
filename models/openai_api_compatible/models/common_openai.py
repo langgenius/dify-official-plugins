@@ -1,7 +1,6 @@
 from collections.abc import Mapping
 
 import openai
-from httpx import Timeout
 
 from dify_plugin.errors.model import (
     InvokeAuthorizationError,
@@ -23,7 +22,7 @@ class _CommonOpenAI:
         """
         credentials_kwargs = {
             "api_key": credentials["api_key"],
-            "timeout": Timeout(315.0, read=300.0, write=10.0, connect=5.0),
+            "timeout": openai.Timeout(315.0, read=300.0, write=10.0, connect=5.0),
             "max_retries": 1,
         }
 

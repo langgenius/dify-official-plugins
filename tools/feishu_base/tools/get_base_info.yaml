@@ -2,8 +2,9 @@ description:
   human:
     en_US: Get Metadata Information of Specified Multidimensional Table
     zh_Hans: 获取指定多维表格的元数据信息
-  llm: A tool for getting metadata information of a specified multidimensional table.
-    (获取指定多维表格的元数据信息)
+    ja_JP: 指定した Base のメタデータを取得
+    ko_KR: 지정한 Base의 메타데이터 정보 가져오기
+  llm: A tool for getting metadata information of a specified multidimensional table. (获取指定多维表格的元数据信息)
 extra:
   python:
     source: tools/get_base_info.py
@@ -12,16 +13,21 @@ identity:
   label:
     en_US: Get Base Info
     zh_Hans: 获取多维表格元数据
+    ja_JP: Base 情報を取得
+    ko_KR: Base 정보 가져오기
   name: get_base_info
 parameters:
 - form: llm
   human_description:
-    en_US: Unique identifier for the multidimensional table, supports inputting document
-      URL.
+    en_US: Unique identifier for the multidimensional table, supports inputting document URL.
     zh_Hans: 多维表格的唯一标识符，支持输入文档 URL。
+    ja_JP: Base の一意の識別子。ドキュメントの URL も入力できます。
+    ko_KR: Base의 고유 식별자입니다. 문서 URL을 입력할 수도 있습니다.
   label:
     en_US: app_token
     zh_Hans: app_token
+    ja_JP: app_token
+    ko_KR: app_token
   llm_description: 多维表格的唯一标识符，支持输入文档 URL。
   name: app_token
   required: true

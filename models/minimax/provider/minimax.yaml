@@ -53,7 +53,7 @@ provider_credential_schema:
     required: false
     type: text-input
     variable: minimax_group_id
-  - default: https://api.minimaxi.com
+  - default: https://api.minimax.cn
     label:
       en_US: API Base URL
       zh_Hans: API Base URL

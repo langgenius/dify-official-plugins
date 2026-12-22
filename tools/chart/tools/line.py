@@ -10,18 +10,23 @@ class LinearChartTool(Tool):
         self, tool_parameters: dict[str, Any]
     ) -> Generator[ToolInvokeMessage, None, None]:
         data = tool_parameters.get("data", "")
-        if not data:
+        if not data or not data.strip():
             yield self.create_text_message("Please input data")
-        data = data.split(";")
+            return
+        data = data.strip().rstrip(";").split(";")
         axis = tool_parameters.get("x_axis") or None
         if axis:
             axis = axis.split(";")
             if len(axis) != len(data):
                 axis = None
-        if all((i.isdigit() for i in data)):
-            data = [int(i) for i in data]
-        else:
-            data = [float(i) for i in data]
+        try:
+            if all((i.isdigit() for i in data)):
+                data = [int(i) for i in data]
+            else:
+                data = [float(i) for i in data]
+        except ValueError:
+            yield self.create_text_message("Please input valid numbers separated by ';'")
+            return
         (flg, ax) = plt.subplots(figsize=(10, 8))
         if axis:
             axis = [label[:10] + "..." if len(label) > 10 else label for label in axis]
