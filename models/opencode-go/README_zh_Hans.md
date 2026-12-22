@@ -6,14 +6,14 @@ OpenCode Go 是订阅制网关，提供精选开源编码模型，分两档套�
 
 ## 功能
 
-- 预置 OpenCode Go 目录中的模型（GLM、Kimi、DeepSeek、MiMo、MiniMax、Qwen、LongCat（含 LongCat 2.5）、Claude、Hy、Grok、GPT Luna、Muse Spark、Space Bunny）
+- 预置 OpenCode Go 目录中的模型（GLM、Kimi、DeepSeek、MiMo、MiniMax、Qwen、LongCat（含 LongCat 2.5）、Claude、Hy、Grok、GPT Luna、Muse Spark）
 - 自定义模型支持，并提供 **API 协议** 选择（`chat` / `anthropic` / `responses`）
 - 同一供应商内完整支持三类上游协议：
   - **Chat Completions**（`{base}/chat/completions` + `Authorization: Bearer`）— 多数模型默认
   - **Anthropic Messages**（`{base}/messages` + `x-api-key`）— 仅 `/messages` 可用的模型（如 `minimax-m2.7`、`claude-haiku-5-5`）
   - **OpenAI Responses**（`{base}/responses` + `Authorization: Bearer`）— 仅 `/responses` 可用的模型（如 `grok-4.7`、`grok-4.6`、`gpt-6-luna`、`gpt-5.6-luna`、`muse-spark-*`）
 - **三条协议路径都会**发送 OpenCode 必需请求头：
-  - `User-Agent`（默认 `dify-opencode-go-plugin/0.5.0`）
+  - `User-Agent` 默认为 `dify-opencode-go-plugin/<插件版本>`，可在供应商设置中自定义。
   - `x-opencode-session`（会话路由 / prompt cache）
 - 上游怪癖已自动处理：
   - `kimi-k2.7-code` — 强制 `temperature=1` / `top_p=0.95`（网关仅接受这两组值）
@@ -104,7 +104,7 @@ OpenCode Go 是订阅制网关，提供精选开源编码模型，分两档套�
 | --- | --- | --- |
 | Claude Haiku 5.5（`claude-haiku-5-5`） | anthropic | 仅 Messages（`/messages`）。基础价 $0.10 / $0.50（输入 ≤ 100K）；长上下文阶梯 > 100K $0.50 / $2.50。上下文 1M，最大输出 128K。提示词**不用于训练**，数据保留 30 天。官网目录与 provider 页已收录，但截至 2026-10-08 网关 `/v1/models` 尚未返回该 id（可能需绑定计费）。**尚未冒烟。** |
 | LongCat 2.5 Preview Free（`longcat-2.5-preview-free`） | chat | **限时免费**（活动期 Unlimited），可能随时下线。上下文 1M，最大输出 131,072。请勿作为生产长期依赖。 |
-| Space Bunny（`space-bunny`） | chat | 由 `space-bunny-free` 更名（见下方移除表），并转为付费：$0.15 / $0.60，缓存读 $0.03，月度限额 $30。 |
+| Space Bunny（`space-bunny`） | chat | 原名为 `space-bunny-free`，上游已弃用。 |
 
 ### 0.3.0 新增预置模型
 
@@ -114,7 +114,7 @@ OpenCode Go 是订阅制网关，提供精选开源编码模型，分两档套�
 | MiMo-V2.6-Flash（`mimo-v2.6-flash`） | chat | 多模态标记对齐 MiMo-V2.5（vision / video / audio） |
 | MiMo-V2.6-Pro（`mimo-v2.6-pro`） | chat | 对齐 MiMo-V2.5-Pro |
 | GPT 6 Luna（`gpt-6-luna`） | responses | 文档标明仅 Responses。**部分地区受限** |
-| Space Bunny Free（`space-bunny-free`） | chat | **限时免费，可能随时下线**。请勿作为生产长期依赖。 |
+| Space Bunny Free（`space-bunny-free`） | chat | 已在 0.5.0 中移除。 |
 
 ### 0.2.0 新增预置模型
 
@@ -136,7 +136,7 @@ Qwen 以及 MiniMax M3 继续走 Chat Completions（oa-compat）。OpenCode 文�
 
 | 模型 | 原因 |
 | --- | --- |
-| Space Bunny Free（`space-bunny-free`） | 上游将模型 id 更名为 `space-bunny` —— 网关 `/v1/models` 现仅返回 `space-bunny`，`space-bunny-free` 已无法解析。该模型同时转为付费（$0.15 / $0.60）。若你曾以自定义模型方式添加，请用 `space-bunny` 重新创建。 |
+| Space Bunny Free（`space-bunny-free`） | 上游将 `space-bunny-free` 更名为 `space-bunny`。[OpenCode Go 目录](https://models.opencode.ai/providers/opencode-go)也已将新名称标为弃用。 |
 
 ### 目录外保留的模型
 
@@ -283,7 +283,7 @@ python test_smoke_live.py
 打包：
 
 ```bash
-dify plugin package models/opencode-go -o dist/opencode_go-0.5.0.difypkg
+dify plugin package models/opencode-go -o dist/opencode_go.difypkg
 ```
 
 ## 链接

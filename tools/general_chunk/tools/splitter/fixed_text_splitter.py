@@ -48,13 +48,13 @@ class FixedRecursiveCharacterTextSplitter(EnhanceRecursiveCharacterTextSplitter)
     def __init__(self, fixed_separator: str = "\n\n", separators: Optional[list[str]] = None, **kwargs: Any):
         """Create a new TextSplitter."""
         super().__init__(**kwargs)
-        self._fixed_separator = codecs.decode(fixed_separator.encode("raw_unicode_escape"), "unicode_escape")
+        self.fixed_separator = codecs.decode(fixed_separator.encode("raw_unicode_escape"), "unicode_escape")
         self._separators = separators or ["\n\n", "\n", " ", ""]
 
     def split_text(self, text: str) -> list[str]:
         """Split incoming text and return chunks."""
-        if self._fixed_separator:
-            chunks = text.split(self._fixed_separator)
+        if self.fixed_separator:
+            chunks = text.split(self.fixed_separator)
         else:
             chunks = [text]
 
