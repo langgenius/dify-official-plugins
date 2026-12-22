@@ -280,48 +280,64 @@ class BedrockLargeLanguageModel(LargeLanguageModel):
         }
         return fb_params, fb_credentials, fallback_model_id
 
+    @staticmethod
+    def _supports_assistant_prefill(model_id: str, model_parameters: dict) -> bool:
+        if "anthropic.claude" not in model_id:
+            return True
+        # Extended thinking forbids prefill, including on older Claude models.
+        if model_parameters.get("reasoning_type"):
+            return False
+        # Claude 4.6+ rejects prefill. A release date (e.g. sonnet-4-20250514)
+        # is not a minor version.
+        version = re.search(r"claude-(?:[a-z]+-)?(\d+)(?:-(\d{1,2})(?!\d))?", model_id)
+        return not version or (int(version[1]), int(version[2] or 0)) < (4, 6)
+
+    def _apply_code_block_mode(
+        self,
+        model_id: str,
+        prompt_messages: list[PromptMessage],
+        model_parameters: dict,
+        stop: Optional[list[str]],
+    ) -> tuple[list[PromptMessage], Optional[list[str]]]:
+        response_format = model_parameters.pop("response_format", None)
+        # Explicit schemas use Converse outputConfig instead of prompt-based formatting.
+        if not response_format or model_parameters.get("json_schema"):
+            return prompt_messages, stop
+
+        messages = prompt_messages.copy()
+        instructions = ""
+        if messages and isinstance(messages[0], SystemPromptMessage):
+            instructions = messages.pop(0).get_text_content()
+        prompt = ANTHROPIC_BLOCK_MODE_PROMPT.replace("{{block}}", response_format).replace(
+            "{{instructions}}", instructions
+        )
+        if self._supports_assistant_prefill(model_id, model_parameters):
+            messages.append(AssistantPromptMessage(content=f"\n```{response_format}"))
+            stop = list(stop or [])
+            for fence in ("```\n", "\n```"):
+                if fence not in stop:
+                    stop.append(fence)
+        else:
+            # Without an opening fence, a fence stop could truncate the first token.
+            prompt += f"Return only the {response_format} without Markdown code fences."
+        return [SystemPromptMessage(content=prompt), *messages], stop
+
     def _code_block_mode_wrapper(
-            self,
-            model: str,
-            credentials: dict,
-            prompt_messages: list[PromptMessage],
-            model_parameters: dict,
-            tools: Optional[list[PromptMessageTool]] = None,
-            stop: Optional[list[str]] = None,
-            stream: bool = True,
-            user: Optional[str] = None,
+        self,
+        model: str,
+        credentials: dict,
+        prompt_messages: list[PromptMessage],
+        model_parameters: dict,
+        tools: Optional[list[PromptMessageTool]] = None,
+        stop: Optional[list[str]] = None,
+        stream: bool = True,
+        user: Optional[str] = None,
     ) -> Union[LLMResult, Generator]:
-        """
-        Code block mode wrapper for invoking large language model
-        """
-        # When Dify's structured output is enabled, the Dify backend detects the "json_schema"
-        # parameter in the model YAML and passes the user-defined schema via model_parameters.
-        # We intercept it here and forward it to Bedrock's native outputConfig (Converse API),
-        # which uses constrained decoding to guarantee schema-compliant JSON output.
-        if model_parameters.get("json_schema"):
-            model_parameters.pop("response_format", None)
-            model_parameters["_structured_output_schema"] = model_parameters.pop("json_schema")
-        elif model_parameters.get("response_format") and credentials.get("inference_profile_id"):
-            # Resolve profile capabilities before consuming response_format.
-            return self._invoke(model, credentials, prompt_messages, model_parameters, tools, stop, stream, user)
-        elif model_parameters.get("response_format"):
-            stop = stop or []
-            if "```\n" not in stop:
-                stop.append("```\n")
-            if "\n```" not in stop:
-                stop.append("\n```")
-            response_format = model_parameters.pop("response_format")
-            format_prompt = SystemPromptMessage(
-                content=ANTHROPIC_BLOCK_MODE_PROMPT.replace("{{instructions}}", prompt_messages[0].content).replace(
-                    "{{block}}", response_format
-                )
-            )
-            if len(prompt_messages) > 0 and isinstance(prompt_messages[0], SystemPromptMessage):
-                prompt_messages[0] = format_prompt
-            else:
-                prompt_messages.insert(0, format_prompt)
-            prompt_messages.append(AssistantPromptMessage(content=f"\n```{response_format}"))
-        return self._invoke(model, credentials, prompt_messages, model_parameters, tools, stop, stream, user)
+        # The SDK calls this before Bedrock has resolved the underlying model.
+        # Let _invoke decide whether that model accepts an assistant prefill.
+        return self._invoke(
+            model, credentials, prompt_messages, model_parameters, tools, stop, stream, user
+        )
 
     def _invoke(
         self,
@@ -353,94 +369,43 @@ class BedrockLargeLanguageModel(LargeLanguageModel):
             # For inference profiles, we must use the converse API
             try:
                 model_info = self._get_model_info(model, credentials, model_parameters)
-                if model_info:
-                    # Native Bedrock Structured Outputs: json_schema takes priority.
-                    # Same logic as _code_block_mode_wrapper — intercept the schema before
-                    # the legacy response_format handling runs.
-                    if model_parameters.get("json_schema"):
-                        model_parameters.pop("response_format", None)
-                        model_parameters["_structured_output_schema"] = model_parameters.pop("json_schema")
-                    # Handle response_format for inference profiles only if underlying model is Anthropic
-                    elif model_parameters.get("response_format"):
-                        # Check if the underlying model is Anthropic based
-                        profile_info = get_inference_profile_info(inference_profile_id, credentials)
-                        underlying_models = profile_info.get("models", [])
-                        is_anthropic = False
-
-                        if underlying_models:
-                            first_model_arn = underlying_models[0].get("modelArn", "")
-                            if "foundation-model/" in first_model_arn:
-                                underlying_model_id = first_model_arn.split("foundation-model/")[1]
-                                is_anthropic = "anthropic.claude" in underlying_model_id
-
-                        if is_anthropic:
-                            stop = stop or []
-                            if "```\n" not in stop:
-                                stop.append("```\n")
-                            if "\n```" not in stop:
-                                stop.append("\n```")
-                            response_format = model_parameters.pop("response_format")
-                            instructions = (
-                                prompt_messages[0].content
-                                if prompt_messages and isinstance(prompt_messages[0], SystemPromptMessage)
-                                else ""
-                            )
-                            format_prompt = SystemPromptMessage(
-                                content=ANTHROPIC_BLOCK_MODE_PROMPT.replace("{{instructions}}", instructions).replace(
-                                    "{{block}}", response_format
-                                )
-                            )
-                            if prompt_messages and isinstance(prompt_messages[0], SystemPromptMessage):
-                                prompt_messages[0] = format_prompt
-                            else:
-                                prompt_messages.insert(0, format_prompt)
-                            # Claude 4.6+ rejects assistant prefill.
-                            version = re.search(r"claude-(?:(?:opus|sonnet|haiku|fable|mythos)-)?(\d+)(?:-(\d+))?", underlying_model_id)
-                            supports_prefill = True
-                            if version:
-                                major, minor = int(version[1]), int(version[2] or 0)
-                                supports_prefill = (major, minor) < (4, 6)
-                            if supports_prefill:
-                                prompt_messages.append(AssistantPromptMessage(content=f"\n```{response_format}"))
-                        else:
-                            # For non-Anthropic models, just remove response_format parameter
-                            model_parameters.pop("response_format", None)
-
-                    return self._generate_with_converse(
-                        model_info, credentials, prompt_messages, model_parameters, stop, stream, user, tools, model
-                    )
-                else:
+                if not model_info:
                     raise InvokeError(f"Could not get model information for inference profile {inference_profile_id}")
-            except Exception as e:
-                logger.error(f"Failed to invoke inference profile: {str(e)}")
-                raise InvokeError(f"Failed to invoke inference profile {inference_profile_id}: {str(e)}")
-        else:
-            # Check for bedrock-mantle models (GPT-5.5, GPT-5.4) before attempting Converse API.
-            # These models use a different endpoint and the OpenAI Responses API.
-            _model_name = model_parameters.get('model_name')
-            if _model_name:
-                _candidate_id = model_ids.get_model_id(model, _model_name)
-                if _candidate_id and self._is_bedrock_mantle_model(_candidate_id):
-                    return self._generate_with_responses_api(
-                        _candidate_id, credentials, prompt_messages, model_parameters, stop, stream, user, tools
-                    )
 
-            # Traditional model - try converse API first, then fall back if needed
-            model_info = self._get_model_info(model, credentials, model_parameters)
-            if model_info:
+                underlying_id = model_info.get("underlying_model_id", "")
+                if "anthropic.claude" in underlying_id:
+                    prompt_messages, stop = self._apply_code_block_mode(
+                        underlying_id, prompt_messages, model_parameters, stop
+                    )
                 return self._generate_with_converse(
                     model_info, credentials, prompt_messages, model_parameters, stop, stream, user, tools, model
                 )
+            except Exception as e:
+                logger.error(f"Failed to invoke inference profile: {str(e)}")
+                raise InvokeError(f"Failed to invoke inference profile {inference_profile_id}: {str(e)}") from e
 
-            # Fallback to traditional model ID for non-converse API models
-            model_name = model_parameters.get('model_name')
-            if not model_name:
-                raise InvokeError("Model name is required for non-converse API models")
-
+        model_name = model_parameters.get("model_name")
         model_id = model_ids.get_model_id(model, model_name)
-        # Store model_name in credentials for pricing calculation
-        credentials_with_model = credentials.copy()
-        credentials_with_model['model_parameters'] = {'model_name': model_name}
+        if model_id:
+            prompt_messages, stop = self._apply_code_block_mode(
+                model_id, prompt_messages, model_parameters, stop
+            )
+            if self._is_bedrock_mantle_model(model_id):
+                return self._generate_with_responses_api(
+                    model_id, credentials, prompt_messages, model_parameters, stop, stream, user, tools
+                )
+
+        model_info = self._get_model_info(model, credentials, model_parameters)
+        if model_info:
+            return self._generate_with_converse(
+                model_info, credentials, prompt_messages, model_parameters, stop, stream, user, tools, model
+            )
+
+        # Fallback to traditional model ID for non-converse API models
+        if not model_name:
+            raise InvokeError("Model name is required for non-converse API models")
+
+        credentials_with_model = {**credentials, "model_parameters": {"model_name": model_name}}
         return self._generate(model_id, credentials_with_model, prompt_messages, model_parameters, stop, stream, user)
 
     def _get_model_info(self, model: str, credentials: dict, model_parameters: dict) -> dict:
@@ -539,8 +504,7 @@ class BedrockLargeLanguageModel(LargeLanguageModel):
 
             model_info = BedrockLargeLanguageModel._find_model_info(model_id)
             if model_info:
-                model_info["model"] = model_id
-                return model_info
+                return {**model_info, "model": model_id}
 
             return None
 
@@ -624,12 +588,9 @@ class BedrockLargeLanguageModel(LargeLanguageModel):
             parameters["additionalModelResponseFieldPaths"] = self.CLAUDE5_RESPONSE_FIELD_PATHS
 
         # Bedrock native Structured Outputs via Converse API outputConfig.
-        # When a user-defined JSON schema is provided (from Dify's structured output UI),
-        # we inject it into the Converse API's outputConfig.textFormat parameter.
-        # Bedrock uses constrained decoding to guarantee the response conforms to the schema.
-        # Requires boto3 >= 1.42.42.
+        # A JSON Schema model parameter can reach _invoke without a response_format.
         # See: https://docs.aws.amazon.com/bedrock/latest/userguide/structured-output.html
-        structured_schema = model_parameters.pop("_structured_output_schema", None)
+        structured_schema = model_parameters.get("json_schema")
         if structured_schema:
             if isinstance(structured_schema, str):
                 schema_dict = json.loads(structured_schema)
