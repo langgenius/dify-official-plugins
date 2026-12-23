@@ -204,6 +204,58 @@ def test_schema_prompt_precedes_system_content_list(mode):
     assert system["content"][1]["text"] == "You are helpful."
 
 
+@pytest.mark.parametrize("serialized", [True, False])
+def test_native_with_prompt_responses_request_shows_enforced_schema(serialized):
+    model = OpenAILargeLanguageModel(model_schemas=[])
+    schema = {**SCHEMA, "required": []}
+    json_schema = {"name": "review", "schema": schema}
+    with (
+        patch.object(model, "_create_openai_client") as create_client,
+        patch.object(model, "_handle_responses_response"),
+    ):
+        model._invoke(
+            model="test-model",
+            credentials={
+                **BASE_CREDENTIALS,
+                "api_type": "responses",
+                "structured_output_support": "native_with_prompt",
+            },
+            prompt_messages=[UserPromptMessage(content="Rate this review.")],
+            model_parameters={
+                "response_format": "json_schema",
+                "json_schema": json.dumps(json_schema) if serialized else json_schema,
+            },
+            stream=False,
+        )
+
+    request = create_client.return_value.responses.create.call_args.kwargs
+    enforced = request["text"]["format"]["schema"]
+    assert enforced["properties"]["score"]["type"] == ["integer", "null"]
+    assert json.dumps(enforced, ensure_ascii=False) in request["input"][0]["content"]
+
+
+def test_native_with_prompt_completion_request_keeps_user_prompt():
+    model = OpenAILargeLanguageModel(model_schemas=[])
+    with patch("requests.post") as post:
+        post.return_value.status_code = 200
+        model._invoke(
+            model="test-model",
+            credentials={
+                **BASE_CREDENTIALS,
+                "mode": "completion",
+                "structured_output_support": "native_with_prompt",
+            },
+            prompt_messages=[UserPromptMessage(content="Rate this review.")],
+            model_parameters={"response_format": "json_schema", "json_schema": json.dumps(SCHEMA)},
+            stream=True,
+        )
+
+    body = json.loads(post.call_args.kwargs["data"])
+    assert body["response_format"]["type"] == "json_schema"
+    assert json.dumps(SCHEMA, ensure_ascii=False) in body["prompt"]
+    assert body["prompt"].endswith("Rate this review.")
+
+
 @pytest.mark.parametrize("mode", ["supported", "native", "native_with_prompt"])
 def test_plain_text_request_leaves_prompt_unchanged(mode):
     model = OpenAILargeLanguageModel(model_schemas=[])

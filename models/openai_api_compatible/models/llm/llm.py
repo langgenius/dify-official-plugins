@@ -665,26 +665,28 @@ class OpenAILargeLanguageModel(OAICompatLargeLanguageModel):
         }
 
     @staticmethod
-    def _prepend_schema_prompt(prompt_messages: list[PromptMessage], json_schema: str) -> None:
+    def _prepend_schema_prompt(
+        prompt_messages: list[PromptMessage],
+        json_schema: str,
+        target: Optional[PromptMessage] = None,
+    ) -> None:
         structured_output_prompt = (
             "Your response must be a JSON object that validates against the following JSON schema, and nothing else.\n"
             f"JSON Schema: ```json\n{json_schema}\n```"
         )
 
-        existing_system_prompt = next(
+        target = target or next(
             (p for p in prompt_messages if p.role == PromptMessageRole.SYSTEM), None
         )
-        if not existing_system_prompt:
+        if not target:
             prompt_messages.insert(0, SystemPromptMessage(content=structured_output_prompt))
-        elif isinstance(existing_system_prompt.content, list):
-            existing_system_prompt.content = [
+        elif isinstance(target.content, list):
+            target.content = [
                 TextPromptMessageContent(data=structured_output_prompt + "\n\n"),
-                *existing_system_prompt.content,
+                *target.content,
             ]
         else:
-            existing_system_prompt.content = (
-                structured_output_prompt + "\n\n" + (existing_system_prompt.content or "")
-            )
+            target.content = structured_output_prompt + "\n\n" + (target.content or "")
 
     def _invoke(
         self,
@@ -704,10 +706,21 @@ class OpenAILargeLanguageModel(OAICompatLargeLanguageModel):
         wants_schema = model_parameters.get("response_format") == "json_schema"
         json_schema_str = model_parameters.get("json_schema")
         if wants_schema and output_mode == "native_with_prompt" and json_schema_str:
-            schema = json.loads(json_schema_str)
+            schema = json_schema_str
+            if isinstance(schema, str):
+                schema = json.loads(schema)
             if isinstance(schema, dict):
                 schema = schema.get("schema", schema)
-            self._prepend_schema_prompt(prompt_messages, json.dumps(schema, ensure_ascii=False))
+            target = None
+            if credentials.get("api_type") == "responses":
+                # Show the schema that the Responses API request enforces.
+                schema = self._adapt_schema_for_structured_outputs(schema)
+            elif credentials.get("mode") == LLMMode.COMPLETION.value:
+                # The base SDK sends only the first message to /completions.
+                target = prompt_messages[0]
+            self._prepend_schema_prompt(
+                prompt_messages, json.dumps(schema, ensure_ascii=False), target
+            )
 
         if credentials.get("api_type") == "responses":
             return self._chat_generate_with_responses(
