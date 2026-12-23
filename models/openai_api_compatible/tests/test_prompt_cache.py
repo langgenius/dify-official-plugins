@@ -1,84 +1,54 @@
+import json
 from unittest.mock import patch
 
-from dify_plugin.entities.model.message import (
-    SystemPromptMessage,
-    UserPromptMessage,
-)
+import pytest
+from dify_plugin.entities.model.message import UserPromptMessage
 
 from models.llm.llm import OpenAILargeLanguageModel
 
 
-def _prompt_messages():
-    return [
-        SystemPromptMessage(content="You are a helpful assistant."),
-        UserPromptMessage(content="Hello, how are you?"),
-    ]
-
-
-def _invoke(credentials, model_parameters=None, user="end-user-1"):
+@pytest.mark.parametrize(
+    ("settings", "expected"),
+    [
+        ({}, None),
+        ({"prompt_cache": "off"}, None),
+        ({"prompt_cache": "auto"}, {"type": "ephemeral"}),
+        ({"prompt_cache": "auto_1h"}, {"type": "ephemeral", "ttl": "1h"}),
+        ({"prompt_cache": "auto", "mode": "completion"}, None),
+    ],
+)
+@pytest.mark.parametrize("stream", [False, True])
+def test_prompt_cache_on_outgoing_requests(settings, expected, stream):
     model = OpenAILargeLanguageModel(model_schemas=[])
-    captured = {}
+    credentials = {"endpoint_url": "https://gateway.example/v1", "mode": "chat", **settings}
 
-    def fake_super(self, model, credentials, prompt_messages, model_parameters, tools, stop, stream, user):
-        captured["model_parameters"] = dict(model_parameters)
-        captured["user"] = user
-        return iter([])
-
-    with patch(
-        "dify_plugin.interfaces.model.openai_compatible.llm.OAICompatLargeLanguageModel._invoke",
-        new=fake_super,
-    ):
-        model._invoke(
-            model="@preset/sonnet-5-5",
-            credentials=credentials,
-            prompt_messages=_prompt_messages(),
-            model_parameters=model_parameters if model_parameters is not None else {"temperature": 0.7},
-            stream=True,
-            user=user,
+    with patch("requests.post") as post:
+        post.return_value.status_code = 200
+        post.return_value.json.return_value = {
+            "choices": [{"message": {"content": "Hi"}, "text": "Hi"}],
+            "usage": {"prompt_tokens": 2, "completion_tokens": 1},
+        }
+        post.return_value.iter_lines.return_value = [
+            'data: {"choices":[],"usage":{"prompt_tokens":2,"completion_tokens":1}}',
+            "data: [DONE]",
+        ]
+        list(
+            model.invoke(
+                model="test-model",
+                credentials=credentials,
+                prompt_messages=[UserPromptMessage(content="Hello")],
+                model_parameters={"extra_headers": '{"x-session-id": "conversation-1"}'},
+                stream=stream,
+                user="user-42",
+            )
         )
-    return captured
 
-
-def test_prompt_cache_is_off_by_default():
-    captured = _invoke({"mode": "chat"})
-
-    assert "cache_control" not in captured["model_parameters"]
-    assert "session_id" not in captured["model_parameters"]
-
-
-def test_prompt_cache_auto_sends_ephemeral_cache_control_and_session_id():
-    captured = _invoke({"mode": "chat", "prompt_cache": "auto"})
-
-    assert captured["model_parameters"]["cache_control"] == {"type": "ephemeral"}
-    assert captured["model_parameters"]["session_id"] == "end-user-1"
-
-
-def test_prompt_cache_auto_1h_sets_one_hour_ttl():
-    captured = _invoke({"mode": "chat", "prompt_cache": "auto_1h"})
-
-    assert captured["model_parameters"]["cache_control"] == {"type": "ephemeral", "ttl": "1h"}
-
-
-def test_prompt_cache_without_user_sends_no_session_id():
-    captured = _invoke({"mode": "chat", "prompt_cache": "auto"}, user=None)
-
-    assert captured["model_parameters"]["cache_control"] == {"type": "ephemeral"}
-    assert "session_id" not in captured["model_parameters"]
-
-
-def test_prompt_cache_skips_session_id_when_user_identity_is_suppressed():
-    captured = _invoke({"mode": "chat", "prompt_cache": "auto", "user_identity_support": "no_support"})
-
-    assert captured["model_parameters"]["cache_control"] == {"type": "ephemeral"}
-    assert "session_id" not in captured["model_parameters"]
-    assert captured["user"] is None
-
-
-def test_prompt_cache_keeps_caller_cache_control_and_session_id():
-    captured = _invoke(
-        {"mode": "chat", "prompt_cache": "auto_1h"},
-        model_parameters={"cache_control": {"type": "ephemeral"}, "session_id": "conv-9"},
-    )
-
-    assert captured["model_parameters"]["cache_control"] == {"type": "ephemeral"}
-    assert captured["model_parameters"]["session_id"] == "conv-9"
+    request = post.call_args.kwargs
+    body = json.loads(request["data"])
+    if expected is None:
+        assert "cache_control" not in body
+    else:
+        assert body["cache_control"] == expected
+    assert request["headers"]["x-session-id"] == "conversation-1"
+    assert body["user"] == "user-42"
+    assert "session_id" not in body

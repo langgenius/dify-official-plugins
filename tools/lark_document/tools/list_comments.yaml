@@ -1,0 +1,100 @@
+identity:
+  name: list_comments
+  author: langgenius
+  label:
+    en_US: List Comments
+    zh_Hans: 列出评论
+    ja_JP: コメントの一覧
+    ko_KR: 댓글 목록
+description:
+  human:
+    en_US: List the comments and replies of a document.
+    zh_Hans: 列出文档的评论及回复。
+    ja_JP: ドキュメントのコメントと返信を一覧表示します。
+    ko_KR: 문서의 댓글과 답글을 나열합니다.
+  llm: List a document's comments with their replies, quoted text and whether they are solved.
+parameters:
+- name: document_id
+  type: string
+  required: true
+  form: llm
+  label:
+    en_US: Document
+    zh_Hans: 文档
+    ja_JP: ドキュメント
+    ko_KR: 문서
+  human_description:
+    en_US: Document ID or link (a /docx/ link or a /wiki/ link to a document).
+    zh_Hans: 文档 ID 或链接（/docx/ 链接，或指向文档的 /wiki/ 链接）。
+    ja_JP: ドキュメント ID またはリンク（/docx/ リンク、またはドキュメントを指す /wiki/ リンク）。
+    ko_KR: 문서 ID 또는 링크(/docx/ 링크 또는 문서를 가리키는 /wiki/ 링크).
+  llm_description: The document ID, or the document's URL (/docx/... or a /wiki/... link to a document).
+- name: status
+  type: select
+  required: false
+  form: llm
+  label:
+    en_US: Status
+    zh_Hans: 状态
+    ja_JP: 状態
+    ko_KR: 상태
+  human_description:
+    en_US: Which comments to list.
+    zh_Hans: 列出哪些评论。
+    ja_JP: 一覧表示するコメント。
+    ko_KR: 나열할 댓글.
+  llm_description: all, solved or unsolved.
+  default: all
+  options:
+  - value: all
+    label:
+      en_US: All
+      zh_Hans: 全部
+      ja_JP: すべて
+      ko_KR: 전체
+  - value: unsolved
+    label:
+      en_US: Unsolved
+      zh_Hans: 未解决
+      ja_JP: 未解決
+      ko_KR: 미해결
+  - value: solved
+    label:
+      en_US: Solved
+      zh_Hans: 已解决
+      ja_JP: 解決済み
+      ko_KR: 해결됨
+- name: page_size
+  type: number
+  required: false
+  form: llm
+  label:
+    en_US: Page size
+    zh_Hans: 每页数量
+    ja_JP: ページサイズ
+    ko_KR: 페이지 크기
+  human_description:
+    en_US: Items per page (max 100).
+    zh_Hans: 每页返回的条数（最多 100）。
+    ja_JP: 1 ページの件数（最大 100）。
+    ko_KR: 페이지당 항목 수(최대 100).
+  llm_description: How many items to return (1-100).
+  default: 50
+- name: page_token
+  type: string
+  required: false
+  form: llm
+  label:
+    en_US: Page token
+    zh_Hans: 分页标记
+    ja_JP: ページトークン
+    ko_KR: 페이지 토큰
+  human_description:
+    en_US: Leave empty for the first page; use the page_token of the previous result for the next one.
+    zh_Hans: 第一页留空；下一页填上次结果里的 page_token。
+    ja_JP: 最初のページは空のまま。次のページには前回の結果の page_token を指定します。
+    ko_KR: 첫 페이지는 비워 두고, 다음 페이지는 이전 결과의 page_token을 입력하세요.
+  llm_description: Empty for the first page; the page_token from the previous result for the next page.
+extra:
+  python:
+    source: tools/list_comments.py

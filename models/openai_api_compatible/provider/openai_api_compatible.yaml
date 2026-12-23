@@ -41,6 +41,33 @@ model_credential_schema:
       placeholder:
         zh_Hans: 在此输入您的 API Key
         en_US: Enter your API Key
+    - variable: enable_request_metadata
+      label:
+        en_US: Enable request metadata (optional)
+        zh_Hans: 启用请求元数据（可选）
+      type: select
+      required: false
+      default: disabled
+      show_on:
+        - variable: __model_type
+          value: llm
+      options:
+        - value: enabled
+          label:
+            en_US: Enabled
+            zh_Hans: 已启用
+        - value: disabled
+          label:
+            en_US: Disabled
+            zh_Hans: 已禁用
+      help:
+        en_US: >
+          Send Dify's app ID and end-user ID as x-dify-app-id and x-dify-user-id
+          headers, so a gateway or self-hosted proxy can attribute traffic and
+          spend to a specific app. Disabled by default.
+        zh_Hans: >
+          通过 x-dify-app-id 与 x-dify-user-id 请求头把 Dify 应用 ID 和终端用户 ID 传给接口，
+          便于网关或自建代理按应用归集流量与消费。默认关闭。
     - variable: language
       label:
         en_US: Language
@@ -471,26 +498,23 @@ model_credential_schema:
       show_on:
         - variable: __model_type
           value: llm
+        - variable: mode
+          value: chat
+        - variable: api_type
+          value: chat_completions
       label:
-        en_US: Prompt Cache
-        zh_Hans: 提示词缓存
+        en_US: Prompt Cache (cache_control)
+        zh_Hans: 提示词缓存（cache_control）
       type: select
       required: false
       default: "off"
       help:
         en_US: >
-          Send a top-level `cache_control: {type: ephemeral}` (and `session_id`)
-          so gateways such as OpenRouter cache the prompt prefix for models that
-          need an explicit request, such as Anthropic Claude. Automatic (5 min)
-          covers the calls inside one agent run; Automatic (1 hour) also covers
-          the gap between a user's turns, at a higher cache write price. Leave
-          Off for endpoints that reject unknown fields or cache on their own.
+          Enable only if the gateway supports top-level cache_control, such as Claude
+          on OpenRouter. Cache hits depend on the model and the length of the shared prefix.
         zh_Hans: >
-          发送顶层 `cache_control: {type: ephemeral}`（以及 `session_id`），让
-          OpenRouter 等网关为需要显式请求缓存的模型（如 Anthropic Claude）缓存
-          提示词前缀。自动（5 分钟）覆盖一次智能体运行内的调用；自动（1 小时）
-          还覆盖用户两轮对话之间的间隔，但缓存写入价格更高。端点拒绝未知字段或
-          自行缓存时请保持关闭。
+          仅在网关支持顶层 cache_control 时启用，例如通过 OpenRouter 调用 Claude。
+          缓存能否命中取决于模型和相同前缀的长度。
       options:
         - value: "off"
           label:
@@ -502,8 +526,8 @@ model_credential_schema:
             zh_Hans: 自动（5 分钟）
         - value: auto_1h
           label:
-            en_US: Automatic (1 hour)
-            zh_Hans: 自动（1 小时）
+            en_US: Automatic (1 hour, higher write cost)
+            zh_Hans: 自动（1 小时，写入费用较高）
     - variable: function_calling_type
       show_on:
         - variable: __model_type
@@ -540,12 +564,8 @@ model_credential_schema:
       options:
         - value: supported
           label:
-            en_US: Prompt-based (compatible)
-            zh_Hans: 提示词模式（兼容）
-        - value: native
-          label:
-            en_US: Native JSON Schema
-            zh_Hans: 原生 JSON Schema
+            en_US: Support
+            zh_Hans: 支持
         - value: not_supported
           label:
             en_US: Not Support
@@ -656,11 +676,24 @@ model_credential_schema:
       type: select
       required: false
       default: not_supported
+      help:
+        en_US: >
+          For Chat Completions, Compatible includes the schema in the prompt and requests a JSON object.
+          Choose Native JSON Schema if your endpoint supports json_schema.
+          The Responses API uses native JSON Schema in both modes.
+        zh_Hans: >
+          使用 Chat Completions 时，兼容模式会将 Schema 写入提示词，并请求返回 JSON 对象。
+          如果接口支持 json_schema，可选择原生 JSON Schema。
+          使用 Responses API 时，两种模式都使用原生 JSON Schema。
       options:
         - value: supported
           label:
-            en_US: Support
-            zh_Hans: 支持
+            en_US: Compatible
+            zh_Hans: 兼容模式
+        - value: native
+          label:
+            en_US: Native JSON Schema
+            zh_Hans: 原生 JSON Schema
         - value: not_supported
           label:
             en_US: Not Support

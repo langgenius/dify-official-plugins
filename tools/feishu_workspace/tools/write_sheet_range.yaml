@@ -1,0 +1,77 @@
+identity:
+  name: feishu_write_sheet_range
+  author: langgenius
+  label:
+    en_US: Write Spreadsheet Range
+    zh_Hans: 写入电子表格区域
+    ja_JP: スプレッドシートの範囲に書き込む
+    ko_KR: 스프레드시트 범위 쓰기
+description:
+  human:
+    en_US: Write cell values to a Feishu spreadsheet
+    zh_Hans: 向飞书电子表格写入单元格
+    ja_JP: Feishu スプレッドシートにセルの値を書き込む
+    ko_KR: Feishu 스프레드시트에 셀 값 쓰기
+  llm: Overwrite cells in a Feishu spreadsheet with a JSON array of rows. Only write what the user asked for.
+parameters:
+- name: spreadsheet
+  type: string
+  required: true
+  form: llm
+  label:
+    en_US: Spreadsheet
+    zh_Hans: 电子表格
+    ja_JP: スプレッドシート
+    ko_KR: 스프레드시트
+  human_description:
+    en_US: Spreadsheet URL or token.
+    zh_Hans: Spreadsheet URL or token.
+    ja_JP: スプレッドシートの URL または token。
+    ko_KR: 스프레드시트 URL 또는 토큰입니다.
+  llm_description: Spreadsheet URL or token.
+- name: range
+  type: string
+  required: true
+  form: llm
+  label:
+    en_US: Range
+    zh_Hans: 区域
+    ja_JP: 範囲
+    ko_KR: 범위
+  human_description:
+    en_US: Top-left cell or full range, e.g. A1 or <sheetId>!A1:B3.
+    zh_Hans: Top-left cell or full range, e.g. A1 or <sheetId>!A1:B3.
+    ja_JP: 左上のセルまたは範囲全体。例：A1 または <sheetId>!A1:B3。
+    ko_KR: '왼쪽 위 셀 또는 전체 범위입니다. 예: A1 또는 <sheetId>!A1:B3.'
+  llm_description: Top-left cell or full range, e.g. A1 or <sheetId>!A1:B3.
+- name: values
+  type: string
+  required: true
+  form: llm
+  label:
+    en_US: Values
+    zh_Hans: 值
+    ja_JP: 値
+    ko_KR: 값
+  human_description:
+    en_US: JSON array of rows, e.g. [["Name","Score"],["Ada",95]].
+    zh_Hans: JSON array of rows, e.g. [["Name","Score"],["Ada",95]].
+    ja_JP: 行の JSON 配列。例：[["Name","Score"],["Ada",95]]。
+    ko_KR: '행의 JSON 배열입니다. 예: [["Name","Score"],["Ada",95]].'
+  llm_description: JSON array of rows, e.g. [["Name","Score"],["Ada",95]].
+output_schema:
+  type: object
+  properties:
+    range:
+      type: string
+    updated_cells:
+      type: integer
+    success:
+      type: boolean
+      description: True when the tool finished; false when it stopped with an error
+    error:
+      type: string
+      description: Why the tool stopped, empty on success
+extra:
+  python:
+    source: tools/write_sheet_range.py

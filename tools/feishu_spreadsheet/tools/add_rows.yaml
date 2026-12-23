@@ -2,6 +2,8 @@ description:
   human:
     en_US: Add Rows
     zh_Hans: 新增多行至工作表最后
+    ja_JP: 行を追加
+    ko_KR: 행 추가
   llm: A tool for adding multiple rows to the end of a spreadsheet. (新增多行至工作表最后)
 extra:
   python:
@@ -11,15 +13,21 @@ identity:
   label:
     en_US: Add Rows
     zh_Hans: 新增多行至工作表最后
+    ja_JP: 行を追加
+    ko_KR: 행 추가
   name: add_rows
 parameters:
 - form: llm
   human_description:
     en_US: Spreadsheet token, supports input of spreadsheet URL.
     zh_Hans: 电子表格 token，支持输入电子表格 url。
+    ja_JP: スプレッドシート token。スプレッドシートの URL も入力できます。
+    ko_KR: 스프레드시트 토큰입니다. 스프레드시트 URL을 입력할 수도 있습니다.
   label:
     en_US: spreadsheet_token
     zh_Hans: 电子表格 token
+    ja_JP: スプレッドシート token
+    ko_KR: 스프레드시트 토큰
   llm_description: 电子表格 token，支持输入电子表格 url。
   name: spreadsheet_token
   required: true
@@ -28,9 +36,13 @@ parameters:
   human_description:
     en_US: Sheet ID, either sheet_id or sheet_name must be filled.
     zh_Hans: 工作表 ID，与 sheet_name 二者其一必填。
+    ja_JP: シート ID。sheet_id または sheet_name のいずれかを入力してください。
+    ko_KR: 시트 ID입니다. sheet_id 또는 sheet_name 중 하나는 반드시 입력해야 합니다.
   label:
     en_US: sheet_id
     zh_Hans: 工作表 ID
+    ja_JP: シート ID
+    ko_KR: 시트 ID
   llm_description: 工作表 ID，与 sheet_name 二者其一必填。
   name: sheet_id
   required: false
@@ -39,35 +51,45 @@ parameters:
   human_description:
     en_US: Sheet name, either sheet_id or sheet_name must be filled.
     zh_Hans: 工作表名称，与 sheet_id 二者其一必填。
+    ja_JP: シート名。sheet_id または sheet_name のいずれかを入力してください。
+    ko_KR: 시트 이름입니다. sheet_id 또는 sheet_name 중 하나는 반드시 입력해야 합니다.
   label:
     en_US: sheet_name
     zh_Hans: 工作表名称
+    ja_JP: シート名
+    ko_KR: 시트 이름
   llm_description: 工作表名称，与 sheet_id 二者其一必填。
   name: sheet_name
   required: false
   type: string
-- form: form
+- form: llm
   human_description:
     en_US: Number of rows to add, range (0-5000].
     zh_Hans: 要增加行数，范围(0-5000]。
+    ja_JP: 追加する行数。範囲は (0-5000] です。
+    ko_KR: '추가할 행 수입니다. 범위: (0-5000].'
   label:
     en_US: length
     zh_Hans: 要增加行数
+    ja_JP: 追加する列数
+    ko_KR: 추가할 열 수
   llm_description: 要增加行数，范围(0-5000]。
   name: length
   required: true
   type: number
 - form: llm
   human_description:
-    en_US: 'Content of the new rows, array of objects in string format, each array
-      represents a row of table data, format like: [ [ "ID","Name","Age" ],[ 1,"Zhang
-      San",10 ],[ 2,"Li Si",11 ] ].
+    en_US: 'Content of the new rows, array of objects in string format, each array represents a row of table data, format like: [ [ "ID","Name","Age" ],[ 1,"Zhang San",10 ],[ 2,"Li Si",11 ] ].
 
       '
     zh_Hans: 新增行的表格内容，数组对象字符串，每个数组一行表格数据，格式,如：[["编号","姓名","年龄"],[1,"张三",10],[2,"李四",11]]。
+    ja_JP: 新しい行の内容。オブジェクト配列の文字列で、各配列が表の 1 行分のデータを表します。形式の例：[ [ "ID","Name","Age" ],[ 1,"Zhang San",10 ],[ 2,"Li Si",11 ] ]。
+    ko_KR: '새 행의 내용으로, 문자열 형식의 객체 배열입니다. 각 배열은 표 데이터의 한 행을 나타내며 형식은 다음과 같습니다: [ [ "ID","Name","Age" ],[ 1,"Zhang San",10 ],[ 2,"Li Si",11 ] ].'
   label:
     en_US: values
     zh_Hans: 新增行的表格内容
+    ja_JP: 値
+    ko_KR: 값
   llm_description: 新增行的表格内容，数组对象字符串，每个数组一行表格数据，格式,如：[["编号","姓名","年龄"],[1,"张三",10],[2,"李四",11]]。
   name: values
   required: false

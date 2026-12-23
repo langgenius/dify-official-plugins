@@ -2,6 +2,8 @@ description:
   human:
     en_US: Create Spreadsheet
     zh_Hans: 创建电子表格
+    ja_JP: スプレッドシートを作成
+    ko_KR: 스프레드시트 생성
   llm: A tool for creating spreadsheets. (创建电子表格)
 extra:
   python:
@@ -11,15 +13,21 @@ identity:
   label:
     en_US: Create Spreadsheet
     zh_Hans: 创建电子表格
+    ja_JP: スプレッドシートを作成
+    ko_KR: 스프레드시트 생성
   name: create_spreadsheet
 parameters:
 - form: llm
   human_description:
     en_US: The title of the spreadsheet
     zh_Hans: 电子表格的标题
+    ja_JP: スプレッドシートのタイトル
+    ko_KR: 스프레드시트 제목
   label:
     en_US: Spreadsheet Title
     zh_Hans: 电子表格标题
+    ja_JP: スプレッドシートのタイトル
+    ko_KR: 스프레드시트 제목
   llm_description: 电子表格的标题
   name: title
   required: false
@@ -28,9 +36,13 @@ parameters:
   human_description:
     en_US: The token of the folder, supports folder URL input, e.g., https://bytedance.larkoffice.com/drive/folder/CxHEf4DCSlNkL2dUTCJcPRgentg
     zh_Hans: 文件夹 token，支持文件夹 URL 输入，如：https://bytedance.larkoffice.com/drive/folder/CxHEf4DCSlNkL2dUTCJcPRgentg
+    ja_JP: フォルダの token。フォルダ URL も入力できます。例：https://bytedance.larkoffice.com/drive/folder/CxHEf4DCSlNkL2dUTCJcPRgentg
+    ko_KR: '폴더의 토큰입니다. 폴더 URL을 입력할 수도 있습니다. 예: https://bytedance.larkoffice.com/drive/folder/CxHEf4DCSlNkL2dUTCJcPRgentg'
   label:
     en_US: Folder Token
     zh_Hans: 文件夹 token
+    ja_JP: フォルダ token
+    ko_KR: 폴더 토큰
   llm_description: 文件夹 token，支持文件夹 URL 输入，如：https://bytedance.larkoffice.com/drive/folder/CxHEf4DCSlNkL2dUTCJcPRgentg
   name: folder_token
   required: false

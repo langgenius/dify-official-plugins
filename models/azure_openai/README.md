@@ -8,10 +8,14 @@ Once the plugin is installed, configure your Azure OpenAI Service Model by provi
 
 The Base Model field determines how the plugin routes requests and handles model parameters. You can choose from predefined base models (e.g., gpt-4o, gpt-4-turbo) or use the **Custom** option for unlisted Azure OpenAI model families.
 
+For `gpt-6.2-astra`, `gpt-6.2-sol`, and `gpt-6.1-terra`, select the matching predefined **Base Model**.
+Enter the name you assigned in Azure under **Deployment Name**, even if it differs from the model name.
+For all three models, the plugin uses the Responses API and sets a context window of 1,050,000 tokens and a maximum output of 128,000 tokens.
+
 #### When to Use Custom
 
 Select **Custom** when:
-- Your Azure OpenAI resource has a model family not yet available in the predefined list (e.g., gpt-6.1-sol, gpt-7, or other future model generations)
+- Your Azure OpenAI resource has a model family not yet available in the predefined list
 - You want to use a deployment without waiting for a plugin release that adds explicit support
 
 When **Custom** is selected, you must provide:
@@ -20,6 +24,8 @@ When **Custom** is selected, you must provide:
 3. **Upper Bound for Max Tokens** — the maximum output token limit for this model (default: 16,384 tokens). Set this to the model's maximum completion length.
 
 The Custom option enables version-agnostic routing for new model generations: gpt-5+ models automatically use the Responses API or Chat Completions route as appropriate, and reasoning families (o-series, gpt-5+) have parameters mapped correctly without manual intervention.
+
+Automatic routing does not make every reasoning setting valid. For `gpt-6-astra`, `gpt-6.1-sol`, `gpt-6.2-astra`, and `gpt-6.2-sol`, the plugin rejects `reasoning_effort=none` before sending the request to Azure, including when you use **Custom** or an older configuration. Use a supported effort such as `medium` instead. `gpt-6.1-terra` supports `none`.
 
 #### Credential Validation
 
@@ -77,12 +83,14 @@ This plugin supports two authentication methods:
 
 ### Request Metadata (Optional)
 
-This plugin supports an optional "Enable request metadata" credential that attaches Dify app information to Azure OpenAI requests as metadata, enabling filtering in the Azure OpenAI Usage Dashboard.
+This plugin supports an optional "Enable request metadata" credential that attaches Dify app information to Azure OpenAI Chat Completions requests as metadata, enabling filtering in the Azure OpenAI Usage Dashboard.
 
-When enabled:
-- Attaches `dify_app_id` and `dify_source` as metadata on both Chat Completions and Responses API routes
+When enabled on the Chat Completions route:
+- Attaches `dify_app_id` and `dify_source` as metadata
 - Automatically sets `store=true` (required by Azure OpenAI API: metadata is only accepted when store is enabled)
 - Requests and responses are persisted to Stored Completions on your Azure OpenAI resource
+
+Responses API requests, including credential-validation requests, use `store=false` to opt out of response storage. Request metadata is skipped on this route even when the credential is enabled; keep "Enable request metadata" Disabled for this route.
 
 **Requirements:**
 - API Version of `2024-10-01-preview` or newer, OR a versionless `/openai/v1` endpoint
@@ -90,7 +98,7 @@ When enabled:
 
 **Default:** Disabled
 
-**Data Storage:** Requests and responses are persisted on your Azure OpenAI resource with the same data-storage context as Azure OpenAI's standard logging. Data does not leave Azure and is not used to train foundation models.
+**Data Storage:** When request metadata is attached on the Chat Completions route, requests and responses are persisted on your Azure OpenAI resource with the same data-storage context as Azure OpenAI's standard logging. Data does not leave Azure and is not used to train foundation models.
 
 **Reference:** [Azure OpenAI Data Privacy](https://learn.microsoft.com/en-us/azure/foundry/responsible-ai/openai/data-privacy)
 

@@ -2,6 +2,8 @@ description:
   human:
     en_US: Create Lark document
     zh_Hans: 创建飞书文档，支持创建空文档和带内容的文档，支持 markdown 语法创建。应用需要开启机器人能力(https://open.feishu.cn/document/faq/trouble-shooting/how-to-enable-bot-ability)。
+    ja_JP: Feishu ドキュメントを作成
+    ko_KR: Feishu 문서 생성
   llm: A tool for creating Feishu documents.
 extra:
   python:
@@ -11,15 +13,21 @@ identity:
   label:
     en_US: Create Lark document
     zh_Hans: 创建飞书文档
+    ja_JP: Feishu ドキュメントを作成
+    ko_KR: Feishu 문서 생성
   name: create_document
 parameters:
 - form: llm
   human_description:
     en_US: Document title, only supports plain text content.
     zh_Hans: 文档标题，只支持纯文本内容。
+    ja_JP: ドキュメントのタイトル。プレーンテキストのみ対応しています。
+    ko_KR: 문서 제목입니다. 일반 텍스트만 지원합니다.
   label:
     en_US: Document title
     zh_Hans: 文档标题
+    ja_JP: ドキュメントのタイトル
+    ko_KR: 문서 제목
   llm_description: 文档标题，只支持纯文本内容，可以为空。
   name: title
   required: false
@@ -28,23 +36,30 @@ parameters:
   human_description:
     en_US: Document content, supports markdown syntax, can be empty.
     zh_Hans: 文档内容，支持 markdown 语法，可以为空。
+    ja_JP: ドキュメントの内容。Markdown 記法に対応しています。空欄でも構いません。
+    ko_KR: 문서 내용입니다. markdown 문법을 지원하며 비워 둘 수 있습니다.
   label:
     en_US: Document content
     zh_Hans: 文档内容
+    ja_JP: ドキュメントの内容
+    ko_KR: 문서 내용
   llm_description: 文档内容，支持 markdown 语法，可以为空。
   name: content
   required: false
   type: string
 - form: llm
   human_description:
-    en_US: 'The token of the folder where the document is located. If it is not passed
-      or is empty, it means the root directory. For Example: https://svi136aogf123.feishu.cn/drive/folder/JgR9fiG9AlPt8EdsSNpcGjIInbf
+    en_US: 'The token of the folder where the document is located. If it is not passed or is empty, it means the root directory. For Example: https://svi136aogf123.feishu.cn/drive/folder/JgR9fiG9AlPt8EdsSNpcGjIInbf
 
       '
     zh_Hans: 文档所在文件夹的 Token，不传或传空表示根目录。例如：https://svi136aogf123.feishu.cn/drive/folder/JgR9fiG9AlPt8EdsSNpcGjIInbf。
+    ja_JP: ドキュメントの保存先フォルダの token。指定しない場合または空欄の場合はルートディレクトリになります。例：https://svi136aogf123.feishu.cn/drive/folder/JgR9fiG9AlPt8EdsSNpcGjIInbf
+    ko_KR: '문서가 위치한 폴더의 토큰입니다. 전달하지 않거나 비어 있으면 루트 디렉터리를 의미합니다. 예: https://svi136aogf123.feishu.cn/drive/folder/JgR9fiG9AlPt8EdsSNpcGjIInbf'
   label:
     en_US: folder_token
     zh_Hans: 文档所在文件夹的 Token
+    ja_JP: フォルダ token
+    ko_KR: 폴더 토큰
   llm_description: 文档所在文件夹的 Token，不传或传空表示根目录。例如：https://svi136aogf123.feishu.cn/drive/folder/JgR9fiG9AlPt8EdsSNpcGjIInbf。
   name: folder_token
   required: false

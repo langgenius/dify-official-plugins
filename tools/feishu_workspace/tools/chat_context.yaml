@@ -1,0 +1,134 @@
+identity:
+  name: feishu_chat_context
+  author: langgenius
+  label:
+    en_US: Chat Context
+    zh_Hans: 读会话上下文
+    ja_JP: 会話の前後
+    ko_KR: 대화 맥락
+description:
+  human:
+    en_US: Messages around a point in one chat or topic, oldest first, with sender
+      names
+    zh_Hans: 读某个会话或话题里一段时间的消息（从早到晚），附带发送人名称
+    ja_JP: 1 つのチャットまたはトピックの指定範囲のメッセージを古い順に送信者名付きで取得
+    ko_KR: 한 채팅이나 토픽의 지정 범위 메시지를 오래된 순으로 보낸 사람 이름과 함께 가져옵니다
+  llm: Read messages of one Feishu chat (or one topic, with thread_id) between after_time
+    and before_time, oldest first, with sender names. Works for direct chats when
+    signed in as a person.
+parameters:
+- name: chat_id
+  type: string
+  required: true
+  form: llm
+  label:
+    en_US: Chat ID
+    zh_Hans: 会话 ID
+    ja_JP: チャット ID
+    ko_KR: 채팅 ID
+  human_description:
+    en_US: chat_id (oc_...) from New Messages or List Chats.
+    zh_Hans: 来自「取新消息」或「列出群聊」的 chat_id（oc_ 开头）。
+    ja_JP: 「新着メッセージ」または「グループ一覧」の chat_id（oc_...）。
+    ko_KR: '''새 메시지'' 또는 ''그룹 목록''의 chat_id(oc_...).'
+  llm_description: chat_id (oc_...).
+- name: thread_id
+  type: string
+  required: false
+  form: llm
+  label:
+    en_US: Topic ID
+    zh_Hans: 话题 ID
+    ja_JP: トピック ID
+    ko_KR: 토픽 ID
+  human_description:
+    en_US: Optional topic (thread) ID to read one topic.
+    zh_Hans: 可选；只读这个话题时填。
+    ja_JP: 任意。1 つのトピックだけ読む場合。
+    ko_KR: 선택 사항. 한 토픽만 읽을 때.
+  llm_description: Optional thread_id (omt_...) to read one topic.
+- name: after_time
+  type: string
+  required: false
+  form: llm
+  label:
+    en_US: After
+    zh_Hans: 此后
+    ja_JP: 以降
+    ko_KR: 이후
+  human_description:
+    en_US: Optional ISO 8601 time.
+    zh_Hans: 可选，ISO 8601 时间。
+    ja_JP: 任意。ISO 8601 形式。
+    ko_KR: 선택 사항. ISO 8601 시간.
+  llm_description: Optional ISO 8601 lower bound.
+- name: before_time
+  type: string
+  required: false
+  form: llm
+  label:
+    en_US: Before
+    zh_Hans: 此前
+    ja_JP: 以前
+    ko_KR: 이전
+  human_description:
+    en_US: Optional ISO 8601 time.
+    zh_Hans: 可选，ISO 8601 时间。
+    ja_JP: 任意。ISO 8601 形式。
+    ko_KR: 선택 사항. ISO 8601 시간.
+  llm_description: Optional ISO 8601 upper bound.
+- name: limit
+  type: number
+  required: false
+  form: llm
+  label:
+    en_US: Limit
+    zh_Hans: 条数
+    ja_JP: 件数
+    ko_KR: 개수
+  human_description:
+    en_US: How many messages (1-50).
+    zh_Hans: 取多少条（1-50）。
+    ja_JP: 件数（1〜50）。
+    ko_KR: 개수(1-50).
+  llm_description: How many messages (1-50).
+  default: 20
+- name: timezone
+  type: string
+  required: false
+  form: llm
+  label:
+    en_US: Time zone
+    zh_Hans: 时区
+    ja_JP: タイムゾーン
+    ko_KR: 시간대
+  human_description:
+    en_US: IANA time zone for times given without an offset, e.g. Asia/Tokyo. Default
+      UTC.
+    zh_Hans: 没写时差的时间按这个时区理解，例如 Asia/Tokyo；默认 UTC。
+    ja_JP: 'オフセットなしの時刻に使う IANA タイムゾーン（例: Asia/Tokyo）。既定は UTC。'
+    ko_KR: '오프셋 없는 시간에 적용할 IANA 시간대(예: Asia/Tokyo). 기본값 UTC.'
+  llm_description: IANA time zone for times given without an offset, e.g. Asia/Tokyo.
+    Default UTC.
+output_schema:
+  type: object
+  properties:
+    items:
+      type: array
+      items:
+        type: object
+    count:
+      type: number
+    me_open_id:
+      type: string
+    me_name:
+      type: string
+    success:
+      type: boolean
+      description: True when the tool finished; false when it stopped with an error
+    error:
+      type: string
+      description: Why the tool stopped, empty on success
+extra:
+  python:
+    source: tools/chat_context.py
