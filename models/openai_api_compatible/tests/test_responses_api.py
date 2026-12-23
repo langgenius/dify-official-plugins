@@ -1,10 +1,17 @@
-import pytest
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
+import pytest
 from dify_plugin.entities.model.message import (
     SystemPromptMessage,
     UserPromptMessage,
 )
+from dify_plugin.errors.model import (
+    InvokeBadRequestError,
+    InvokeConnectionError,
+    InvokeServerUnavailableError,
+)
+
 from models.llm.llm import OpenAILargeLanguageModel
 
 
@@ -96,8 +103,8 @@ def test_invoke_routes_to_responses_api():
     }
 
     mock_client = MagicMock()
-    mock_response = MagicMock()
-    mock_response.output = [MagicMock(type="message", content="Hello! How can I help you today?")]
+    mock_response = SimpleNamespace(status="completed")
+    mock_response.output = [SimpleNamespace(type="message", content="Hello! How can I help you today?")]
     mock_response.usage = MagicMock(input_tokens=10, output_tokens=12)
     mock_client.responses.create.return_value = mock_response
 
@@ -161,8 +168,8 @@ def test_invoke_responses_api_with_json_schema():
     }
 
     mock_client = MagicMock()
-    mock_response = MagicMock()
-    mock_response.output = [MagicMock(type="message", content='{"summary": "test"}')]
+    mock_response = SimpleNamespace(status="completed")
+    mock_response.output = [SimpleNamespace(type="message", content='{"summary": "test"}')]
     mock_response.usage = MagicMock(input_tokens=10, output_tokens=12)
     mock_client.responses.create.return_value = mock_response
 
@@ -183,6 +190,193 @@ def test_invoke_responses_api_with_json_schema():
     assert text_format["name"] == "llm_response"
     assert text_format["schema"]["additionalProperties"] is False
     assert text_format["schema"]["required"] == ["summary"]
+
+
+def test_responses_stream_completes_with_upstream_usage():
+    model = OpenAILargeLanguageModel(model_schemas=[])
+    response = SimpleNamespace(
+        status="completed", output=[], usage=SimpleNamespace(input_tokens=81, output_tokens=42)
+    )
+    events = [
+        SimpleNamespace(type="response.output_text.delta", delta="Done."),
+        SimpleNamespace(
+            type="response.output_item.done",
+            item=SimpleNamespace(
+                type="function_call", call_id="call_1", name="probe", arguments="{}"
+            ),
+        ),
+        SimpleNamespace(type="response.output_text.delta", delta="After."),
+        SimpleNamespace(type="response.completed", response=response),
+    ]
+    chunks = list(model._handle_responses_stream_response("test-model", {}, events, []))
+    assert chunks[0].delta.message.content == "Done."
+    assert chunks[1].delta.message.tool_calls[0].function.name == "probe"
+    assert chunks[-1].delta.finish_reason == "stop"
+    assert chunks[-1].delta.message.content == "After."
+    assert chunks[-1].delta.usage.prompt_tokens == 81
+    assert chunks[-1].delta.usage.completion_tokens == 42
+
+
+@pytest.mark.parametrize(
+    ("event_type", "status", "exception", "message"),
+    [
+        ("response.incomplete", "incomplete", InvokeBadRequestError, "max_output_tokens"),
+        ("response.completed", "incomplete", InvokeBadRequestError, "max_output_tokens"),
+        ("response.failed", "failed", InvokeServerUnavailableError, "failed"),
+        ("response.cancelled", "cancelled", InvokeServerUnavailableError, "cancelled"),
+        ("response.completed", None, InvokeConnectionError, "completed response"),
+        ("error", None, InvokeServerUnavailableError, "failed"),
+        (None, None, InvokeConnectionError, "without a terminal event"),
+    ],
+)
+def test_responses_stream_does_not_finish_or_release_tools_on_failure(
+    event_type,
+    status,
+    exception,
+    message,
+):
+    model = OpenAILargeLanguageModel(model_schemas=[])
+    events = [
+        SimpleNamespace(type="response.output_text.delta", delta='{"value":"partial"}'),
+        SimpleNamespace(
+            type="response.output_item.done",
+            item=SimpleNamespace(
+                type="function_call", call_id="call_1", name="probe", arguments="{}"
+            ),
+        ),
+    ]
+    if event_type is not None:
+        response = SimpleNamespace(
+            status=status, incomplete_details=SimpleNamespace(reason="max_output_tokens")
+        )
+        events.append(SimpleNamespace(type=event_type, response=response))
+    chunks = model._handle_responses_stream_response("test-model", {}, events, [])
+    assert next(chunks).delta.message.content == '{"value":"partial"}'
+    with pytest.raises(exception, match=message):
+        next(chunks)
+
+
+def test_responses_non_stream_does_not_accept_incomplete_output():
+    model = OpenAILargeLanguageModel(model_schemas=[])
+    response = SimpleNamespace(
+        status="incomplete",
+        incomplete_details=SimpleNamespace(reason="max_output_tokens"),
+    )
+    with patch.object(model, "_create_openai_client") as client:
+        client.return_value.responses.create.return_value = response
+        with pytest.raises(InvokeBadRequestError, match="max_output_tokens"):
+            list(
+                model.invoke(
+                    model="test-model",
+                    credentials={"api_type": "responses", "mode": "chat"},
+                    prompt_messages=[UserPromptMessage(content="Hello")],
+                    stream=False,
+                )
+            )
+
+
+def test_responses_parallel_calls_use_completed_arguments_once():
+    model = OpenAILargeLanguageModel(model_schemas=[])
+    calls = [
+        SimpleNamespace(
+            type="function_call",
+            id=f"fc_{i}",
+            call_id=f"call_{i}",
+            name="lookup",
+            arguments=f'{{"n":{i}}}',
+            status="completed",
+        )
+        for i in (1, 2)
+    ]
+    events = [SimpleNamespace(type="response.output_item.added", item=call) for call in calls]
+    events.extend(
+        SimpleNamespace(
+            type="response.function_call_arguments.delta", item_id=call.id, delta=call.arguments
+        )
+        for call in calls
+    )
+    events.extend(SimpleNamespace(type="response.output_item.done", item=call) for call in calls)
+    # One gateway omits the final arguments, another repeats the same call.
+    first = SimpleNamespace(**{**vars(calls[0]), "arguments": ""})
+    terminal = SimpleNamespace(status="completed", output=[first, calls[1], calls[1]])
+    events.append(SimpleNamespace(type="response.completed", response=terminal))
+    chunks = model._handle_responses_stream_response("test-model", {}, events, [])
+    received = [call for chunk in chunks for call in chunk.delta.message.tool_calls]
+    assert [(call.id, call.function.arguments) for call in received] == [
+        ("call_1", '{"n":1}'),
+        ("call_2", '{"n":2}'),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("event", "partial", "expected"),
+    [
+        ("response.output_text.delta", "Do", "Done."),
+        ("response.reasoning_summary_text.delta", "Pl", "<think>\nPlan\n</think>Done."),
+    ],
+)
+def test_responses_completed_event_supplies_missing_text_before_calls(event, partial, expected):
+    model = OpenAILargeLanguageModel(model_schemas=[])
+    output = [
+        SimpleNamespace(type="message", content="Done."),
+        SimpleNamespace(type="function_call", call_id="call_1", name="lookup", arguments="{}"),
+    ]
+    if event == "response.reasoning_summary_text.delta":
+        output.insert(0, SimpleNamespace(type="reasoning", summary=[SimpleNamespace(text="Plan")]))
+    events = [
+        SimpleNamespace(type=event, delta=partial),
+        SimpleNamespace(
+            type="response.completed", response=SimpleNamespace(status="completed", output=output)
+        ),
+    ]
+    chunks = list(model._handle_responses_stream_response("test-model", {}, events, []))
+    assert "".join(chunk.delta.message.content for chunk in chunks[:-2]) == expected
+    assert chunks[-2].delta.message.tool_calls[0].id == "call_1"
+    assert chunks[-1].delta.finish_reason == "stop"
+
+
+@pytest.mark.parametrize("item_type", ["message", "function_call"])
+@pytest.mark.parametrize("only_done", [False, True])
+def test_responses_incomplete_output_item_blocks_all_calls(item_type, only_done):
+    model = OpenAILargeLanguageModel(model_schemas=[])
+    output = [
+        SimpleNamespace(type="function_call", call_id="call_1", name="lookup", arguments="{}"),
+        SimpleNamespace(type=item_type, status="incomplete"),
+    ]
+    events = (
+        [SimpleNamespace(type="response.output_item.done", item=item) for item in output]
+        if only_done
+        else []
+    )
+    response = SimpleNamespace(status="completed", output=[] if only_done else output)
+    events.append(SimpleNamespace(type="response.completed", response=response))
+    chunks = model._handle_responses_stream_response("test-model", {}, events, [])
+    with pytest.raises(InvokeBadRequestError, match="incomplete"):
+        next(chunks)
+
+
+@pytest.mark.parametrize(
+    ("reported", "expected"),
+    [
+        (
+            {
+                "input_tokens": None,
+                "output_tokens": None,
+                "prompt_tokens": 37,
+                "completion_tokens": 21,
+            },
+            (37, 21),
+        ),
+        ({"input_tokens": 0, "output_tokens": 0}, (0, 0)),
+        ({"input_tokens": 12}, (12, 7)),
+    ],
+)
+def test_responses_usage_preserves_each_reported_count(reported, expected):
+    model = OpenAILargeLanguageModel(model_schemas=[])
+    response = SimpleNamespace(status="completed", output=[], usage=SimpleNamespace(**reported))
+    with patch.object(model, "_num_tokens_from_string", return_value=7):
+        result = model._handle_responses_response("test-model", {}, response, [])
+    assert (result.usage.prompt_tokens, result.usage.completion_tokens) == expected
 
 
 @pytest.mark.parametrize(
