@@ -327,8 +327,8 @@ model_credential_schema:
         - variable: __model_type
           value: llm
       label:
-        en_US: Web Search Support
-        zh_Hans: 联网搜索支持
+        en_US: Web Search Support (Chat Completions)
+        zh_Hans: 联网搜索支持（Chat Completions）
       type: select
       required: false
       default: not_supported
@@ -415,9 +415,9 @@ model_credential_schema:
         zh_Hans: 联网搜索来源
       type: text-input
       required: false
-      help:
-        en_US: Enter comma-separated source IDs supported by your provider. For Doubao Search Custom, enter doubao alone. Leave blank to use the provider default.
-        zh_Hans: 填写供应商支持的搜索来源 ID，用英文逗号分隔。使用豆包搜索 Custom 版时请单独填写 doubao。留空使用供应商默认设置。
+      placeholder:
+        en_US: Comma-separated IDs if supported, otherwise leave blank
+        zh_Hans: 仅在供应商支持时填写，多个 ID 用英文逗号分隔
     - variable: token_param_name
       show_on:
         - variable: __model_type

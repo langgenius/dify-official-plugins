@@ -23,6 +23,15 @@
 
 ![](./_assets/openai_api_compatible-01.png)
 
+## 联网搜索来源
+
+仅在供应商的 Responses API 支持 `tools[].sources` 时填写「联网搜索来源」，否则留空。
+如果供应商支持多个来源，请用英文逗号分隔来源 ID。
+
+使用[豆包搜索 Custom 版](https://docs.volcengine.com/docs/ark/web-search?lang=zh)时，先在火山方舟控制台开通该服务。
+在 Dify 模型设置中将「API 类型」设为 Responses API，在「联网搜索来源」中只填 `doubao`。
+保存模型后，在 LLM 节点开启「联网搜索」。
+
 ## 提示词缓存
 
 选择「对话」和「Chat Completions API」后，只有在网关支持顶层 `cache_control` 字段时才启用「提示词缓存」。

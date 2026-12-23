@@ -1,6 +1,9 @@
+import json
+from functools import partial
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
+import httpx
 import pytest
 from dify_plugin.entities.model.message import (
     SystemPromptMessage,
@@ -11,6 +14,7 @@ from dify_plugin.errors.model import (
     InvokeConnectionError,
     InvokeServerUnavailableError,
 )
+from openai import OpenAI
 
 from models.llm.llm import OpenAILargeLanguageModel
 
@@ -30,28 +34,15 @@ def test_extract_responses_web_search_config():
         "web_search_context_size": "high",
         "web_search_user_country": "US",
     }
-    creds = {"api_type": "responses"}
+    creds = {"api_type": "responses", "web_search_sources": "doubao"}
     config = model._extract_responses_web_search_config(params, creds)
     assert config is not None
     assert config["type"] == "web_search"
-    assert "sources" not in config
+    assert config["sources"] == ["doubao"]
     assert config["filters"]["allowed_domains"] == ["openai.com", "github.com"]
     assert config["filters"]["blocked_domains"] == ["reddit.com"]
     assert config["search_context_size"] == "high"
     assert config["user_location"] == {"type": "approximate", "country": "US"}
-
-
-@pytest.mark.parametrize("value", ["", " ,  "])
-def test_blank_web_search_sources_are_omitted(value):
-    model = OpenAILargeLanguageModel(model_schemas=[])
-    assert model._extract_responses_web_search_config(
-        {"web_search": True}, {"web_search_sources": value}
-    ) == {"type": "web_search"}
-
-
-def test_sources_do_not_enable_web_search():
-    model = OpenAILargeLanguageModel(model_schemas=[])
-    assert model._extract_responses_web_search_config({}, {"web_search_sources": "doubao"}) is None
 
 
 def test_responses_api_schema_rules():
@@ -100,57 +91,62 @@ def test_chat_completions_schema_rules_without_responses():
 
 
 @pytest.mark.parametrize(
-    ("source_credentials", "expected_tool_fields"),
+    ("setting", "enabled", "expected_tools"),
     [
-        pytest.param({}, {}, id="legacy-model-without-sources"),
-        ({"web_search_sources": "doubao"}, {"sources": ["doubao"]}),
-        ({"web_search_sources": " toutiao, ,douyin "}, {"sources": ["toutiao", "douyin"]}),
+        (None, True, [{"type": "web_search"}]),
+        ("", True, [{"type": "web_search"}]),
+        (" ,  ", True, [{"type": "web_search"}]),
+        ("doubao", True, [{"type": "web_search", "sources": ["doubao"]}]),
+        (" toutiao, ,douyin ", True, [{"type": "web_search", "sources": ["toutiao", "douyin"]}]),
+        ("doubao", False, None),
     ],
 )
-def test_invoke_routes_to_responses_api(source_credentials, expected_tool_fields):
+def test_responses_web_search_request(setting, enabled, expected_tools):
     model = OpenAILargeLanguageModel(model_schemas=[])
-    prompt_messages = [
-        SystemPromptMessage(content="You are a helpful assistant."),
-        UserPromptMessage(content="Hello"),
-    ]
     creds = {
         "api_type": "responses",
-        "endpoint_url": "https://api.openai.com/v1",
+        "endpoint_url": "https://gateway.example/api/v3",
         "api_key": "sk-test",
         "mode": "chat",
-        **source_credentials,
     }
-    params = {
-        "web_search": True,
-        "web_search_allowed_domains": "openai.com",
-    }
+    if setting is not None:
+        creds["web_search_sources"] = setting
 
-    mock_client = MagicMock()
-    mock_response = SimpleNamespace(status="completed")
-    mock_response.output = [SimpleNamespace(type="message", content="Hello! How can I help you today?")]
-    mock_response.usage = MagicMock(input_tokens=10, output_tokens=12)
-    mock_client.responses.create.return_value = mock_response
+    # Check the serialized request because sources is a provider extension.
+    sent = []
 
-    with patch.object(model, "_create_openai_client", return_value=mock_client):
-        result = model._invoke(
-            model="gpt-5",
+    def respond(request):
+        sent.append(request)
+        return httpx.Response(
+            200,
+            json={
+                "status": "completed",
+                "output": [{"type": "message", "content": [{"type": "output_text", "text": "Hi"}]}],
+                "usage": {"input_tokens": 10, "output_tokens": 12},
+            },
+        )
+
+    with (
+        httpx.Client(transport=httpx.MockTransport(respond)) as http,
+        patch("models.llm.llm.OpenAI", partial(OpenAI, http_client=http)),
+    ):
+        [chunk] = model.invoke(
+            model="test-model",
             credentials=creds,
-            prompt_messages=prompt_messages,
-            model_parameters=params,
+            prompt_messages=[
+                SystemPromptMessage(content="You are a helpful assistant."),
+                UserPromptMessage(content="Hello"),
+            ],
+            model_parameters={"web_search": enabled},
             stream=False,
         )
 
-    assert mock_client.responses.create.called
-    call_kwargs = mock_client.responses.create.call_args[1]
-    assert call_kwargs["model"] == "gpt-5"
-    assert call_kwargs["tools"] == [
-        {
-            "type": "web_search",
-            "filters": {"allowed_domains": ["openai.com"]},
-            **expected_tool_fields,
-        }
-    ]
-    assert result.message.content == "Hello! How can I help you today?"
+    [request] = sent
+    assert request.url.path == "/api/v3/responses"
+    body = json.loads(request.content)
+    assert body["model"] == "test-model"
+    assert body.get("tools") == expected_tools
+    assert chunk.delta.message.content == "Hi"
 
 
 def test_adapt_schema_for_structured_outputs():

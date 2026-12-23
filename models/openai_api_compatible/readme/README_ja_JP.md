@@ -23,6 +23,15 @@
 
 ![](./_assets/openai_api_compatible-01.png)
 
+## ウェブ検索の情報源
+
+プロバイダーの Responses API が `tools[].sources` に対応している場合のみ、「Web search sources」に情報源の ID を入力します。
+複数の情報源を指定できる場合は、ID を半角カンマで区切ります。
+
+[Doubao Search Custom](https://docs.volcengine.com/docs/ark/web-search?lang=zh) を使うには、まず Volcengine Ark のコンソールでサービスを有効にします。
+Dify のモデル設定で「Responses API」を選び、「Web search sources」に `doubao` だけを入力します。
+モデルを保存し、LLM ノードで「Web Search」を有効にします。
+
 ## プロンプトキャッシュ
 
 チャットモードで Chat Completions API を使う場合は、ゲートウェイがトップレベルの `cache_control` に対応しているときだけ「Prompt Cache」を有効にします。
