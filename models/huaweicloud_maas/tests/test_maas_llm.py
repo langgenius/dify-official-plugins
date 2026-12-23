@@ -26,7 +26,7 @@ RETIRED_PRESETS = (
     "deepseek-v4-flash",
     "glm-5.1",
 )
-SWITCHABLE = (PANGU, DEEPSEEK, "glm-5.2", "glm-5.2-arkts-spark")
+SWITCHABLE = (PANGU, DEEPSEEK, "glm-5.2", "glm.5.2-arkts-spark")
 PUBLIC_V2 = "https://api.modelarts-maas.com/v2"
 CUSTOM = "https://example.invalid/v2"
 

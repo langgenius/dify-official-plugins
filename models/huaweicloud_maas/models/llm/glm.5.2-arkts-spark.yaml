@@ -1,6 +1,6 @@
-model: glm-5.2-arkts-spark
+model: glm.5.2-arkts-spark
 label:
-  en_US: GLM-5.2-ArkTS-SPARK
+  en_US: glm.5.2-arkts-spark
 model_type: llm
 features:
   - agent-thought

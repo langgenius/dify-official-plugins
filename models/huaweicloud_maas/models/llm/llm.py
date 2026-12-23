@@ -21,7 +21,7 @@ class HuaweiCloudMaasLargeLanguageModel(OAICompatLargeLanguageModel):
 
     # The public v2 Chat API uses a boolean inside chat_template_kwargs.
     _V2_THINKING_MODELS = frozenset(
-        {"openpangu-2.1-pro", "glm-5.2", "glm-5.2-arkts-spark", "deepseek-v4.1-flash-1017"}
+        {"openpangu-2.1-pro", "glm-5.2", "glm.5.2-arkts-spark", "deepseek-v4.1-flash-1017"}
     )
 
     # Custom deployments can still use IDs retired from the public preset catalog.
@@ -30,7 +30,7 @@ class HuaweiCloudMaasLargeLanguageModel(OAICompatLargeLanguageModel):
         "qwen3-30b-a3b": _THINKING_PATH_VLLM,
         "glm-5.1": _THINKING_PATH_XDS,
         "glm-5.2": _THINKING_PATH_XDS,
-        "glm-5.2-arkts-spark": _THINKING_PATH_XDS,
+        "glm.5.2-arkts-spark": _THINKING_PATH_XDS,
         "glm-5.3": _THINKING_PATH_XDS,
         "kimi-k2.6": _THINKING_PATH_XDS,
         "deepseek-v4-flash": _THINKING_PATH_XDS,
