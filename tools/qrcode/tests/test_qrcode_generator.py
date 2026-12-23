@@ -100,3 +100,25 @@ def test_plain_qrcode(tool: Tool, error_correction: str) -> None:
     with Image.open(io.BytesIO(messages[0].message.blob)) as qr:
         assert qr.format == "PNG"
         qr.load()
+
+
+@pytest.mark.parametrize(
+    ("filename", "expected"),
+    [
+        ("ticket", "ticket.png"),
+        ("票据.v2", "票据.v2.png"),
+        ("ticket.PNG", "ticket.PNG"),
+    ],
+)
+def test_output_filename(tool: Tool, filename: str, expected: str) -> None:
+    messages = list(
+        tool.invoke(
+            {
+                "content": "hello",
+                "border": 2,
+                "error_correction": "M",
+                "output_filename": filename,
+            }
+        )
+    )
+    assert messages[0].meta == {"mime_type": "image/png", "filename": expected}
