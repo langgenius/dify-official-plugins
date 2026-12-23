@@ -850,6 +850,15 @@ class OpenAILargeLanguageModel(OAICompatLargeLanguageModel):
         if stream and include_usage and "stream_options" not in model_parameters:
             model_parameters["stream_options"] = {"include_usage": True}
 
+        # Only opt in on gateways that accept top-level cache_control on Chat Completions.
+        is_chat = credentials.get("mode") == LLMMode.CHAT.value
+        prompt_cache = credentials.get("prompt_cache")
+        if is_chat and prompt_cache in ("auto", "auto_1h"):
+            cache_control = {"type": "ephemeral"}
+            if prompt_cache == "auto_1h":
+                cache_control["ttl"] = "1h"
+            model_parameters.setdefault("cache_control", cache_control)
+
         result = super()._invoke(
             model, credentials, prompt_messages, model_parameters, tools, stop, stream, user
         )
@@ -857,7 +866,6 @@ class OpenAILargeLanguageModel(OAICompatLargeLanguageModel):
         # Chat templates such as Qwen3.5's prefill `<think>\n` in the prompt, so the model
         # output starts with reasoning and only contains the closing tag. This can happen
         # even when thinking is disabled here, because strict mode does not send the switch.
-        is_chat = credentials.get("mode") == LLMMode.CHAT.value
         if is_chat and not stream:
             result = self._restore_prefilled_think_tag(result)
 
