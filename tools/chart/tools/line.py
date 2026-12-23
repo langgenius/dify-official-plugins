@@ -28,12 +28,11 @@ class LinearChartTool(Tool):
             yield self.create_text_message("Please input valid numbers separated by ';'")
             return
         (flg, ax) = plt.subplots(figsize=(10, 8))
+        # Plot by position so repeated labels cannot collapse distinct points.
+        ax.plot(data)
         if axis:
             axis = [label[:10] + "..." if len(label) > 10 else label for label in axis]
-            ax.set_xticklabels(axis, rotation=45, ha="right")
-            ax.plot(axis, data)
-        else:
-            ax.plot(data)
+            ax.set_xticks(range(len(data)), labels=axis, rotation=45, ha="right")
         buf = io.BytesIO()
         flg.savefig(buf, format="png")
         buf.seek(0)
