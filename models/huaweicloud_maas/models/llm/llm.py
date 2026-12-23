@@ -10,6 +10,8 @@ from dify_plugin.entities.model.message import (
     PromptMessageTool,
 )
 
+from maas_credentials import validate_maas_credentials
+
 
 class HuaweiCloudMaasLargeLanguageModel(OAICompatLargeLanguageModel):
     _BASE_URL_V2 = "https://api.modelarts-maas.com/v2"
@@ -103,8 +105,7 @@ class HuaweiCloudMaasLargeLanguageModel(OAICompatLargeLanguageModel):
         model_parameters["reasoning_effort"] = reasoning_effort
 
     def validate_credentials(self, model: str, credentials: dict) -> None:
-        self._add_custom_parameters(model, credentials)
-        super().validate_credentials(model, credentials)
+        validate_maas_credentials(credentials)
 
     def _add_custom_parameters(self, model: str, credentials: dict) -> None:
         credentials["mode"] = "chat"

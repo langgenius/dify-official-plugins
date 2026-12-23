@@ -8,10 +8,12 @@ from unittest.mock import Mock, patch
 import httpx
 import yaml
 from dify_plugin import OAICompatLargeLanguageModel
-from dify_plugin.entities.model import ModelFeature, ModelType
+from dify_plugin.entities.model import ModelFeature
 from dify_plugin.errors.model import CredentialsValidateFailedError
 
 from models.llm.llm import HuaweiCloudMaasLargeLanguageModel
+from models.rerank.rerank import HuaweiCloudMaasRerankModel
+from models.text_embedding.text_embedding import HuaweiCloudMaasTextEmbeddingModel
 from provider.maas import HuaweiCloudMaasProvider
 
 LLM_DIR = Path(__file__).resolve().parents[1] / "models" / "llm"
@@ -67,18 +69,6 @@ class TestMaaS(TestCase):
                 self.assertEqual(credentials["endpoint_url"], CUSTOM)
                 self.assertNotIn("function_calling_type", credentials)
                 self.assertEqual(params, {"thinking": {"type": "disabled"}})
-
-    def test_legacy_model_validation(self):
-        llm = object.__new__(HuaweiCloudMaasLargeLanguageModel)
-        for model in RETIRED_PRESETS:
-            with self.subTest(model=model), patch.object(
-                OAICompatLargeLanguageModel, "validate_credentials"
-            ) as validate:
-                llm.validate_credentials(model, {"maas_base_url": CUSTOM})
-                validate.assert_called_once_with(
-                    model,
-                    {"maas_base_url": CUSTOM, "endpoint_url": CUSTOM, "mode": "chat"},
-                )
 
     def test_preset(self):
         positions = yaml.safe_load((LLM_DIR / "_position.yaml").read_text())
@@ -180,7 +170,7 @@ class TestMaaS(TestCase):
 class TestProviderValidation(TestCase):
     def setUp(self):
         self.provider = Mock()
-        self.get = self.enterContext(patch("provider.maas.httpx.get"))
+        self.get = self.enterContext(patch("httpx.get"))
 
     def validate(self, **credentials):
         HuaweiCloudMaasProvider.validate_provider_credentials(self.provider, credentials)
@@ -211,15 +201,34 @@ class TestProviderValidation(TestCase):
                 self.validate(api_key="test-only")
         self.assertEqual(self.get.call_count, 2)
 
-    def test_custom_validation_stays_on_custom_endpoint(self):
-        credentials = {"maas_base_url": CUSTOM, "api_key": "test-only"}
-        validate = self.provider.get_model_instance.return_value.validate_credentials
-        validate.side_effect = CredentialsValidateFailedError("custom access denied")
-        with self.assertRaisesRegex(CredentialsValidateFailedError, "custom access denied"):
-            self.validate(**credentials)
-        self.provider.get_model_instance.assert_called_once_with(ModelType.LLM)
-        validate.assert_called_once_with(model="openpangu-2.0-flash", credentials=credentials)
-        self.get.assert_not_called()
+    def test_custom_provider_does_not_fall_back_to_inference(self):
+        self.get.return_value = httpx.Response(404)
+        with self.assertRaisesRegex(CredentialsValidateFailedError, "404"):
+            self.validate(maas_base_url=CUSTOM + "/", api_key="test-only")
+        self.get.assert_called_once()
+        self.assertEqual(self.get.call_args.args[0], CUSTOM + "/models")
+
+    def test_model_credentials_only_list_models(self):
+        self.get.return_value = httpx.Response(200, json={"object": "list", "data": []})
+        classes = (
+            HuaweiCloudMaasLargeLanguageModel,
+            HuaweiCloudMaasTextEmbeddingModel,
+            HuaweiCloudMaasRerankModel,
+        )
+        for cls, endpoint in product(classes, (None, CUSTOM + "/")):
+            with self.subTest(cls=cls, endpoint=endpoint), patch.object(cls, "_invoke") as invoke:
+                self.get.reset_mock()
+                credentials = {"api_key": "test-only"}
+                if endpoint:
+                    credentials["maas_base_url"] = endpoint
+                object.__new__(cls).validate_credentials("custom-model", credentials)
+                invoke.assert_not_called()
+                self.get.assert_called_once_with(
+                    (endpoint or PUBLIC_V2).rstrip("/") + "/models",
+                    headers={"Authorization": "Bearer test-only"},
+                    timeout=10.0,
+                    follow_redirects=False,
+                )
 
     def test_missing_key(self):
         for key in (None, "", "  "):
