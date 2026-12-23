@@ -30,6 +30,7 @@ def _load(name):
         ("gemini-4-carbon", "4.00", "20.00", "Medium", ["Low", "Medium", "High"]),
         ("gemini-4-neon", "3.00", "15.00", "High", ["Low", "Medium", "High", "Xhigh"]),
         ("gemini-4-hydrogen", "1.50", "7.50", "High", ["Low", "Medium", "High", "Xhigh"]),
+        ("gemini-helium", "1.50", "7.50", "High", ["Minimal", "Low", "Medium", "High", "Xhigh"]),
     ],
 )
 def test_gemini_4_schema(model, price_in, price_out, thinking_default, thinking_options):
@@ -99,6 +100,43 @@ def test_gemini_4_neon_xhigh_goes_on_the_wire(monkeypatch):
     assert config.thinking_config.include_thoughts is True
     extra_body = config.http_options.extra_body
     assert extra_body["generationConfig"]["thinkingConfig"]["thinkingLevel"] == "XHIGH"
+
+
+def test_helium_xhigh_on_wire_sampling_stripped_and_routing(monkeypatch):
+    # Helium (gemini-helium) is Gemini 4-family despite no "4" prefix:
+    # sampling + thinking_budget must be stripped, Xhigh goes via
+    # extra_body, and a non-us configured location falls back to global
+    # (Helium has no eu multi-region endpoint).
+    create, config = _capture_config(
+        monkeypatch,
+        "gemini-helium",
+        {
+            "temperature": 0.7,
+            "thinking_budget": 1024,
+            "thinking_level": "Xhigh",
+            "include_thoughts": True,
+            "max_output_tokens": 65536,
+        },
+    )
+    assert create.call_args.kwargs["location"] == "global"
+    assert config.temperature is None
+    assert config.thinking_config.thinking_budget is None
+    assert config.thinking_config.thinking_level is None
+    extra_body = config.http_options.extra_body
+    assert extra_body["generationConfig"]["thinkingConfig"]["thinkingLevel"] == "XHIGH"
+
+
+def test_helium_location_fallbacks():
+    instance = llm.VertexAiLargeLanguageModel([])
+    loc = instance._gemini_location
+    assert loc("gemini-helium", {"vertex_location": "eu"}) == "global"
+    assert loc("gemini-helium", {"vertex_location": "us"}) == "us"
+    assert loc("gemini-helium", {"vertex_location": "global"}) == "global"
+    assert loc("gemini-helium", {"vertex_location": "europe-west4"}) == "global"
+    # Hydrogen keeps honoring eu (contrast case).
+    assert loc("gemini-4-hydrogen", {"vertex_location": "eu"}) == "eu"
+    assert "gemini-helium" in llm.NO_SAMPLING_MODELS
+    assert "gemini-helium" in llm.GEMINI_4_MODELS
 
 
 def test_nano_banana_21_keeps_thinking_and_strips_sampling(monkeypatch):

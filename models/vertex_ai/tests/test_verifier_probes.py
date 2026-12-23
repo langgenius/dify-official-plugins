@@ -218,7 +218,7 @@ def test_gemini_4_thinking_budget_is_not_forwarded(monkeypatch):
 
 @pytest.mark.parametrize(
     ("model_name", "should_set_xhigh"),
-    [("gemini-4-neon", True), ("gemini-4-carbon", False)],
+    [("gemini-4-neon", True), ("gemini-4-carbon", False), ("gemini-helium", True)],
 )
 def test_xhigh_wire_override_is_limited_to_supported_gemini4_models(
     monkeypatch, model_name, should_set_xhigh
@@ -367,6 +367,7 @@ NEW_LLM_MODELS = [
     "gemini-4-carbon",
     "gemini-4-hydrogen",
     "gemini-4-neon",
+    "gemini-helium",
     "gemini-nano-banana-2.1",
     "gemini-nano-banana-3",
     "muse-ember-1.0",

@@ -58,7 +58,9 @@ from google.oauth2 import service_account
 
 from models.common import decode_service_account_info, map_api_status_error, map_transport_error
 
-GEMINI_4_XHIGH = {"gemini-4-neon", "gemini-4-hydrogen"}
+# gemini-helium is the Gemini 4-family successor to Hydrogen; its model ID
+# carries no "4" prefix, so family membership is by explicit set inclusion.
+GEMINI_4_XHIGH = {"gemini-4-neon", "gemini-4-hydrogen", "gemini-helium"}
 GEMINI_4_MODELS = {"gemini-4-argon", "gemini-4-carbon"} | GEMINI_4_XHIGH
 
 GLOBAL_ONLY_MODELS_DEFAULT = [
@@ -1184,8 +1186,11 @@ class VertexAiLargeLanguageModel(LargeLanguageModel):
     def _gemini_location(self, model: str, credentials: dict) -> str:
         if model in self._get_global_only_models(credentials):
             return "global"
-        if model in GEMINI_4_MODELS and credentials.get("vertex_location") not in {"us", "eu"}:
-            return "global"
+        if model in GEMINI_4_MODELS:
+            # Helium is served only from global/us (no eu multi-region).
+            allowed = {"us"} if model == "gemini-helium" else {"us", "eu"}
+            if credentials.get("vertex_location") not in allowed:
+                return "global"
         if "preview" in model:
             return "us-central1"
         return credentials["vertex_location"]
@@ -1372,7 +1377,7 @@ class VertexAiLargeLanguageModel(LargeLanguageModel):
             # thinking_budget and thinking_level are mutually exclusive
             # Gemini 3/4 use thinking_level, older models use thinking_budget
             if "thinking_budget" in thinking_config and "thinking_level" in thinking_config:
-                if model.startswith(THINKING_LEVEL_PREFIXES):
+                if model.startswith(THINKING_LEVEL_PREFIXES) or model in GEMINI_4_MODELS:
                     thinking_config.pop("thinking_budget", None)
                 else:
                     thinking_config.pop("thinking_level", None)
