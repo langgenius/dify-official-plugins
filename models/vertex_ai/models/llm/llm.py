@@ -1190,9 +1190,10 @@ class VertexAiLargeLanguageModel(LargeLanguageModel):
             # Helium is served only from global/us (no eu multi-region).
             allowed = {"us"} if model == "gemini-helium" else {"us", "eu"}
             if credentials.get("vertex_location") not in allowed:
-                if model == "gemini-helium" and credentials.get("vertex_location") == "eu":
+                if model == "gemini-helium":
                     logger.info(
-                        "Model 'gemini-helium' is not served in 'eu'; routing request to 'global'"
+                        "Model 'gemini-helium' is not served in '%s'; routing request to 'global'",
+                        credentials.get("vertex_location"),
                     )
                 return "global"
         if "preview" in model:
