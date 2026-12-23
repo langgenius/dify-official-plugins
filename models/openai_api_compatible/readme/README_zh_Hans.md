@@ -23,6 +23,14 @@
 
 ![](./_assets/openai_api_compatible-01.png)
 
+## 提示词缓存
+
+选择「对话」和「Chat Completions API」后，只有在网关支持顶层 `cache_control` 字段时才启用「提示词缓存」。
+例如，[通过 OpenRouter 调用 Claude](https://openrouter.ai/docs/guides/best-practices/prompt-caching#anthropic-claude) 时，多轮请求可以复用足够长且相同的提示词前缀。
+连续请求建议先选 5 分钟。
+如果多轮请求间隔较长，可以选 1 小时，但缓存写入费用较高。
+通过 Dify API 保存模型凭据时，请同时传入 `mode=chat`、`api_type=chat_completions`，并将 `prompt_cache` 设为 `auto`（5 分钟）或 `auto_1h`（1 小时）。
+
 ## 请求元数据
 
 「启用请求元数据」为可选功能，默认关闭。设为「已启用」后，每个 LLM 请求都会带上两个请求头：

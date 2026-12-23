@@ -23,6 +23,14 @@
 
 ![](./_assets/openai_api_compatible-01.png)
 
+## プロンプトキャッシュ
+
+チャットモードで Chat Completions API を使う場合は、ゲートウェイがトップレベルの `cache_control` に対応しているときだけ「Prompt Cache」を有効にします。
+例えば、[OpenRouter 経由で Claude を使う場合](https://openrouter.ai/docs/guides/best-practices/prompt-caching#anthropic-claude)、プロンプトの先頭に十分な長さの共通部分があれば、次のリクエストで再利用できます。
+短い間隔でリクエストを送る場合は、まず 5 分を選んでください。
+間隔が長い場合は 1 時間を選べますが、キャッシュへの書き込み料金が高くなります。
+Dify API でモデルの認証情報を保存する際は、`mode=chat` と `api_type=chat_completions` を指定し、`prompt_cache` に `auto`（5 分）または `auto_1h`（1 時間）を設定してください。
+
 ## リクエストメタデータ
 
 「リクエストメタデータを有効化」は任意の設定で、既定では無効です。「有効」にすると、各 LLM リクエストに次の 2 つのヘッダーが付与されます。
