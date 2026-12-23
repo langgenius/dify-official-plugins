@@ -21,7 +21,7 @@ Select **Vertex AI | Google Cloud Platform** as the model provider in Dify, choo
 ### Gemini 4
 
 [Argon, Carbon, Neon and Hydrogen](https://docs.cloud.google.com/gemini/platform/models/model-versions) use the configured `us` or `eu` multi-region endpoint unless listed under **Global-only Models**.
-Gemini Helium (`gemini-helium`) is served from global/`us` only — configuring `eu` falls back to the global endpoint.
+Gemini Helium (`gemini-helium`) is served from global/`us` only — configuring `eu` falls back to the global endpoint (a log line records the fallback). The global endpoint does not guarantee data residency or in-region processing, so choose `us` if processing location matters to you.
 Other locations use the global endpoint.
 The catalog shows [standard global rates](https://cloud.google.com/model-garden/pricing). Usage estimates add 10% for the two multi-regions.
 The default output budget is 65,536 tokens, including thinking.
