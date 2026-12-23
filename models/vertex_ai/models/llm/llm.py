@@ -1190,6 +1190,10 @@ class VertexAiLargeLanguageModel(LargeLanguageModel):
             # Helium is served only from global/us (no eu multi-region).
             allowed = {"us"} if model == "gemini-helium" else {"us", "eu"}
             if credentials.get("vertex_location") not in allowed:
+                if model == "gemini-helium" and credentials.get("vertex_location") == "eu":
+                    logger.info(
+                        "Model 'gemini-helium' is not served in 'eu'; routing request to 'global'"
+                    )
                 return "global"
         if "preview" in model:
             return "us-central1"
@@ -1364,6 +1368,18 @@ class VertexAiLargeLanguageModel(LargeLanguageModel):
                         extra_body={
                             "generationConfig": {
                                 "thinkingConfig": {"thinkingLevel": "XHIGH"}
+                            }
+                        }
+                    )
+                    thinking_config.pop("thinking_level", None)
+                elif thinking_level_str == "Minimal" and "Minimal" not in level_map:
+                    # SDKs at the declared floor may lack the MINIMAL enum
+                    # member; send the documented thinkingLevel on the wire
+                    # instead of silently dropping the requested level.
+                    config_kwargs["http_options"] = types.HttpOptions(
+                        extra_body={
+                            "generationConfig": {
+                                "thinkingConfig": {"thinkingLevel": "MINIMAL"}
                             }
                         }
                     )

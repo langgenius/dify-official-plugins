@@ -139,6 +139,98 @@ def test_helium_location_fallbacks():
     assert "gemini-helium" in llm.GEMINI_4_MODELS
 
 
+def test_helium_minimal_thinking_level_maps_to_enum(monkeypatch):
+    _, config = _capture_config(
+        monkeypatch,
+        "gemini-helium",
+        {"thinking_level": "Minimal", "include_thoughts": True, "max_output_tokens": 65536},
+    )
+    assert config.thinking_config.thinking_level == types.ThinkingLevel.MINIMAL
+
+
+def test_helium_minimal_wire_fallback_without_enum(monkeypatch):
+    # SDKs at the declared floor (google-genai>=2.30.1) may lack the
+    # MINIMAL enum member: the level must travel via extra_body instead
+    # of being silently dropped to the server-side default.
+    class FakeThinkingLevel:
+        LOW = types.ThinkingLevel.LOW
+        MEDIUM = types.ThinkingLevel.MEDIUM
+        HIGH = types.ThinkingLevel.HIGH
+
+    monkeypatch.setattr(llm.types, "ThinkingLevel", FakeThinkingLevel)
+    _, config = _capture_config(
+        monkeypatch,
+        "gemini-helium",
+        {"thinking_level": "Minimal", "include_thoughts": True, "max_output_tokens": 65536},
+    )
+    assert config.thinking_config.thinking_level is None
+    extra_body = config.http_options.extra_body
+    assert extra_body["generationConfig"]["thinkingConfig"]["thinkingLevel"] == "MINIMAL"
+
+
+def test_helium_generate_content_routing_and_pricing(monkeypatch):
+    # End-to-end (mock transport): eu config falls back to global, Minimal
+    # reaches the wire, sampling/budget are stripped, and global pricing
+    # ($1.50/$7.50) applies with the 95% cached-content discount.
+    name = "gemini-helium"
+    path = Path(__file__).parents[1] / f"models/llm/{name}.yaml"
+    schema = AIModelEntity(**yaml.safe_load(path.read_text()))
+    model = llm.VertexAiLargeLanguageModel([schema])
+
+    def respond(request):
+        assert f"/locations/global/publishers/google/models/{name}:" in request.url.path
+        body = json.loads(request.content)
+        config = body["generationConfig"]
+        thinking = config["thinkingConfig"]
+        assert thinking.get("thinkingLevel", thinking.get("thinking_level")) == "MINIMAL"
+        assert "temperature" not in config
+        assert "thinkingBudget" not in thinking and "thinking_budget" not in thinking
+        return httpx.Response(
+            200,
+            json={
+                "candidates": [
+                    {
+                        "content": {"role": "model", "parts": [{"text": "Hi"}]},
+                        "finishReason": "STOP",
+                    }
+                ],
+                "usageMetadata": {
+                    "promptTokenCount": 100,
+                    "cachedContentTokenCount": 20,
+                    "candidatesTokenCount": 8,
+                    "thoughtsTokenCount": 2,
+                },
+            },
+        )
+
+    create = llm.genai.Client
+
+    def client(**kwargs):
+        return create(
+            **kwargs,
+            credentials=Credentials(token="test"),
+            http_options=types.HttpOptions(client_args={"transport": httpx.MockTransport(respond)}),
+        )
+
+    monkeypatch.setattr(llm.genai, "Client", client)
+    result = model._generate(
+        name,
+        {"vertex_project_id": "test-project", "vertex_location": "eu"},
+        [UserPromptMessage(content="Hello")],
+        {
+            "thinking_level": "Minimal",
+            "include_thoughts": True,
+            "max_output_tokens": 131072,
+            "temperature": 0.8,
+            "thinking_budget": 200,
+        },
+        stream=False,
+    )
+    assert result.message.content == "Hi"
+    assert result.usage.prompt_price == Decimal("1.50") * 81 / 1_000_000
+    assert result.usage.completion_price == Decimal("7.50") * 10 / 1_000_000
+
+
 def test_nano_banana_21_keeps_thinking_and_strips_sampling(monkeypatch):
     _, config = _capture_config(
         monkeypatch,
