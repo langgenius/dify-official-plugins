@@ -205,10 +205,13 @@ def test_schema_prompt_precedes_system_content_list(mode):
 
 
 @pytest.mark.parametrize("serialized", [True, False])
-def test_native_with_prompt_responses_request_shows_enforced_schema(serialized):
+@pytest.mark.parametrize(
+    "json_schema",
+    [{"name": "review", "schema": SCHEMA}, {**SCHEMA, "schema": None}],
+    ids=["wrapper", "bare-with-null-schema"],
+)
+def test_native_with_prompt_responses_request_shows_enforced_schema(json_schema, serialized):
     model = OpenAILargeLanguageModel(model_schemas=[])
-    schema = {**SCHEMA, "required": []}
-    json_schema = {"name": "review", "schema": schema}
     with (
         patch.object(model, "_create_openai_client") as create_client,
         patch.object(model, "_handle_responses_response"),
@@ -254,6 +257,42 @@ def test_native_with_prompt_completion_request_keeps_user_prompt():
     assert body["response_format"]["type"] == "json_schema"
     assert json.dumps(SCHEMA, ensure_ascii=False) in body["prompt"]
     assert body["prompt"].endswith("Rate this review.")
+
+
+@pytest.mark.parametrize(
+    "overrides", [{}, {"api_type": "responses"}, {"mode": "completion"}], ids=str
+)
+@pytest.mark.parametrize(
+    "prompt_messages",
+    [
+        [UserPromptMessage(content="Rate this review.")],
+        [SystemPromptMessage(content="You are helpful.")],
+    ],
+    ids=["user", "system"],
+)
+def test_native_with_prompt_does_not_modify_caller_messages(overrides, prompt_messages):
+    model = OpenAILargeLanguageModel(model_schemas=[])
+    original = [message.model_copy(deep=True) for message in prompt_messages]
+    with (
+        patch("requests.post") as post,
+        patch.object(model, "_create_openai_client"),
+        patch.object(model, "_handle_responses_response"),
+        patch.object(model, "_handle_generate_response"),
+    ):
+        post.return_value.status_code = 200
+        model._invoke(
+            model="test-model",
+            credentials={
+                **BASE_CREDENTIALS,
+                **overrides,
+                "structured_output_support": "native_with_prompt",
+            },
+            prompt_messages=prompt_messages,
+            model_parameters={"response_format": "json_schema", "json_schema": json.dumps(SCHEMA)},
+            stream=False,
+        )
+
+    assert prompt_messages == original
 
 
 @pytest.mark.parametrize("mode", ["supported", "native", "native_with_prompt"])
