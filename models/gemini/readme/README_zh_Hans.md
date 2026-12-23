@@ -7,19 +7,20 @@ Gemini 是 Google 推出的多模态 AI 模型系列,旨在处理和生成各种
 
 ## Gemini 4
 
-Carbon、Neon 和 Hydrogen 支持文本、图像、音频、视频和 PDF 输入。
+Carbon、Neon、Hydrogen 和 Helium 支持文本、图像、音频、视频和 PDF 输入。
 插件还支持 [Microsoft Office 和 OpenDocument 附件](#文件处理)。
-三个模型都支持文本输出、函数调用、结构化输出、Google 搜索、URL 上下文和代码执行。
+四个模型都支持文本输出、函数调用、结构化输出、Google 搜索、URL 上下文和代码执行。
 Carbon 和 Neon 需要启用付费的 API 密钥。
 输入、思考与输出共用 1,048,576 token 的上下文。
 输出上限默认为 65,536，提高上限后 SDK 会在剩余上下文内自动续写。
-单次 API 请求的超时为 15 分钟。
+Gemini 4 模型单次 API 请求的超时为 20 分钟（图像模型为 15 分钟）。
 
 | 模型 | 默认思考等级 | 其他等级 | 每百万输入 / 输出 token 的标准价（美元） |
 | --- | --- | --- | --- |
 | Carbon | Medium | Low、High | 4 / 20 |
 | Neon | High | Low、Medium、Xhigh | 3 / 15 |
 | Hydrogen | High | Low、Medium、Xhigh | 1.50 / 7.50 |
+| Helium | High | Minimal、Low、Medium、Xhigh | 1.50 / 7.50 |
 
 `gemini-4-argon` 已弃用。Google 会将使用此 ID 的请求转发到 `gemini-4-carbon`，并按 Carbon 的价格计费。
 

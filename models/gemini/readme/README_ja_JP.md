@@ -7,19 +7,20 @@ Geminiは、Googleが提供するマルチモーダルAIモデルファミリー
 
 ## Gemini 4
 
-Carbon、Neon、Hydrogen はテキスト、画像、音声、動画、PDF を入力できます。
+Carbon、Neon、Hydrogen、Helium はテキスト、画像、音声、動画、PDF を入力できます。
 プラグインは [Microsoft Office と OpenDocument の添付ファイル](#ファイルの取り扱い)にも対応しています。
-3 モデルともテキスト出力、関数呼び出し、構造化出力、Google 検索、URL コンテキスト、コード実行に対応します。
+4 モデルともテキスト出力、関数呼び出し、構造化出力、Google 検索、URL コンテキスト、コード実行に対応します。
 Carbon、Neon には有料の API キーが必要です。
 入力、思考、出力を合わせて 1,048,576 トークンまで利用できます。
 出力上限の初期値は 65,536 です。上限を引き上げると、SDK は残りのコンテキストの範囲内で生成を自動的に継続します。
-API リクエストごとのタイムアウトは 15 分です。
+Gemini 4 モデルの API リクエストごとのタイムアウトは 20 分です（画像モデルは 15 分）。
 
 | モデル | 思考レベルの初期値 | その他のレベル | 100 万トークン当たりの標準料金（入力 / 出力、米ドル） |
 | --- | --- | --- | --- |
 | Carbon | Medium | Low、High | 4 / 20 |
 | Neon | High | Low、Medium、Xhigh | 3 / 15 |
 | Hydrogen | High | Low、Medium、Xhigh | 1.50 / 7.50 |
+| Helium | High | Minimal、Low、Medium、Xhigh | 1.50 / 7.50 |
 
 `gemini-4-argon` は非推奨です。Google はこの ID へのリクエストを `gemini-4-carbon` に転送し、Carbon の料金を適用します。
 

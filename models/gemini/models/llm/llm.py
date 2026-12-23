@@ -68,11 +68,14 @@ IMAGE_MODELS_WITHOUT_THINKING_CONFIG = (
     "gemini-3-pro-image-preview",
 )
 IMAGE_GENERATION_MODELS = {*IMAGE_MODELS_WITHOUT_THINKING_CONFIG, *IMAGE_OUTPUT_RATES}
+# gemini-helium is the Gemini 4-family successor to Hydrogen; its model ID
+# carries no "4" prefix, so family membership is by explicit inclusion.
 GEMINI_4_MODELS = {
     "gemini-4-argon",
     "gemini-4-carbon",
     "gemini-4-hydrogen",
     "gemini-4-neon",
+    "gemini-helium",
 }
 FLASH_ALIASES = {"gemini-flash-latest", "gemini-flash-lite-latest"}
 NO_SAMPLING_OR_PREFILL_MODELS = GEMINI_4_MODELS | FLASH_PROMO_MODELS | FLASH_ALIASES | {
@@ -524,6 +527,7 @@ class GoogleLargeLanguageModel(LargeLanguageModel):
             if thinking_level == "Xhigh" and model_name in {
                 "gemini-4-hydrogen",
                 "gemini-4-neon",
+                "gemini-helium",
             }:
                 # The 2.x SDK predates XHIGH. Set the documented field on the wire.
                 config.http_options = types.HttpOptions(
@@ -1488,8 +1492,14 @@ class GoogleLargeLanguageModel(LargeLanguageModel):
             api_key=credentials["google_api_key"],
             http_options=types.HttpOptions(
                 base_url=credentials.get("google_base_url", None),
-                # High-resolution images and Gemini 4 reasoning can take several minutes.
-                timeout=900_000 if model in GEMINI_4_MODELS or model in IMAGE_OUTPUT_RATES else None,
+                # High-resolution images and Gemini 4 long-decode reasoning can
+                # take several minutes per hop; Google recommends a 20-minute
+                # read timeout for Gemini 4 long decode.
+                timeout=(
+                    1_200_000 if model in GEMINI_4_MODELS
+                    else 900_000 if model in IMAGE_OUTPUT_RATES
+                    else None
+                ),
             ),
         )
 

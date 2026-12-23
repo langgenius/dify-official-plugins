@@ -41,6 +41,7 @@ def llm():
         ("gemini-4-carbon", "High"),
         ("gemini-4-hydrogen", "Xhigh"),
         ("gemini-4-neon", "Xhigh"),
+        ("gemini-helium", "Xhigh"),
     ],
 )
 def test_structured_output_with_tools_uses_generate_content(
@@ -111,7 +112,7 @@ def test_structured_output_with_tools_uses_generate_content(
     }.get(tool, tool)
     assert getattr(config.tools[0], tool_field) is not None
     http_options = constructor.call_args.kwargs["http_options"]
-    assert http_options.timeout == 900_000
+    assert http_options.timeout == 1_200_000
     assert http_options.base_url == "https://example.com"
     client.interactions.create.assert_not_called()
 
@@ -124,6 +125,7 @@ def test_structured_output_with_tools_uses_generate_content(
         ("gemini-4-carbon", "0.000424"),
         ("gemini-4-hydrogen", "0.000159"),
         ("gemini-4-neon", "0.000318"),
+        ("gemini-helium", "0.000159"),
     ],
 )
 def test_sdk_continuation_preserves_text_and_billed_usage(stream, model, price):
