@@ -1,0 +1,15 @@
+identity:
+  name: klingai_sign_out
+  author: langgenius
+  label:
+    en_US: Sign Out of Kling AI
+    zh_Hans: 退出可灵 AI 登录
+description:
+  human:
+    en_US: "Each user signs in mode only: clear the current chat user's stored Kling AI OAuth session"
+    zh_Hans: 仅限“每个用户自己登录”模式：清除当前对话用户保存的可灵 AI OAuth 登录会话
+  llm: Sign the current chat user out of Kling AI (clear their stored OAuth token so they can switch accounts or re-authorize). Use only when the user asks to sign out or switch Kling AI accounts.
+parameters: []
+extra:
+  python:
+    source: tools/klingai_sign_out.py
