@@ -1,3 +1,4 @@
+import codecs
 import io
 import logging
 from collections.abc import Generator
@@ -15,6 +16,12 @@ logger = logging.getLogger(__name__)
 def _read_csv(blob: bytes) -> pd.DataFrame:
     # Keep leading zeros, literal NA values and empty fields as text.
     read_csv = partial(pd.read_csv, dtype=str, keep_default_na=False)
+    # The UTF-32 LE marker starts with the UTF-16 LE marker.
+    if blob.startswith((codecs.BOM_UTF32_LE, codecs.BOM_UTF32_BE)):
+        return read_csv(io.BytesIO(blob), encoding="utf-32")
+    if blob.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
+        return read_csv(io.BytesIO(blob), encoding="utf-16")
+
     for encoding in ("utf-8", "gbk"):
         try:
             return read_csv(io.BytesIO(blob), encoding=encoding)
