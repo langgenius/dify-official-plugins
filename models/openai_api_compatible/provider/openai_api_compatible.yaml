@@ -646,13 +646,13 @@ model_credential_schema:
         en_US: >
           For Chat Completions, Compatible includes the schema in the prompt and requests a JSON object.
           Choose Native JSON Schema if your endpoint supports json_schema.
-          Choose Native JSON Schema + Prompt if the endpoint enforces the schema but does not show it to the model, as vLLM does.
+          Choose Native JSON Schema + Prompt if the endpoint enforces the schema but does not show it to the model, as with vLLM and llama.cpp.
           It also includes the schema in the prompt, which uses more input tokens.
           The Responses API uses native JSON Schema in every enabled mode.
         zh_Hans: >
           使用 Chat Completions 时，兼容模式会将 Schema 写入提示词，并请求返回 JSON 对象。
           如果接口支持 json_schema，可选择原生 JSON Schema。
-          如果接口会强制执行 Schema，但不会将其提供给模型（例如 vLLM），可选择原生 JSON Schema + 提示词。
+          如果接口会强制执行 Schema，但不会将其提供给模型（例如 vLLM 和 llama.cpp），可选择原生 JSON Schema + 提示词。
           该模式还会将 Schema 写入提示词，因此会消耗更多输入 Token。
           使用 Responses API 时，所有启用的模式都使用原生 JSON Schema。
       options:
