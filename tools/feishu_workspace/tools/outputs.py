@@ -16,6 +16,7 @@ The existing ``text`` and ``json`` outputs are unchanged; the variables are addi
 import copy
 import functools
 import inspect
+import sys
 from pathlib import Path
 from typing import Any, Callable
 
@@ -32,6 +33,27 @@ def declared_outputs(tool_file: str) -> dict[str, Any]:
     return {name: copy.deepcopy(_EMPTY.get(str(p.get("type", "")).split("[")[0])) for name, p in properties.items()}
 
 
+def tool_file(cls: type) -> str:
+    """
+    Path of the .py file that defines a tool class.
+
+    The plugin runtime imports each tool file without registering it in ``sys.modules``,
+    so ``inspect.getfile(cls)`` raises "is a built-in class" there. The functions defined
+    on the class (unwrapped from decorators) still carry their file name.
+    """
+    module = sys.modules.get(cls.__module__)
+    if getattr(module, "__file__", None):
+        return module.__file__
+    for value in vars(cls).values():
+        func = getattr(value, "__func__", value)
+        if callable(func):
+            func = inspect.unwrap(func)  # @with_outputs wraps _invoke; the original knows the tool's file
+        code = getattr(func, "__code__", None)
+        if code is not None:
+            return code.co_filename
+    return inspect.getfile(cls)
+
+
 def with_outputs(invoke: Callable) -> Callable:
     """Decorate a Tool._invoke so it ends by emitting every variable its output_schema declares."""
     # Per tool class: a shared base class's _invoke still reads the concrete tool's YAML.
@@ -41,7 +63,7 @@ def with_outputs(invoke: Callable) -> Callable:
     def wrapper(self, tool_parameters: dict[str, Any]):
         cls = type(self)
         if cls not in declared_by_class:
-            declared_by_class[cls] = declared_outputs(inspect.getfile(cls))
+            declared_by_class[cls] = declared_outputs(tool_file(cls))
         declared = declared_by_class[cls]
         self._out = {}
         self._signed_in_as = None

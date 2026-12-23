@@ -4,9 +4,32 @@
 
 ## 配置
 
-通过提供核心详细信息（类型、名称、API 密钥、URL）并调整补全、上下文和令牌限制以及流式传输和视觉设置等其他选项来配置 OpenAI-API 兼容模型。完成后保存。
+请逐个添加模型。此插件不会从 `/v1/models` 自动导入模型。
+将供应商目录中的完整 ID 填入「模型名称」，保留 `vendor/chat-model` 这样的命名空间前缀。
+如需使用本地名称，请将上游 ID 填入「API endpoint中的模型名称」。
+按模型实际能力设置上下文长度和支持的功能。
+
+如果网关的两个接口都位于 `/v1` 下，请为两个模型填写相同的 API Base URL。
+
+| 类型 | API Base URL | 插件发送的请求 |
+| --- | --- | --- |
+| 大语言模型（对话） | `https://gateway.example/v1` | `POST /v1/chat/completions` |
+| 文本嵌入 | `https://gateway.example/v1` | `POST /v1/embeddings` |
+
+网关要求的版本前缀只需填写一次。
+插件会自动拼接接口路径，请在基础地址中省略 `/chat/completions` 和 `/embeddings`。
+对话模式要求模型支持 Chat Completions。仅支持 Messages 的模型需要相应的适配器。
+请使用有权访问该模型的密钥。保存配置时的验证请求可能产生费用。
 
 ![](./_assets/openai_api_compatible-01.png)
+
+## 提示词缓存
+
+选择「对话」和「Chat Completions API」后，只有在网关支持顶层 `cache_control` 字段时才启用「提示词缓存」。
+例如，[通过 OpenRouter 调用 Claude](https://openrouter.ai/docs/guides/best-practices/prompt-caching#anthropic-claude) 时，多轮请求可以复用足够长且相同的提示词前缀。
+连续请求建议先选 5 分钟。
+如果多轮请求间隔较长，可以选 1 小时，但缓存写入费用较高。
+通过 Dify API 保存模型凭据时，请同时传入 `mode=chat`、`api_type=chat_completions`，并将 `prompt_cache` 设为 `auto`（5 分钟）或 `auto_1h`（1 小时）。
 
 ## 请求元数据
 
@@ -18,11 +41,3 @@
 | `x-dify-user-id` | 传入模型的 Dify 终端用户 ID |
 
 网关或自建代理可据此按应用归集流量与消费。只有在 Dify 应用内调用时才会带上应用 ID；Dify 不会向模型插件暴露工作流运行 ID，因此不会发送该字段。若与「额外请求头」模型参数同名，以模型参数中的值为准。
-
-## 自动发现模型
-
-此插件支持从已配置的 OpenAI 兼容端点自动发现可用模型。插件会通过 OpenAI SDK 调用 `GET /v1/models` 接口来获取端点提供的所有模型列表。
-
-发现的每个模型都可以选择并添加到 Dify 中使用。此功能与第一方 OpenAI 插件类似,但会显示端点公开的所有模型供用户选择。
-
-如果您使用的端点不支持 `/v1/models` 接口(某些自定义网关可能不支持),您仍然可以按照上述配置部分所述手动添加模型。

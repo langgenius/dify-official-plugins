@@ -15,9 +15,11 @@ class JSONDeleteTool(Tool):
         content = tool_parameters.get("content", "")
         if not content:
             yield self.create_text_message("Invalid parameter content")
+            return
         query = tool_parameters.get("query", "")
         if not query:
             yield self.create_text_message("Invalid parameter query")
+            return
         ensure_ascii = tool_parameters.get("ensure_ascii", True)
         try:
             result = self._delete(content, query, ensure_ascii)

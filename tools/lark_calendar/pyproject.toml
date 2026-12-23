@@ -1,6 +1,6 @@
 [project]
 name = "lark_calendar"
-version = "1.0.0"
+version = "1.0.1"
 description = "Create, update, search and delete Lark calendar events and add attendees. Works as the app, as each chat user (per-user sign-in) or via OAuth."
 readme = "README.md"
 requires-python = ">=3.12"

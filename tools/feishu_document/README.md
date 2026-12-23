@@ -3,7 +3,7 @@
 Feishu cloud document, requires these app (tenant token) permissions: docx:document, drive:drive (document links, folders, comments, sharing, import and export), search:docs:read (search), wiki:wiki:readonly (only for wiki links).
 
 ## Features
-- Search Documents: find Feishu documents and wiki pages by keyword.
+- Search Documents: find Feishu documents and wiki pages by keyword (titles and body text), with the matching snippet. Can be limited to cloud docs or wiki, to given wiki spaces or folders, or to titles, and sorted by edit / open / create time. Keep the keyword to 30 characters or fewer.
 - List Folder: list the files in a Drive folder (or the root of My Space).
 - Get Document Info: title, link, owner and last change of a document.
 - Create Document: create a document, optionally with Markdown content.

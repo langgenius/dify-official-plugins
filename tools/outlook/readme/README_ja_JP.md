@@ -1,269 +1,200 @@
 # Outlook
 
-Microsoft Graph 経由で Microsoft Outlook と連携する Dify プラグインです。**メールとカレンダー**に対応し、メールの読み取り・送信・整理と、カレンダーの予定の管理ができます。
+[English](../README.md) | [简体中文](README_zh_Hans.md) | 日本語
 
-**バージョン:** 1.0.0
+Microsoft Graph を通じて Microsoft Outlook と Dify を連携し、メールの読み取り・下書き作成・送信・返信・転送・整理や、カレンダーの予定と空き時間の管理を行います。
 
-## 認証方法を選ぶ
+**バージョン:** 1.1.0 | **最低 Dify バージョン:** 1.7.0
 
-| 方法 | ツールが使うメールボックス | 向いている用途 |
+## 認証モード
+
+| モード | アクセスするメールボックス | 適した用途 | ツールの `Mailbox` パラメーター |
+|---|---|---|---|
+| **OAuth** | Dify コンソールで連携した Microsoft アカウント（その資格情報を使う全員で共有） | 固定の 1 つのメールボックスを対象とするワークフローやアプリ | 非対応 |
+| **サービス プリンシパル** | 管理者が指定したメールボックス（`Default Mailbox` またはツールの `Mailbox`）にアプリとしてアクセス | 組織メールボックスや共有メールボックスの自動化ワークフロー | 対応（ノードのフォーム項目） |
+| **ユーザーごとにサインイン** | チャットを利用する各ユーザー自身の Microsoft メールボックス | 複数人が使うチャット エージェント | 非対応 |
+
+プラグインには複数の認証資格情報を併用できます。
+使用する資格情報はエージェントまたはワークフローのノードごとに選択します。
+
+## ツール一覧
+
+| カテゴリ | ツール（`ID`） | 概要 |
 |---|---|---|
-| **OAuth** | Dify のコンソールでサインインした 1 人のメールボックス。ツールを使う全員で共有します | 決まった 1 つのメールボックスを扱うワークフローやアプリ |
-| **サービス プリンシパル**（0.7.0） | 指定したメールボックスに、アプリ自身としてアクセスします。ユーザーのサインインはありません | 共有メールボックスやサービス用メールボックスの自動化 |
-| **ユーザーごとにサインイン**（1.0.0） | エージェントとチャットしている本人のメールボックス。各ユーザーが自分の Microsoft アカウントで一度サインインします | 多くの人が使うチャット エージェント（「今日の予定は？」） |
-
-3 つとも同じ Microsoft Entra のアプリ登録（下の手順 1）を使い、併用できます。プラグインに複数の認証を追加し、エージェントやワークフローのノードごとに 1 つ選びます。
-
-## 機能
-
-### メール
-- **List Messages**: 受信トレイのメールを一覧表示します。
-- **Get Message**: ID を指定してメールの詳細（添付ファイルの ID を含む）を取得します。
-- **Download Attachment**: メールの添付ファイルをダウンロードします（`message_id` と `attachment_id` が必要）。Dify が公開 HTTPS URL でファイルを提供します。
-- **Send Message**: Outlook からメールを送信します。添付ファイルも付けられます。
-- **Send Draft**: 下書きを送信します（Draft Email が返す下書き ID が必要）。
-- **Draft Email**: 下書きを作成します。
-- **List Draft Emails**: 下書きを一覧表示します。
-- **Add Attachment to Draft**: 下書きに添付ファイルを追加します。
-- **Prioritize Email**: メールの重要度を設定します。
-- **Flag Message**: メールにフラグを付ける、または外します。
-
-### カレンダー
-- **List Calendars**: カレンダーを一覧表示します。
-- **List Events**: 今後の予定を一覧表示します。カレンダーを指定することもできます。
-- **Search Events**: キーワードや日付範囲で予定を検索します。
-- List Events と Search Events は、各予定の場所とオンライン会議の参加リンク（Teams、または招待本文にある Zoom / Google Meet / Webex のリンク）も表示するので、エージェントが予定を 1 件ずつ開かなくてもオンライン会議かどうかがわかります（1.0.0）。
-- **List Calendar Groups**（0.7.0）: *My Calendars* や *People's calendars* などのカレンダー グループを一覧表示します。共有されたカレンダーは通常、後者に入っています。
-- **カレンダー グループと共有カレンダー**（0.7.0）: List Calendars、List Events、Search Events に **Calendar Group ID** を指定すると、グループ内のすべてのカレンダーが対象になり、各予定にカレンダーと所有者が付きます。`Calendars.Read.Shared` が必要です。
-- **Get Schedule**（0.7.0）: 指定した時間帯の空き時間を、メールアドレスやカレンダー グループで調べます。カレンダーを共有していなくても組織内の誰でも調べられます。件名は閲覧権限がある予定だけに表示されます。
-- **Create Event**: 会議や予定を作成します（出席者、場所、Teams オンライン会議）。
-- **Get Event**、**Update Event**、**Delete Event**。
-
-### アカウント
-- **Sign Out of Outlook**（`outlook_sign_out`、1.0.0）: 「ユーザーごとにサインイン」でのみ使えます。現在のユーザーの Outlook のサインインを削除し、アカウントを切り替えられるようにします。ほかのプラグイン（Teams など）のサインインはそのままです。
+| メール | **List Messages**（`list_messages`）、**Get Message**（`get_message`） | 受信トレイやフォルダーのメール一覧取得、本文詳細と添付ファイル ID の取得 |
+| メール | **Download Attachment**（`download_attachment`） | メールのファイル添付を Dify にダウンロード |
+| メール | **Send Message**（`send_message`） | プレーンテキストの新規メールを直接送信（小さいファイルを添付可能） |
+| メール | **Draft Email**（`draft_email`）、**List Draft Emails**（`list_draft_emails`） | 新規下書きの作成と既存の下書き一覧の取得 |
+| メール | **Add Attachment to Draft**（`add_attachment_to_draft`）、**Send Draft**（`send_draft`） | 未送信の下書きへのファイル添付と下書きの送信 |
+| メール | **Reply**（`reply_message`）、**Reply All**（`reply_all_message`）、**Forward**（`forward_message`） | ネイティブの返信・転送下書きの作成（任意で即時送信・添付追加） |
+| メール | **Prioritize Email**（`prioritize_email`）、**Flag Email**（`flag_email`） | メールの重要度やフォローアップ フラグの設定 |
+| カレンダー | **List Calendar Groups**（`list_calendar_groups`）、**List Calendars**（`list_calendars`） | カレンダー グループ（共有カレンダーを含むグループなど）とカレンダーの一覧取得 |
+| カレンダー | **List Events**（`list_events`）、**Search Events**（`search_events`） | カレンダーの予定一覧の取得、キーワードや日付範囲での予定検索 |
+| カレンダー | **Get Schedule (Free/Busy)**（`get_schedule`） | メールアドレスまたはカレンダー グループを指定した空き時間の確認 |
+| カレンダー | **Create Event**（`create_event`）、**Get Event**（`get_event`）、**Update Event**（`update_event`）、**Delete Event**（`delete_event`） | カレンダー予定の作成・取得・更新・削除 |
+| アカウント | **Sign Out of Outlook**（`outlook_sign_out`） | **ユーザーごとにサインイン**モードで現在のユーザーの保存済みサインインを削除 |
 
 ## 手順 1: Microsoft Entra ID にアプリを登録する
 
-どの方法でもアプリ登録が必要です。テナントでアプリを登録し、管理者の同意を付与できるアカウントを使ってください。
+すべてのモードで Microsoft Entra ID のアプリ登録が必要です。
+ポータルの操作手順は [Microsoft のアプリ登録クイックスタート](https://learn.microsoft.com/en-us/entra/identity-platform/quickstart-register-app) を参照してください。
 
-1. [Microsoft Entra 管理センター](https://entra.microsoft.com) → **App registrations** → **New registration** を開きます。
+1. Microsoft Entra 管理センターで新しいアプリ登録を作成します。
+   対象ユーザーに応じてアカウントの種類を選択してください（1 つの組織向けにはシングル テナント、`common` や個人用 Microsoft アカウントを使う場合は対応するマルチテナントまたは個人アカウント向けの設定）。
+2. **Overview** で **Application (client) ID** と **Directory (tenant) ID** をコピーします。
+3. **API permissions** > **Add a permission** > **Microsoft Graph** で、使用するモードに必要なアクセス許可を追加します。
 
-   ![New registration](../_assets/entra-new-registration.png)
-
-2. 名前（例: `Dify Outlook`）を入力し、**Single tenant only** のままにします。**Redirect URI** は **Web** を選びます。OAuth を使う場合は Dify に表示されるコールバック URL（[OAuth](#oauth) を参照）を入力し、使わない場合は空のままにして後で追加します。**Register** をクリックします。
-
-   ![Register an application](../_assets/entra-register-form.png)
-
-3. アプリの **Overview** で **Application (client) ID** と **Directory (tenant) ID** をコピーします。
-
-   ![クライアント ID とテナント ID](../_assets/entra-overview-ids.png)
-
-4. **API permissions** → **Add a permission** → **Microsoft Graph** で、使う方法に必要なアクセス許可を追加します。
-
-   | アクセス許可 | 種類 | 必要な方法 |
+   | アクセス許可 | 種類 | 必要なモード |
    |---|---|---|
-   | `Mail.Read`、`Mail.ReadWrite`、`Mail.Send` | 委任（Delegated） | OAuth、ユーザーごとにサインイン |
-   | `Calendars.ReadWrite` | 委任 | OAuth、ユーザーごとにサインイン |
-   | `Calendars.Read.Shared` | 委任 | OAuth、ユーザーごとにサインイン（共有カレンダー、Get Schedule） |
-   | `offline_access` | 委任 | OAuth、ユーザーごとにサインイン（サインイン状態の維持） |
+   | `Mail.Read`、`Mail.ReadWrite`、`Mail.Send`、`Calendars.ReadWrite`、`Calendars.Read.Shared`、`offline_access` | 委任（Delegated） | OAuth、ユーザーごとにサインイン |
    | `Mail.ReadWrite`、`Mail.Send`、`Calendars.ReadWrite` | アプリケーション（Application） | サービス プリンシパル |
 
-   新しいアプリに既定で付いている `User.Read` はそのままで構いません。
+4. 必要に応じて管理者の同意を付与します。
+   サービス プリンシパルでは管理者の同意が必須であり、組織内で委任モードを運用する場合も一般ユーザーの同意ブロックを防ぐため管理者の同意を付与することを推奨します。
+   組織のポリシーや個人アカウントの設定によっては、引き続き認証や同意のプロンプトが表示される場合があります。
+5. **Certificates & secrets** > **Client secrets** で新しいシークレットを作成し、**Value** をすぐにコピーします（**Secret ID** は使用しません）。
 
-5. **Grant admin consent for \<組織名\>** をクリックし、**Yes** で確定します。サービス プリンシパルでは必須です。「ユーザーごとにサインイン」でも強く推奨します。ユーザーに同意画面が表示されなくなり、ブラウザーで Microsoft にサインイン済みならワンクリックでサインインできます。
+   ![クライアント シークレットの Value をコピー](../_assets/entra-client-secret.png)
 
-   ![管理者の同意を付与](../_assets/entra-grant-consent.png)
+6. すべてのモードに **Microsoft Cloud** 設定（`Global`、`US Government`、`US Government DoD`、21Vianet 運営の `China`）があり、サインイン ホストと Microsoft Graph エンドポイントをまとめて切り替えられます。
 
-6. **Certificates & secrets** → **Client secrets** で **New client secret** をクリックします。**Value** はすぐにコピーしてください（一度しか表示されません）。**Secret ID** はシークレットではありません。
+## 手順 2: Dify でモードを設定する
 
-   ![New client secret](../_assets/entra-client-secret.png)
+### OAuth
 
-続いて、選んだ方法の設定に進みます。
-
-## OAuth
-
-1. Dify で **プラグイン** → **Outlook** を開き、**Add OAuth** の横の設定アイコンをクリックします。
-
-   ![OAuth クライアント設定ボタン](../_assets/dify-oauth-client-button.png)
-
-2. ダイアログに使用するリダイレクト URI が表示されるので、アプリ登録に追加します（**Authentication** → **Add Redirect URI** → **Web**）。**Client ID**、**Client Secret**、**Tenant ID**（個人アカウントやマルチテナントの場合は空欄または `common`）を入力し、Microsoft Cloud を選んで保存します。
+1. Dify で **プラグイン** > **Outlook** を開き、**Add OAuth** の横にある設定アイコンをクリックします。
+2. ダイアログに表示されたリダイレクト URI をコピーし、Entra アプリ登録の **Authentication** > **Add Redirect URI** > **Web** に追加します。
+3. **Client ID**、**Client Secret**、**Tenant ID**（対応するマルチテナントまたは個人アカウント登録を使う場合のみ空欄または `common`）を入力し、**Microsoft Cloud** を選んで保存します。
 
    ![OAuth クライアント設定](../_assets/dify-oauth-client-settings.png)
 
-3. **Add OAuth** をクリックし、ツールで使うメールボックスの Microsoft アカウントでサインインします。
+4. **Add OAuth** をクリックし、ツールで共有するメールボックスの Microsoft アカウントでサインインします。
 
-> 0.7.0 より前のバージョンからアップグレードすると `Calendars.Read.Shared` が追加されます。アプリ登録に追加し、一度だけ認証し直してください。
+### サービス プリンシパル
 
-## サービス プリンシパル
+1. アプリに手順 1 の Graph **アプリケーション**のアクセス許可があり、管理者の同意が付与されていることを確認します。
+   Microsoft Graph のアプリケーション許可と Exchange RBAC の許可は加算的に適用されるため、スコープ付きの Exchange RBAC 割り当てだけでは既存の組織全体の Entra アプリケーション許可は狭まりません。
+   アクセスを特定のメールボックスに制限する必要がある管理者は、競合する無制限の許可を削除または置き換える手順を含め、Microsoft の [Exchange Online のアプリケーション RBAC](https://learn.microsoft.com/en-us/exchange/permissions-exo/application-rbac) の完全な手順に従ってください。
+2. Dify で **プラグイン** > **Outlook** > **Add API Key** を開き、**Service Principal** を選択して、**Tenant ID**（ディレクトリ ID。`common` は不可）、**Client ID**、**Client Secret**、**Default Mailbox**（例: `support@contoso.com`）、**Microsoft Cloud** を入力します。
+3. 保存時にプラグインはアプリ トークンを取得し、既定のメールボックスの受信トレイを読み取ってアクセスを検証します。
+4. エージェントのツールやワークフローのノードで既定のメールボックスを変更するには、そのツールの設定フォームで **Mailbox** を指定します。
 
-個人ではなく組織として動かすワークフローに向いています。誰もサインインする必要がなく、担当者が退職しても影響を受けず、監査ログにはアプリが記録されます。
+### ユーザーごとにサインイン
 
-1. 手順 1 の**アプリケーション**のアクセス許可を追加し、管理者の同意を付与します。
-2. Exchange Online の [RBAC for Applications](https://learn.microsoft.com/exchange/permissions-exo/application-rbac) で、アプリが使えるメールボックスを必要なものだけに制限することをお勧めします。制限しないと、アプリケーションのアクセス許可はテナントのすべてのメールボックスに及びます。
-3. Dify で **Add API Key** をクリックし、**Mode** を *Service Principal* にして、**Tenant ID**（ディレクトリ ID。`common` は不可）、**Client ID**、**Client Secret**、**Default Mailbox**（例: `support@contoso.com`）を入力します。Dify はサインインしてその受信トレイを読み取り、アクセス許可を確認します。
-4. 各ツールには任意の **Mailbox** 設定があり（ノードで設定し、LLM は選べません）、同じ認証で別のメールボックスを使えます。
+1. **プラグイン** > **Outlook** > **ENDPOINTS** で **+** をクリックし、名前を入力して保存し、生成された公開 HTTPS の `.../outlook/callback` URL をコピーします。
 
-## ユーザーごとにサインイン: 個人用 Outlook アシスタント
+   ![エンドポイントのコールバック URL をコピー](../_assets/dify-endpoint-url.png)
 
-チャットしている本人の「メールに何が届いてる？」「今日の予定は？」に答えるエージェントを作ります。ユーザーが初めて Outlook を必要としたとき、エージェントが Microsoft のサインイン リンクを渡します。サインイン後は、ツールがそのユーザー自身のメールボックスとカレンダーを使い、以降の会話でもサインインしたままになります。
+   セルフホストの Dify で `http://localhost/...` が表示される場合は、`docker/.env` に `ENDPOINT_URL_TEMPLATE=https://<your-dify-domain>/e/{hook_id}` を設定し、デプロイ構成に合わせて API サービスを再起動（`docker compose up -d api`）して公開 HTTPS コールバック URL が生成されるようにしてください。
+2. Entra アプリ登録の **Authentication** > **Add Redirect URI** > **Web** を開き、コピーした `https://.../outlook/callback` URL をそのまま登録します。
+3. Dify の **プラグイン** > **Outlook** > **Add API Key** で **Mode** に **Each user signs in** を選び、**Tenant ID**（自組織のディレクトリに制限するため入力を推奨）、**Client ID**、**Client Secret**、**Sign-in Callback URL**、**Microsoft Cloud** を入力して、**Default Mailbox** は空欄のまま保存します。
 
-### 1. サインイン用エンドポイントを作成する
+   ![ユーザーごとにサインインの認証フォーム](../_assets/dify-per-user-form-bottom.png)
 
-Microsoft でのサインイン後、ブラウザーはプラグイン自身のエンドポイントに戻ってきます。
+4. エージェントに **Outlook** ツール（`outlook_sign_out` を含む）を追加し、Outlook の資格情報メニューで OAuth やサービス プリンシパルではなくこの資格情報を選択します。
 
-1. **プラグイン** → **Outlook** で **ENDPOINTS** までスクロールし、**+** をクリックします。
+   ![エージェントでユーザーごとの資格情報を選択](../_assets/agent-credential.png)
 
-   ![エンドポイントの追加](../_assets/dify-endpoint-add.png)
-
-2. 名前を入力して保存します。ほかに入力する項目はありません。
-
-   ![エンドポイント名](../_assets/dify-endpoint-name.png)
-
-3. コピー ボタンでエンドポイントの URL をコピーします。`https://<Dify のドメイン>/e/<id>/outlook/callback` の形式です。
-
-   ![エンドポイント URL](../_assets/dify-endpoint-url.png)
-
-> **URL が `http://localhost` で始まる場合**: セルフホストの Dify が既定値の `ENDPOINT_URL_TEMPLATE=http://localhost/e/{hook_id}` のままです。エンドポイント自体は実際のドメインで動いていて、表示される URL だけが間違っています。`docker/.env` で `ENDPOINT_URL_TEMPLATE=https://<Dify のドメイン>/e/{hook_id}` を設定して API を再起動する（`docker compose up -d api`）か、コピーした URL の `http://localhost` を Dify のアドレスに手で置き換えてください。Microsoft が `http` を受け付けるのは `localhost` だけなので、URL は `https` にする必要があります。
->
-> ![localhost になっているエンドポイント URL](../_assets/dify-endpoint-url-localhost.png)
-
-### 2. エンドポイント URL を Microsoft に登録する
-
-アプリ登録で **Authentication** → **Add Redirect URI** → **Web** を開き、エンドポイント URL を貼り付けて **Configure** をクリックします。`localhost` ではなく `https` の URL であることを確認してください。一致しないと、Microsoft のサインイン画面で `AADSTS50011` エラーになります。
-
-![リダイレクト URI の追加](../_assets/entra-redirect-uri.png)
-
-### 3. Dify で認証を追加する
-
-1. **プラグイン** → **Outlook** で **Add API Key** をクリックします。
-
-   ![Add API Key](../_assets/dify-add-api-key.png)
-
-2. フォームに入力します。
-   - **Authorization Name**: 任意の名前（例: `Dify Outlook Agent`）。
-   - **Mode**: *Each user signs in (own mailbox, for chat agents)*。
-   - **Tenant ID**: ディレクトリ（テナント）ID。自組織のアカウントだけがサインインできるようになります。
-   - **Client ID** と **Client Secret**: 手順 1 で取得した値。
-
-   ![認証フォーム（上半分）](../_assets/dify-per-user-form-top.png)
-
-   - **Default Mailbox**: 空のままにします。この方法では使いません。
-   - **Sign-in Callback URL**: 1. のエンドポイント URL。`localhost` の URL は保存できません。
-   - **Microsoft Cloud**: テナントが各国のクラウドにある場合を除き *Global*。
-
-   ![認証フォーム（下半分）](../_assets/dify-per-user-form-bottom.png)
-
-   保存時に Dify は各項目を確認し、具体的なテナント ID が入力されていれば、Microsoft がクライアント ID とシークレットを受け付けることも確認します。ユーザーのメールボックスにはアクセスせず、この認証にユーザーのトークンは保存されません。
-
-### 4. エージェントを設定する
-
-1. エージェントを作成し、**TOOLS** の **Add** から **Outlook** を追加します。必要なメールとカレンダーのツール、および **Sign Out of Outlook** を残します。
-2. Outlook の横の認証メニューで、3. で追加した認証を選びます。OAuth の認証を選ぶと、ツールはその 1 つの共有メールボックスを使い、Sign Out of Outlook も機能しません。
-
-   ![認証を選ぶ](../_assets/agent-credential.png)
-
-3. 指示（プロンプト）の例:
+5. エージェントのプロンプトに次のような指示を追加します。
 
    ```
-   You can use the Outlook tools to access the current user's own mailbox and calendar.
-   - When the user asks about their schedule or meetings, call list_events or search_events.
-   - When the user asks about their email, call list_messages or get_message. Create a draft instead of sending unless the user clearly asks you to send.
-   - If a tool says the user needs to sign in and returns a link, give the link to the user exactly as returned. Ask them to open it, sign in with their own Microsoft account, and reply "done" when finished. After they reply, call the same tool again.
-   - Never make up emails or events. If a tool returns an error, tell the user what it says.
-   - If the user asks to sign out or switch accounts, call outlook_sign_out.
+   Outlook ツールを使って、現在のユーザー自身のメールボックスとカレンダーにアクセスできます。
+   - ツールがサインイン リンクを返したら、そのリンクを変更せずユーザーに渡し、サインイン後にチャットへ戻るよう案内してください。
+     ユーザーが返信したら同じツールを再実行してください。
+   - 既定では下書きを作成し、ユーザーが明確に送信を依頼した場合に送信してください。
+   - ツールのエラーを正確に伝え、メールやカレンダーのデータを捏造しないでください。
+   - サインアウトやアカウント変更を依頼されたら outlook_sign_out を呼び出してください。
    ```
 
-4. エージェントを公開します。
+6. 初回利用時、ツールは 15 分間有効なサインイン リンクを返します。
+   認可コードが失効する前に引き換えられるよう、ユーザーはサインイン後すみやかに（約 10 分以内に）チャットへ戻って返信する必要があります。
+   コードが期限切れになった場合は、再度ツールを実行すると新しい 15 分間有効なリンクが発行されます。
 
-### 5. ユーザーから見た流れ
+## 使い方の注意点
 
-1. 最初の質問に対して、15 分間有効なサインイン リンクが返ります。
+### メールの確認と新規作成
 
-   ![サインイン リンク](../_assets/chat-sign-in-link.png)
+- `list_messages` でメールを探し、その ID を `get_message` に渡して本文と添付ファイル ID を取得します。
+  メール ID と添付ファイル ID を `download_attachment` に渡すとファイルを取得できます。
+- 新規メールは `draft_email` で下書きを作成し、必要に応じて `add_attachment_to_draft` でファイルを添付した後、内容を確認して同じ `draft_id` を `send_draft` に渡します。
+  既存の下書きは `list_draft_emails` で検索できます。
+- 新規メールをすぐに送信する場合は `send_message` を使います。
 
-2. ユーザーはリンクを開き、自分の Microsoft アカウントでサインインします。
+### 返信・全員に返信・転送
 
-   ![アカウントの選択](../_assets/chat-choose-account.png)
+- `reply_message` と `reply_all_message` は `message_id` と `comment` が必須です。
+  Outlook が返信先を選択し、元のスレッドと引用文を保持します。
+- `forward_message` は `message_id`、`to_recipients`、`comment` が必須で、Outlook 側で元の本文と既存の添付ファイルを保持します。
+- `comment` には新しく追加する返信または転送の本文だけを指定してください。
+  `body_type` の既定値は `text`（HTML をエスケープし改行を保持）で、`html` も指定できます。
+- `send` の既定値は `false` で、まず下書きを作成して `draft_id` と `web_link` を返すため、確認後に `send_draft` で送信できます。
+  信頼できない受信メールを処理するワークフローでは `send=false` に固定し、確認後に `send_draft` を呼び出す運用にしてください。
+- `additional_to` と `additional_cc` にはカンマ区切りのアドレスを指定でき、既存の To/Cc グループを保持したまま大文字・小文字を区別せず重複を除外して追加します。
+- `reply_message`、`reply_all_message`、`forward_message`、`add_attachment_to_draft` で新しく追加する添付ファイルの上限は、Global および China クラウドでは 1 ファイル 25 MiB、US Government および US Government DoD クラウドでは 3 MiB 未満です。
+  `send_message` は大容量アップロードに対応していないため、添付ファイルは小さく抑える（合計数 MB 以内）か下書きフローを使用してください。
+  テナント全体のメッセージ サイズ上限や、共有・委任メールボックスにおける [Microsoft のアップロード セッション制限](https://learn.microsoft.com/en-us/graph/api/attachment-createuploadsession?view=graph-rest-1.0) は引き続き適用されます。
+- `reply_message`、`reply_all_message`、`forward_message` で宛先更新または添付ファイルのアップロードに失敗した場合、送信は中止され、作成済みの下書きとアップロード完了済みの添付ファイルは下書きフォルダーに残ります（`success=false` と `draft_id`、`web_link` を返します）。
+  `add_attachment_to_draft` も一部のファイルで失敗すると `success=false` と完了分の `attachments`、`count` を返します。
+  添付の重複を防ぐため、再試行の前に下書きフォルダーを確認してください。
+- `sent=true` は Microsoft Graph が送信リクエストを受理したことを示し、配信完了の保証ではありません。
+  作成または送信時のタイムアウトでは結果が不明のままになることがあるため（`sent=false`、詳細は `error`）、再試行前に下書きまたは送信済みアイテムを確認してください。
+- `draft_id` は作成時の下書き ID（送信後は参照できなくなる場合があります）であり、`web_link` は未送信の下書きを確認するためのリンクです。
 
-3. **Signed in** というページが表示され、チャットに戻って完了したことを伝えるよう案内されます。自分で始めたサインインの場合だけ続けるようにという注意もあり、ほかの人から送られたリンクだった場合はそこで取り消せます。
-4. ユーザーが「done」と返すと、エージェントがそのユーザー自身のメールボックスから回答します。サインイン後の最初の回答には使用したアカウントが示されるので、別のアカウントでサインインしてもすぐに気付けます。
+### カレンダー
 
-   ![本人のメールボックスからの回答](../_assets/chat-answer.png)
-
-5. 「sign out」と言うとサインインが削除され、次の質問で再びサインインを求められます。
-
-   ![サインアウト](../_assets/chat-sign-out.png)
-
-### サインインが続く期間
-
-アクセス トークンはバックグラウンドで 1 時間ごとに更新され、Microsoft のリフレッシュ トークンは使われている間は有効なまま（約 90 日間使われないと失効）なので、よく使うユーザーは通常一度サインインするだけです。プラグインをアップグレードしてもサインインは維持されます。次の場合は再びサインインを求められます。
-
-- **Dify が別のユーザーと判断した場合。** プラグインは Dify のユーザー ID でユーザーを区別します。
-  - コンソール（デバッグとプレビュー）では、メンバー自身のアカウントなので変わりません。
-  - **ログイン不要の公開 Web アプリ**では、ブラウザーごと（プライベート ウィンドウや Cookie の削除後も含む）に新しい匿名ユーザーとなり、それぞれサインインが必要です。
-  - **Service API** では、呼び出し側が送る `user` の値です。同じ人には常に同じ値を送ってください。呼び出し側は任意の値を設定できるため、ユーザーを認証済みの信頼できるバックエンドからだけ API を呼び出してください。
-  - Web アプリの URL で `sys.user_id` を渡すと ID は固定されますが、誰でも URL を書き換えて別のユーザーになりすませるため、デモ用にとどめてください。
-- ユーザーがサインアウトした、パスワードを変更した、または管理者がセッションやアプリの同意を取り消した場合。
-- 組織の条件付きアクセスで、一定時間ごとの再サインインが求められる場合。
-- **クライアント シークレットを更新した場合**: トークンはシークレットから導出した鍵で暗号化されているため、全員がサインインし直すことになります。
-
-### セキュリティについて
-
-- トークンがエージェントに渡ることはありません。ツールの結果にはデータだけが含まれ、トークンは含まれないため、プロンプト インジェクションでも漏れません。各ユーザーのトークンはプラグインのストレージに暗号化して保存され、ログには出力されません。
-- あるユーザーが別のユーザーのサインインを使うことはできません。ユーザー ID は LLM ではなく Dify から渡されます。
-- エンドポイントが保持するのは一度しか使えない認可コードだけで、それも短時間です。トークンに交換するにはクライアント シークレットと PKCE verifier が必要ですが、エンドポイントはどちらも持ちません。
-- ユーザーが自分のサインイン リンクを同僚に送ってしまう可能性があります。同僚がそのリンクでサインインすると、同僚のメールボックスが送った人のチャットにつながってしまいます。**Signed in** ページではこの点を注意し、**cancel this sign-in** で取り消せるようにしています。自分で依頼したリンクからだけサインインするよう利用者に伝えてください。管理者は Entra でユーザーのセッションを取り消すことで、どの接続でも切断できます。
-- 全員の接続を一度に切るには、クライアント シークレットを更新するか、Entra でアプリの同意を取り消します。
-
-## 各国のクラウド
-
-OAuth、サービス プリンシパル、ユーザーごとにサインインのいずれにも **Microsoft Cloud** の設定があります（Global、US Government、US Government DoD、China（21Vianet））。サインインのホストと Microsoft Graph のホストが同時に切り替わります。既存の認証は引き続きグローバル クラウドを使います。
-
-## 使い方
-
-Outlook のツールをエージェントやワークフローに追加し、入力を設定して実行します。カレンダーでは **List Calendars** → **Create Event** / **List Events** がよく使う流れです。
-
-共有されたカレンダー（例: アシスタントが役員のカレンダーを見る場合）を見るには、**List Calendar Groups** → *People's calendars* の ID を取得 → その Calendar Group ID と日付範囲で **Search Events**、または空き時間なら **Get Schedule** を使います。
+- 基本的なカレンダー操作は `list_calendars` の後に `list_events`、`search_events`、または `create_event` を実行します。
+- `list_calendar_groups` で *People's calendars* などのグループを取得し、その `calendar_group_id` を `list_calendars`、`list_events`、`search_events`、または `get_schedule` に渡すと、共有権限の範囲内でグループ化されたカレンダーや共有カレンダーを参照できます。
+- `list_events` と `search_events` は該当情報がある場合に `location` と `online_meeting_url`（および `is_online_meeting`）を返します。
+  グループ内に読み取れないカレンダーが含まれる場合でも、両ツールは読み取れたカレンダーの予定を返しつつ、失敗したカレンダーごとのエラーを `errors` に記録します。
+- `get_schedule` は `emails` または `calendar_group_id` で空き時間を確認しますが、[個人用 Microsoft アカウントでは利用できません](https://learn.microsoft.com/en-us/graph/api/calendar-getschedule?view=graph-rest-1.0)。
 
 ## 出力変数
 
-`text` と `json`（従来どおり）に加えて、すべてのツールが型付きの変数を返すので、後続のワークフロー ノードで `json` を解析せずに直接使えます。すべてのツールに `success`（真偽値）と `error`（文字列。成功時は空）があり、IF ノードで分岐できます。一覧系のツールはフラットな配列と `count` を返します。
+ワークフローでは `success`（真偽値）と `error`（文字列、成功時は空）で分岐し、下記の型付き変数で後続のノードに結果を渡せます。
+操作と結果に応じて、テキスト、JSON、ファイルも返されます。
+`list_events` と `search_events` は `success=true` でも、個別カレンダーの取得失敗が `errors` に含まれていないか確認してください。
+`download_attachment` のファイルを使う前に `downloaded` を確認してください。
+ダウンロード可能なファイル内容がない添付では、`success=true` と `downloaded=false` が返る場合があります。
 
-| ツール | 変数（`success`、`error` 以外） |
+| ツール | 出力変数（`success`、`error` 以外） |
 |---|---|
-| List Messages | `messages`、`count` |
-| Get Message | `message_id`、`conversation_id`、`subject`、`from_name`、`from_address`、`to`、`cc`、`received_datetime`、`body`、`body_type`、`web_link`、`attachment_ids`、`attachment_names` |
-| Download Attachment | `file_name`、`content_type`、`size`、`downloaded` |
-| Send Message | `subject`、`to`、`attachment_count` |
-| Send Draft | `draft_id`、`subject` |
-| Draft Email | `draft_id`、`subject`、`conversation_id`、`web_link` |
-| List Draft Emails | `drafts`、`count` |
-| Add Attachment to Draft | `attachments`、`count` |
-| Prioritize Email | `message_id`、`importance` |
-| Flag Email | `message_id`、`flag_status` |
-| List Calendar Groups | `calendar_groups`、`count` |
-| List Calendars | `calendars`、`count` |
-| List Events | `events`、`count`、`errors` |
-| Search Events | `events`、`count`、`errors` |
-| Get Schedule (Free/Busy) | `schedules`、`busy_people`、`count` |
-| Create Event | `event_id`、`subject`、`start`、`end`、`time_zone`、`location`、`web_link`、`online_meeting_url` |
-| Get Event | `event_id`、`subject`、`start`、`end`、`time_zone`、`location`、`web_link`、`online_meeting_url` |
-| Update Event | `event_id`、`subject`、`start`、`end`、`time_zone`、`location`、`web_link`、`online_meeting_url` |
-| Delete Event | `event_id` |
-| Sign Out of Outlook | `signed_out` |
+| `list_messages` | `messages`、`count` |
+| `get_message` | `message_id`、`conversation_id`、`subject`、`from_name`、`from_address`、`to`、`cc`、`received_datetime`、`body`、`body_type`、`web_link`、`attachment_ids`、`attachment_names` |
+| `download_attachment` | `file_name`、`content_type`、`size`、`downloaded` |
+| `send_message` | `subject`、`to`、`attachment_count` |
+| `send_draft` | `draft_id`、`subject` |
+| `draft_email` | `draft_id`、`subject`、`conversation_id`、`web_link` |
+| `reply_message`、`reply_all_message`、`forward_message` | `draft_id`、`subject`、`to`、`cc`、`conversation_id`、`web_link`、`sent` |
+| `list_draft_emails` | `drafts`、`count` |
+| `add_attachment_to_draft` | `attachments`、`count` |
+| `prioritize_email` | `message_id`、`importance` |
+| `flag_email` | `message_id`、`flag_status` |
+| `list_calendar_groups` | `calendar_groups`、`count` |
+| `list_calendars` | `calendars`、`count` |
+| `list_events`、`search_events` | `events`、`count`、`errors` |
+| `get_schedule` | `schedules`、`busy_people`、`count` |
+| `create_event`、`get_event`、`update_event` | `event_id`、`subject`、`start`、`end`、`time_zone`、`location`、`web_link`、`online_meeting_url` |
+| `delete_event` | `event_id` |
+| `outlook_sign_out` | `signed_out` |
+
+## セッション、セキュリティ、プライバシー
+
+- **ユーザーごとにサインイン**モードでのセッション分離は、信頼できる Dify のユーザー ID（`user_id`）に依存します。
+  ログイン不要の公開 Web アプリではブラウザーや Cookie の状態ごとに別の匿名 ID が割り当てられ、Service API を利用する場合は認証済みのバックエンド ID から安定した `user` 値を導出する必要があります（URL パラメーターで編集可能なユーザー ID を渡す方法は使用しないでください）。
+- ユーザーごとのトークンはプラグインのストレージに暗号化して保存され（クライアント ID とユーザー ID でキー分けし、クライアント シークレットから導出した鍵で暗号化）、ツールの出力結果には含まれません。
+- クライアント シークレットを更新すると保存済みのユーザー トークンは無効になり、全ユーザーの再サインインが必要になります。
+- 他人のサインイン リンクを開いてサインインすると自分のメールボックスが相手のチャットに連携されてしまうため、自分で要求したサインイン リンクのみを開くようユーザーに周知してください（コールバック画面にも警告とキャンセル用リンクがあります）。
+- ツールの実行入力は Microsoft Graph へ送信され、取得したメールやカレンダーの内容は Dify アプリに取り込まれ、`download_attachment` のファイルは Dify インスタンスのファイル アクセス設定に従って提供されます。
+  詳細は [PRIVACY.md](../PRIVACY.md) を参照してください。
 
 ## トラブルシューティング
 
 | 症状 | 原因と対処 |
 |---|---|
-| Microsoft の画面に `AADSTS50011: The redirect URI ... does not match` と表示される | リクエストの URL がアプリに登録されていません。**Authentication** → **Web** にまったく同じ URL を追加してください。ユーザーごとにサインインでは、`localhost` ではなく `https` のエンドポイント URL を登録します。 |
-| `AADSTS7000215` / クライアント シークレットが無効 | シークレット ID ではなく **Value** を入力し、有効期限が切れていないか確認してください。 |
-| `OAuth credential for tool provider ... could not be refreshed` | エージェントやノードが使っている OAuth の認証が期限切れか、取り消されています。認証し直すか、別の認証を選んでください。 |
-| Sign Out of Outlook が「ワークスペースで共有された認証」と答える | エージェントが OAuth かサービス プリンシパルの認証を使っています。「ユーザーごとにサインイン」の認証を選んでください。 |
-| 別のブラウザーで再びサインインを求められる | Web アプリが公開設定のため、ブラウザーごとに別の匿名 Dify ユーザーになります。[サインインが続く期間](#サインインが続く期間)を参照してください。 |
-| エンドポイント URL が `http://localhost` で始まる | `ENDPOINT_URL_TEMPLATE` を設定してください。[1.](#1-サインイン用エンドポイントを作成する) を参照してください。 |
-| サービス プリンシパルで特定のメールボックスに 403 が返る | アプリケーションのアクセス許可に管理者の同意がないか、Exchange の RBAC for Applications の範囲にそのメールボックスが含まれていません。 |
-
-## プライバシー
-
-このプラグインは、選んだ操作の入力を Microsoft Graph に送信します。「ユーザーごとにサインイン」では、各ユーザーのトークンを暗号化してプラグインのストレージに保存します。詳しくは [PRIVACY.md](../PRIVACY.md) を参照してください。
+| `AADSTS50011` リダイレクト URI の不一致 | Entra の **Authentication** > **Web** に正確なリダイレクト URI（**ユーザーごとにサインイン**では `https://.../outlook/callback` のエンドポイント URL）を登録してください。 |
+| `AADSTS7000215` または無効なクライアント シークレット | Secret ID ではなくクライアント シークレットの **Value** を入力し、有効期限切れでないか確認してください。 |
+| `OAuth credential ... could not be refreshed` | OAuth のサインインが期限切れまたは取り消されています。Dify で OAuth 資格情報を再認証するか、別の資格情報に切り替えてください。 |
+| `outlook_sign_out` がワークスペース共有資格情報と返す | エージェントが OAuth またはサービス プリンシパルの資格情報を使っています。**ユーザーごとにサインイン**の資格情報を選択してください。 |
+| 別ブラウザーや呼び出しごとに再サインインを求められる | Dify のユーザー ID が変化しています（匿名ブラウザー/Cookie の変更や Service API の `user` 値の不一致）。認証済みの一貫したユーザー ID を渡してください。 |
+| エンドポイント URL が `http://localhost/...` になる | `docker/.env` に `ENDPOINT_URL_TEMPLATE=https://<your-dify-domain>/e/{hook_id}` を設定し、API サービスを再起動してください。 |
+| サービス プリンシパルでメールボックスに対し `403` または `404` が返る | `403` は Graph のアプリケーション許可、管理者の同意、Exchange のアクセス/RBAC 設定を確認し、`404` は対象アドレスがテナント内の有効な Exchange Online メールボックスか確認してください。 |

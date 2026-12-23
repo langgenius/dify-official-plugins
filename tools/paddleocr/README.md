@@ -12,9 +12,11 @@ Open the Plugin Marketplace, search for the PaddleOCR plugin, and install it to 
 
 ### 2. Fill in the configuration in Dify
 
-Get an AI Studio access token from the [AI Studio Access Token page](https://aistudio.baidu.com/account/accessToken), then enter it in the plugin settings.
+For hosted models, get an AI Studio access token from the [AI Studio Access Token page](https://aistudio.baidu.com/account/accessToken), then enter it in the plugin settings.
 
 The optional **Base URL** setting is only needed when requests must pass through a custom gateway. Leave it empty to use the official PaddleOCR service.
+
+For **PaddleOCR-VL-1.8 (Self-hosted)**, deploy the [PaddleOCR-VL-1.8 pipeline](https://paddlepaddle.github.io/PaddleX/3.8/en/pipeline_usage/tutorials/ocr_pipelines/PaddleOCR-VL.html) and enter its service URL in **Self-hosted PaddleOCR-VL URL**. Dify must be able to reach both `/health` and `/layout-parsing` at that address. If your gateway requires a Bearer token, enter it in **Self-hosted Access Token**. In the **Large Model Document Parsing** tool, select **PaddleOCR-VL-1.8 (Self-hosted)**.
 
 ### 3. Use the plugin
 
@@ -28,7 +30,7 @@ Both Chatflow and Workflow applications support adding a PaddleOCR tool node.
 
 Add a PaddleOCR tool in the Agent application, and then enter commands to call the tool.
 
-The `file` input supports Dify uploaded image/PDF files directly and submits their contents to the PaddleOCR async job API. For compatibility with existing workflows, URL and base64 string values are still accepted by the runtime.
+The `file` input accepts images and PDFs uploaded to Dify. The runtime also accepts URL and Base64 strings for existing workflows.
 
 ## Supported capabilities
 
@@ -36,11 +38,11 @@ The `file` input supports Dify uploaded image/PDF files directly and submits the
 | --- | --- |
 | Text Recognition | `PP-OCRv6` (default), `PP-OCRv5`, `PP-OCRv5-latin` |
 | Document Parsing | `PP-StructureV3` |
-| Large Model Document Parsing | `PaddleOCR-VL-1.6` (default), `PaddleOCR-VL-1.5`, `PaddleOCR-VL` |
+| Large Model Document Parsing | `PaddleOCR-VL-1.8` (AI Studio default), `PaddleOCR-VL-1.6`, `PaddleOCR-VL-1.5`, `PaddleOCR-VL`, `PaddleOCR-VL-1.8` (self-hosted) |
 
-All tools accept an optional PDF page range such as `2,4-6`. Both document parsing tools can skip Markdown image resources when they are not needed and can return an additional DOCX file alongside the Markdown and JSON results.
+AI Studio models accept an optional PDF page range such as `2,4-6`. Self-hosted PaddleOCR-VL-1.8 processes the entire file. Both document parsing tools can skip Markdown image resources and return an additional DOCX file alongside the Markdown and JSON results.
 
-The document parsing tools also expose the official layout score threshold, bounding-box expansion ratio, and overlapping-box merge mode (`large`, `small`, or `union`). All three tools accept an optional **Advanced API Options (JSON)** value that is merged into the official API `optionalPayload`. This supports per-class layout settings, PaddleOCR-VL `vlmExtraArgs`, and newly introduced hosted API options without changing the transport contract. Advanced values override named options; transport-level fields such as `file`, `model`, and `pageRanges` are rejected.
+The document parsing tools also expose the layout score threshold, bounding-box expansion ratio, and overlapping-box merge mode (`large`, `small`, or `union`). All three tools accept **Advanced API Options (JSON)**. Use this field for per-class layout settings, PaddleOCR-VL `vlmExtraArgs`, or self-hosted VL-1.8 options such as `useLayoutDeform`. Advanced values override named options. Fields such as `file`, `model`, and `pageRanges` belong to the tool itself.
 
 For example, the following advanced value applies per-class layout thresholds and PaddleOCR-VL resolution controls:
 
