@@ -11,6 +11,7 @@ import pytest
 import yaml
 from dify_plugin.entities.model import AIModelEntity
 from dify_plugin.entities.model.message import UserPromptMessage
+from dify_plugin.errors.model import InvokeBadRequestError
 from google.genai import types
 from google.oauth2.credentials import Credentials
 
@@ -18,6 +19,7 @@ from models.llm import llm
 
 LLM_DIR = Path(__file__).parents[1] / "models/llm"
 CREDS = {"vertex_project_id": "test-project", "vertex_location": "europe-west4"}
+US_CREDS = {"vertex_project_id": "test-project", "vertex_location": "us"}
 
 
 def _load(name):
@@ -51,7 +53,7 @@ def test_gemini_4_schema(model, price_in, price_out, thinking_default, thinking_
     # for any other location (covered by test_gemini_4_generate_content).
 
 
-def _capture_config(monkeypatch, model, params):
+def _capture_config(monkeypatch, model, params, creds=None):
     client = SimpleNamespace(
         models=SimpleNamespace(
             generate_content=Mock(return_value="response"),
@@ -62,7 +64,7 @@ def _capture_config(monkeypatch, model, params):
     monkeypatch.setattr(llm.genai, "Client", create)
     instance = llm.VertexAiLargeLanguageModel([])
     monkeypatch.setattr(instance, "_handle_generate_response", lambda *a: "handled")
-    instance._generate(model, CREDS, [UserPromptMessage(content="Hi")], params, stream=False)
+    instance._generate(model, creds or CREDS, [UserPromptMessage(content="Hi")], params, stream=False)
     return create, client.models.generate_content.call_args.kwargs["config"]
 
 
@@ -105,8 +107,8 @@ def test_gemini_4_neon_xhigh_goes_on_the_wire(monkeypatch):
 def test_helium_xhigh_on_wire_sampling_stripped_and_routing(monkeypatch):
     # Helium (gemini-helium) is Gemini 4-family despite no "4" prefix:
     # sampling + thinking_budget must be stripped, Xhigh goes via
-    # extra_body, and a non-us configured location falls back to global
-    # (Helium has no eu multi-region endpoint).
+    # extra_body. Unsupported locations fail closed (covered by
+    # test_helium_location_fail_closed).
     create, config = _capture_config(
         monkeypatch,
         "gemini-helium",
@@ -117,8 +119,9 @@ def test_helium_xhigh_on_wire_sampling_stripped_and_routing(monkeypatch):
             "include_thoughts": True,
             "max_output_tokens": 65536,
         },
+        creds=US_CREDS,
     )
-    assert create.call_args.kwargs["location"] == "global"
+    assert create.call_args.kwargs["location"] == "us"
     assert config.temperature is None
     assert config.thinking_config.thinking_budget is None
     assert config.thinking_config.thinking_level is None
@@ -126,13 +129,20 @@ def test_helium_xhigh_on_wire_sampling_stripped_and_routing(monkeypatch):
     assert extra_body["generationConfig"]["thinkingConfig"]["thinkingLevel"] == "XHIGH"
 
 
-def test_helium_location_fallbacks():
+def test_helium_location_fail_closed():
+    # Helium has no eu/regional endpoint: an unsupported location must
+    # fail closed with an explicit error instead of silently routing to
+    # global (which provides no data-residency guarantee). Listing the
+    # model under Global-only Models is the explicit global opt-in.
     instance = llm.VertexAiLargeLanguageModel([])
     loc = instance._gemini_location
-    assert loc("gemini-helium", {"vertex_location": "eu"}) == "global"
     assert loc("gemini-helium", {"vertex_location": "us"}) == "us"
     assert loc("gemini-helium", {"vertex_location": "global"}) == "global"
-    assert loc("gemini-helium", {"vertex_location": "europe-west4"}) == "global"
+    for unsupported in ("eu", "europe-west4"):
+        with pytest.raises(InvokeBadRequestError, match="not served in location"):
+            loc("gemini-helium", {"vertex_location": unsupported})
+    opted_in = {"vertex_location": "eu", "vertex_global_models": "gemini-helium"}
+    assert loc("gemini-helium", opted_in) == "global"
     # Hydrogen keeps honoring eu (contrast case).
     assert loc("gemini-4-hydrogen", {"vertex_location": "eu"}) == "eu"
     assert "gemini-helium" in llm.NO_SAMPLING_MODELS
@@ -140,38 +150,21 @@ def test_helium_location_fallbacks():
 
 
 def test_helium_minimal_thinking_level_maps_to_enum(monkeypatch):
+    # The declared SDK floor (>=2.34.0) guarantees the MINIMAL enum member.
     _, config = _capture_config(
         monkeypatch,
         "gemini-helium",
         {"thinking_level": "Minimal", "include_thoughts": True, "max_output_tokens": 65536},
+        creds=US_CREDS,
     )
     assert config.thinking_config.thinking_level == types.ThinkingLevel.MINIMAL
 
 
-def test_helium_minimal_wire_fallback_without_enum(monkeypatch):
-    # SDKs at the declared floor (google-genai>=2.30.1) may lack the
-    # MINIMAL enum member: the level must travel via extra_body instead
-    # of being silently dropped to the server-side default.
-    class FakeThinkingLevel:
-        LOW = types.ThinkingLevel.LOW
-        MEDIUM = types.ThinkingLevel.MEDIUM
-        HIGH = types.ThinkingLevel.HIGH
-
-    monkeypatch.setattr(llm.types, "ThinkingLevel", FakeThinkingLevel)
-    _, config = _capture_config(
-        monkeypatch,
-        "gemini-helium",
-        {"thinking_level": "Minimal", "include_thoughts": True, "max_output_tokens": 65536},
-    )
-    assert config.thinking_config.thinking_level is None
-    extra_body = config.http_options.extra_body
-    assert extra_body["generationConfig"]["thinkingConfig"]["thinkingLevel"] == "MINIMAL"
-
-
 def test_helium_generate_content_routing_and_pricing(monkeypatch):
-    # End-to-end (mock transport): eu config falls back to global, Minimal
-    # reaches the wire, sampling/budget are stripped, and global pricing
-    # ($1.50/$7.50) applies with the 95% cached-content discount.
+    # End-to-end (mock transport): global location, Minimal reaches the
+    # wire, sampling/budget are stripped, and global pricing ($1.50/$7.50)
+    # applies with the 95% cached-content discount. (Unsupported-location
+    # fail-closed behavior is covered by test_helium_location_fail_closed.)
     name = "gemini-helium"
     path = Path(__file__).parents[1] / f"models/llm/{name}.yaml"
     schema = AIModelEntity(**yaml.safe_load(path.read_text()))
@@ -215,7 +208,7 @@ def test_helium_generate_content_routing_and_pricing(monkeypatch):
     monkeypatch.setattr(llm.genai, "Client", client)
     result = model._generate(
         name,
-        {"vertex_project_id": "test-project", "vertex_location": "eu"},
+        {"vertex_project_id": "test-project", "vertex_location": "global"},
         [UserPromptMessage(content="Hello")],
         {
             "thinking_level": "Minimal",

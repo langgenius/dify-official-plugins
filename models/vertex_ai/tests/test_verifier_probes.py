@@ -184,9 +184,11 @@ def _capture_generate_config(monkeypatch, model_name, parameters):
     monkeypatch.setattr(llm_module.genai, "Client", Mock(return_value=client))
     model = VertexAiLargeLanguageModel([])
     monkeypatch.setattr(model, "_handle_generate_response", lambda *args: "handled")
+    # Helium fails closed outside global/us; probe it from us.
+    creds = {**CREDS, "vertex_location": "us"} if model_name == "gemini-helium" else CREDS
     model._generate(
         model_name,
-        CREDS,
+        creds,
         [UserPromptMessage(content="ping")],
         parameters,
         stream=False,
@@ -416,5 +418,5 @@ def test_uv_lock_metadata_and_google_genai_pin_match_declared_floor():
         package for package in packages if package["name"] == "google-genai"
     )
 
-    assert genai_requirement["specifier"] == ">=2.30.1"
-    assert tuple(map(int, genai_package["version"].split(".")[:2])) >= (2, 30)
+    assert genai_requirement["specifier"] == ">=2.34.0"
+    assert tuple(map(int, genai_package["version"].split(".")[:2])) >= (2, 34)

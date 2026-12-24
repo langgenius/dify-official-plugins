@@ -1188,12 +1188,20 @@ class VertexAiLargeLanguageModel(LargeLanguageModel):
             return "global"
         if model in GEMINI_4_MODELS:
             # Helium is served only from global/us (no eu multi-region).
-            allowed = {"us"} if model == "gemini-helium" else {"us", "eu"}
-            if credentials.get("vertex_location") not in allowed:
+            # Fail closed for other locations instead of silently routing
+            # to global, whose endpoint provides no data-residency
+            # guarantee; explicit opt-in remains available by listing the
+            # model under Global-only Models (checked above).
+            allowed = {"us", "global"} if model == "gemini-helium" else {"us", "eu"}
+            location = credentials.get("vertex_location")
+            if location not in allowed:
                 if model == "gemini-helium":
-                    logger.info(
-                        "Model 'gemini-helium' is not served in '%s'; routing request to 'global'",
-                        credentials.get("vertex_location"),
+                    raise InvokeBadRequestError(
+                        f"Gemini Helium (gemini-helium) is not served in location '{location}'. "
+                        "Helium is available only from the global and us endpoints, and the "
+                        "global endpoint provides no data-residency or in-region processing "
+                        "guarantee. Set the location to 'us' or 'global', or add gemini-helium "
+                        "to Global-only Models to opt in to global routing."
                     )
                 return "global"
         if "preview" in model:
@@ -1369,18 +1377,6 @@ class VertexAiLargeLanguageModel(LargeLanguageModel):
                         extra_body={
                             "generationConfig": {
                                 "thinkingConfig": {"thinkingLevel": "XHIGH"}
-                            }
-                        }
-                    )
-                    thinking_config.pop("thinking_level", None)
-                elif thinking_level_str == "Minimal" and "Minimal" not in level_map:
-                    # SDKs at the declared floor may lack the MINIMAL enum
-                    # member; send the documented thinkingLevel on the wire
-                    # instead of silently dropping the requested level.
-                    config_kwargs["http_options"] = types.HttpOptions(
-                        extra_body={
-                            "generationConfig": {
-                                "thinkingConfig": {"thinkingLevel": "MINIMAL"}
                             }
                         }
                     )
