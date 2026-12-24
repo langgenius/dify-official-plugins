@@ -240,10 +240,13 @@ def test_helium_video_part_sent_without_media_processing(monkeypatch):
     def respond(request):
         assert f"/locations/global/publishers/google/models/{name}:" in request.url.path
         body = json.loads(request.content)
-        config = body["generationConfig"]
-        assert "mediaProcessing" not in config and "media_processing" not in config
         parts = body["contents"][0]["parts"]
         assert "video/mp4" in json.dumps(parts)
+        # media_processing lives on the video Part, not the generation
+        # config: the serialized part must not carry it in either casing.
+        video_part = next(p for p in parts if "video/mp4" in json.dumps(p))
+        assert "mediaProcessing" not in video_part
+        assert "media_processing" not in video_part
         return httpx.Response(
             200,
             json={
