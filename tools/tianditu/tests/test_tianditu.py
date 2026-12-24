@@ -17,6 +17,7 @@ where the plugin dependencies are not pre-installed.
 
 from __future__ import annotations
 
+import json
 import sys
 import types
 from pathlib import Path
@@ -339,3 +340,29 @@ def test_geocoder_http_4xx_returns_message_and_no_json_dump():
         m[0] == "text" and "network or upstream failure" in m[1] for m in messages
     )
     assert not any(m[0] == "json" for m in messages)
+
+
+def test_address_and_poi_keywords_are_separate_query_parameters():
+    address = "街道#2 & A+B"
+    keyword = "A&B+店#1"
+    for module, cls in (
+        (geocoder, geocoder.GeocoderTool),
+        (staticmap, staticmap.PoiSearchTool),
+        (poisearch, poisearch.PoiSearchTool),
+    ):
+        tool = _make_tool(cls, credentials={"tianditu_api_key": "secret"})
+        inputs = {"keyword": address}
+        if cls is poisearch.PoiSearchTool:
+            inputs = {"keyword": keyword, "baseAddress": address}
+        with mock.patch.object(
+            module.requests, "get", return_value=_FakeResponse()
+        ) as get:
+            list(tool._invoke(inputs))
+        geo = get.call_args_list[0].kwargs["params"]
+        assert json.loads(geo["ds"]) == {"keyWord": address}
+        assert geo["tk"] == "secret"
+        if cls is poisearch.PoiSearchTool:
+            search = get.call_args_list[1].kwargs["params"]
+            assert json.loads(search["postStr"])["keyWord"] == keyword
+            assert search["type"] == "query"
+            assert search["tk"] == "secret"
