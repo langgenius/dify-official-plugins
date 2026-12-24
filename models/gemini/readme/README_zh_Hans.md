@@ -13,7 +13,7 @@ Carbon、Neon、Hydrogen 和 Helium 支持文本、图像、音频、视频和 P
 Carbon 和 Neon 需要启用付费的 API 密钥。
 输入、思考与输出共用 1,048,576 token 的上下文。
 输出上限默认为 65,536，提高上限后 SDK 会在剩余上下文内自动续写。
-Gemini 4 模型单次 API 请求的超时为 20 分钟（图像模型为 15 分钟）。
+Gemini 4 模型每个 API 跳转的超时为 20 分钟（图像模型为 15 分钟）。
 
 | 模型 | 默认思考等级 | 其他等级 | 每百万输入 / 输出 token 的标准价（美元） |
 | --- | --- | --- | --- |
@@ -24,7 +24,7 @@ Gemini 4 模型单次 API 请求的超时为 20 分钟（图像模型为 15 分�
 
 `gemini-4-argon` 已弃用。Google 会将使用此 ID 的请求转发到 `gemini-4-carbon`，并按 Carbon 的价格计费。
 
-隐式缓存读取按输入价格的 5% 计费，输出用量包含思考 token。[官方价格](https://aistudio.google.com/docs/pricing) · [长输出](https://aistudio.google.com/docs/long-decode)
+隐式缓存读取按输入价格的 5% 计费，输出用量包含思考 token。自 2027-01-12 起，Gemini 4 模型的缓存写入按输入价格的 1.25 倍计费；Dify 用量估算尚未包含该附加费。[官方价格](https://aistudio.google.com/docs/pricing) · [长输出](https://aistudio.google.com/docs/long-decode)
 
 ## 图像生成
 

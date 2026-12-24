@@ -11,7 +11,7 @@ All four models return text and support function calling, structured output, Goo
 Carbon and Neon require a paid API key.
 They share a 1,048,576-token window across input, thinking, and output.
 The output limit defaults to 65,536 tokens. Raising it enables automatic continuation within the remaining context.
-The plugin allows 20 minutes per API request for Gemini 4 models (15 minutes for image models).
+The plugin allows 20 minutes per API hop for Gemini 4 models (15 minutes for image models).
 
 | Model | Default thinking | Other levels | Standard input / output per million tokens (USD) |
 | --- | --- | --- | --- |
@@ -22,7 +22,7 @@ The plugin allows 20 minutes per API request for Gemini 4 models (15 minutes for
 
 `gemini-4-argon` is deprecated. Google routes requests for this ID to `gemini-4-carbon`, at Carbon's rates.
 
-Implicit cache reads cost 5% of the input rate. Output includes thinking tokens. [Model pricing](https://aistudio.google.com/docs/pricing) · [Long decode](https://aistudio.google.com/docs/long-decode)
+Implicit cache reads cost 5% of the input rate. Cache writes on Gemini 4 models are billed at 1.25× the input rate from 2027-01-12; Dify usage estimates do not yet include that surcharge. Output includes thinking tokens. [Model pricing](https://aistudio.google.com/docs/pricing) · [Long decode](https://aistudio.google.com/docs/long-decode)
 
 Usage includes the tokens retrieved by tools.
 Google bills URL context and code execution results at the input rate and bills Search queries separately.
