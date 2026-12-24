@@ -16,6 +16,7 @@ class EvaluateExpressionTool(Tool):
         expression = tool_parameters.get("expression", "").strip()
         if not expression:
             yield self.create_text_message("Invalid expression")
+            return
         try:
             result = ne.evaluate(expression)
             result_str = str(result)
