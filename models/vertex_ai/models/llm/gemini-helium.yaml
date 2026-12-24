@@ -115,3 +115,4 @@ pricing:
   output: '7.50'
   unit: '0.000001'
   currency: USD
+# Video: static processing (media_processing unset; AUTO requires a newer SDK than the lock).

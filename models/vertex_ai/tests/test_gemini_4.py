@@ -10,7 +10,11 @@ import httpx
 import pytest
 import yaml
 from dify_plugin.entities.model import AIModelEntity
-from dify_plugin.entities.model.message import UserPromptMessage
+from dify_plugin.entities.model.message import (
+    TextPromptMessageContent,
+    UserPromptMessage,
+    VideoPromptMessageContent,
+)
 from dify_plugin.errors.model import InvokeBadRequestError
 from google.genai import types
 from google.oauth2.credentials import Credentials
@@ -222,6 +226,68 @@ def test_helium_generate_content_routing_and_pricing(monkeypatch):
     assert result.message.content == "Hi"
     assert result.usage.prompt_price == Decimal("1.50") * 81 / 1_000_000
     assert result.usage.completion_price == Decimal("7.50") * 10 / 1_000_000
+
+
+def test_helium_video_part_sent_without_media_processing(monkeypatch):
+    # Video parts go out as inline data with NO explicit media_processing:
+    # on the Vertex path the locked SDK has no AUTO option, so processing
+    # is static (documented in the README/YAML). This pins that contract.
+    name = "gemini-helium"
+    path = Path(__file__).parents[1] / f"models/llm/{name}.yaml"
+    schema = AIModelEntity(**yaml.safe_load(path.read_text()))
+    model = llm.VertexAiLargeLanguageModel([schema])
+
+    def respond(request):
+        assert f"/locations/global/publishers/google/models/{name}:" in request.url.path
+        body = json.loads(request.content)
+        config = body["generationConfig"]
+        assert "mediaProcessing" not in config and "media_processing" not in config
+        parts = body["contents"][0]["parts"]
+        assert "video/mp4" in json.dumps(parts)
+        return httpx.Response(
+            200,
+            json={
+                "candidates": [
+                    {
+                        "content": {"role": "model", "parts": [{"text": "Hi"}]},
+                        "finishReason": "STOP",
+                    }
+                ],
+                "usageMetadata": {
+                    "promptTokenCount": 10,
+                    "candidatesTokenCount": 2,
+                    "thoughtsTokenCount": 0,
+                },
+            },
+        )
+
+    create = llm.genai.Client
+
+    def client(**kwargs):
+        return create(
+            **kwargs,
+            credentials=Credentials(token="test"),
+            http_options=types.HttpOptions(client_args={"transport": httpx.MockTransport(respond)}),
+        )
+
+    monkeypatch.setattr(llm.genai, "Client", client)
+    result = model._generate(
+        name,
+        {"vertex_project_id": "test-project", "vertex_location": "global"},
+        [
+            UserPromptMessage(
+                content=[
+                    VideoPromptMessageContent(
+                        format="mp4", mime_type="video/mp4", base64_data="AAAA"
+                    ),
+                    TextPromptMessageContent(data="Describe this video"),
+                ]
+            )
+        ],
+        {"thinking_level": "Minimal", "include_thoughts": True, "max_output_tokens": 1024},
+        stream=False,
+    )
+    assert result.message.content == "Hi"
 
 
 def test_nano_banana_21_keeps_thinking_and_strips_sampling(monkeypatch):
