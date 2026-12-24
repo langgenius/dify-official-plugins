@@ -11,10 +11,11 @@ dependencies = [
     # current Dify app_id for Vertex AI request labels.
     "dify_plugin>=0.10.2,<0.11.0",
     "anthropic[vertex]>=1.4.0",
-    # >=2.34: parameters_json_schema function declarations, automatic
-    # long-decode continuation and AUTO video processing for Gemini 4 /
-    # Helium (the Helium guide requires SDK 2.34+). MINIMAL thinking enum
-    # exists since <=2.30.1; XHIGH still has no enum member (wire-only).
+    # >=2.34: parameters_json_schema function declarations + automatic
+    # long-decode continuation for Gemini 4 / Helium (the Helium guide
+    # requires SDK 2.34+ for long decode). MINIMAL thinking enum exists
+    # since <=2.30.1; XHIGH still has no enum member (wire-only). Video
+    # parts carry no explicit media_processing (locked SDK has no AUTO).
     "google-genai>=2.34.0",
     "google-api-core>=2.36.0",
     "google-auth>=2.57.1",
