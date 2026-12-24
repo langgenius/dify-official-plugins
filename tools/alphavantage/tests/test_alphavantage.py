@@ -122,3 +122,31 @@ def test_alphavantage_happy_path():
     with mock.patch.object(query_stock.requests, "get", fake_get):
         msgs = list(tool._invoke({"code": "IBM"}))
     assert any(m[0] == "json" for m in msgs)
+
+
+def test_alphavantage_api_messages_are_not_empty_stock_data():
+    tool = _make_tool({"api_key": "secret"})
+    for field in ("Error Message", "Information", "Note"):
+        response = mock.Mock(spec=_FakeResponse)
+        response.json.return_value = {field: "Request rejected for key secret."}
+        with mock.patch.object(query_stock.requests, "get", return_value=response):
+            msgs = list(tool._invoke({"code": "IBM"}))
+        assert msgs == [("text", "Alpha Vantage: Request rejected for key [redacted].")]
+
+
+def test_alphavantage_empty_response_stays_empty():
+    tool = _make_tool({"api_key": "secret"})
+    response = mock.Mock(spec=_FakeResponse)
+    response.json.return_value = {}
+    with mock.patch.object(query_stock.requests, "get", return_value=response):
+        assert list(tool._invoke({"code": "IBM"})) == [("json", {})]
+
+
+def test_alphavantage_daily_data_takes_priority_over_notices():
+    tool = _make_tool({"api_key": "secret"})
+    response = mock.Mock(spec=_FakeResponse)
+    response.json.return_value = {**_FakeResponse().json(), "Note": "Service notice"}
+    with mock.patch.object(query_stock.requests, "get", return_value=response):
+        msgs = list(tool._invoke({"code": "IBM"}))
+    assert msgs[0][0] == "json"
+    assert msgs[0][1]["2024-01-01"]["close"] == "1.5"
