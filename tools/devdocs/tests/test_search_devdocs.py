@@ -175,3 +175,22 @@ def test_happy_path_passes_body_to_summary() -> None:
     with mock.patch.object(searchDevDocs.requests, "get", fake_get):
         msgs = list(tool._invoke({"doc": "python", "topic": "library/functions"}))
     assert any(m[0] == "text" and "<html>body</html>" in m[1] for m in msgs)
+
+
+def test_topic_fragment_fetches_the_same_page_as_the_plain_path() -> None:
+    tool = _make_tool()
+    for topic in ("library/functions", "library/functions#abs"):
+        fake_get = mock.Mock(return_value=_FakeResponse(status_code=200, text="<html/>"))
+        with mock.patch.object(searchDevDocs.requests, "get", fake_get):
+            list(tool._invoke({"doc": "python~3.12", "topic": topic}))
+        fake_get.assert_called_once_with(
+            "https://documents.devdocs.io/python~3.12/library/functions.html", timeout=10
+        )
+
+
+def test_fragment_without_topic_returns_without_http() -> None:
+    tool = _make_tool()
+    with mock.patch.object(searchDevDocs.requests, "get") as get:
+        msgs = list(tool._invoke({"doc": "python~3.12", "topic": "#abs"}))
+    get.assert_not_called()
+    assert msgs[0][1] == "Please provide the topic path."
