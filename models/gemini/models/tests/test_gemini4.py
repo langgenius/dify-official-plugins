@@ -155,9 +155,18 @@ def test_helium_video_part_omits_media_processing(llm, monkeypatch):
             stream=False,
         )
     call_kwargs = client.models.generate_content.call_args.kwargs
-    config = call_kwargs["config"]
-    assert getattr(config, "media_processing", None) is None
-    assert "video/mp4" in str(call_kwargs["contents"])
+    contents = call_kwargs["contents"]
+    assert "video/mp4" in str(contents)
+    # media_processing lives on the video Part, not the request config:
+    # the stubbed inline video part must carry no explicit mode.
+    video_parts = [
+        part
+        for content in contents
+        for part in (content.parts or [])
+        if getattr(part.inline_data, "mime_type", None) == "video/mp4"
+    ]
+    assert video_parts
+    assert all(getattr(part, "media_processing", None) is None for part in video_parts)
 
 
 @pytest.mark.parametrize("stream", [False, True])
