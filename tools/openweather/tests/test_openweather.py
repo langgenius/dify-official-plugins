@@ -245,6 +245,19 @@ def test_invoke_missing_api_key_returns_message_and_no_http_call():
     )
 
 
+def test_invoke_http_errors_yield_one_json_message():
+    tool = _make_tool(credentials={"api_key": "abc"})
+    for status, body in (
+        (404, '{"message":"city not found"}'),
+        (502, "<html>Bad Gateway</html>"),
+    ):
+        response = _FakeResponse(status_code=status, text=body)
+        with patch.object(real_requests, "get", return_value=response):
+            out = list(tool._invoke(tool_parameters={"city": "Example"}))
+
+        assert out == [("json", {"error": f"failed:{status}", "data": body})]
+
+
 def test_invoke_success_yields_summary():
     """A 200 response yields a single text message containing the summary."""
 
