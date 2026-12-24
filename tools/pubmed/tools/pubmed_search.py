@@ -3,6 +3,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import xml.etree.ElementTree as ET
 from typing import Any, Generator
 from pydantic import BaseModel, Field
 from dify_plugin.entities.tool import ToolInvokeMessage
@@ -94,11 +95,15 @@ class PubMedAPIWrapper(BaseModel):
             start_tag = "<ArticleTitle>"
             end_tag = "</ArticleTitle>"
             title = xml_text[xml_text.index(start_tag) + len(start_tag): xml_text.index(end_tag)]
-        abstract = ""
-        if "<AbstractText>" in xml_text and "</AbstractText>" in xml_text:
-            start_tag = "<AbstractText>"
-            end_tag = "</AbstractText>"
-            abstract = xml_text[xml_text.index(start_tag) + len(start_tag): xml_text.index(end_tag)]
+        sections = []
+        root = ET.fromstring(xml_text)
+        for section in root.findall(".//Abstract/AbstractText"):
+            text = "".join(section.itertext()).strip()
+            if not text:
+                continue
+            label = section.get("Label")
+            sections.append(f"{label}: {text}" if label else text)
+        abstract = "\n".join(sections)
         pub_date = ""
         if "<PubDate>" in xml_text and "</PubDate>" in xml_text:
             start_tag = "<PubDate>"
