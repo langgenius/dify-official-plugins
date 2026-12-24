@@ -10,8 +10,10 @@ from dify_plugin.entities.model import AIModelEntity
 from dify_plugin.entities.model.message import (
     AssistantPromptMessage,
     PromptMessageTool,
+    TextPromptMessageContent,
     ToolPromptMessage,
     UserPromptMessage,
+    VideoPromptMessageContent,
 )
 from google import genai
 from google.genai import types
@@ -115,6 +117,47 @@ def test_structured_output_with_tools_uses_generate_content(
     assert http_options.timeout == 1_200_000
     assert http_options.base_url == "https://example.com"
     client.interactions.create.assert_not_called()
+
+
+def test_helium_video_part_omits_media_processing(llm, monkeypatch):
+    # Video parts are sent with no explicit media_processing: on the
+    # Gemini API path an omitted mode defaults to automatic processing
+    # (documented GenerateContent minimum SDK 1.68.0; lock pins 2.34.0).
+    # The file factory is stubbed to an inline part (no Files API upload).
+    monkeypatch.setattr(
+        "models.llm.file_parts.GeminiFilePartFactory.build_part",
+        lambda self, message_content: types.Part.from_bytes(
+            data=b"\x00\x00\x00", mime_type="video/mp4"
+        ),
+    )
+    client = Mock()
+    with (
+        patch("models.llm.llm.genai.Client", return_value=client),
+        patch.object(llm, "_handle_generate_response"),
+    ):
+        llm._generate(
+            model="gemini-helium",
+            credentials={
+                "google_api_key": "test-key",
+                "google_base_url": "https://example.com",
+            },
+            prompt_messages=[
+                UserPromptMessage(
+                    content=[
+                        VideoPromptMessageContent(
+                            format="mp4", mime_type="video/mp4", base64_data="AAAA"
+                        ),
+                        TextPromptMessageContent(data="Describe this video"),
+                    ]
+                )
+            ],
+            model_parameters={"thinking_level": "Minimal", "max_output_tokens": 1024},
+            stream=False,
+        )
+    call_kwargs = client.models.generate_content.call_args.kwargs
+    config = call_kwargs["config"]
+    assert getattr(config, "media_processing", None) is None
+    assert "video/mp4" in str(call_kwargs["contents"])
 
 
 @pytest.mark.parametrize("stream", [False, True])
