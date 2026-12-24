@@ -1,26 +1,13 @@
 from typing import Optional
 from dify_plugin.interfaces.model.openai_compatible.rerank import OAICompatRerankModel
-from dify_plugin.errors.model import CredentialsValidateFailedError
 from dify_plugin.entities.model.rerank import RerankResult
+
+from maas_credentials import validate_maas_credentials
 
 
 class HuaweiCloudMaasRerankModel(OAICompatRerankModel):
     def validate_credentials(self, model: str, credentials: dict) -> None:
-        try:
-            self._invoke(
-                model=model,
-                credentials=credentials,
-                query="What is the capital of France?",
-                docs=[
-                    "Paris is the capital and most populous city of France.",
-                    "Lyon is a major city in southeast France, known for its cuisine.",
-                    "The Eiffel Tower is a popular landmark located in Paris.",
-                ],
-                score_threshold=0.5,
-                top_n=2,
-            )
-        except Exception as ex:
-            raise CredentialsValidateFailedError(str(ex)) from ex
+        validate_maas_credentials(credentials)
 
     def _invoke(
         self,

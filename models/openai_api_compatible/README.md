@@ -26,6 +26,14 @@ Saving the configuration can send a billable validation request.
 
 ![](./_assets/openai_api_compatible-01.png)
 
+### Prompt caching
+
+For **Chat** models using **Chat Completions**, leave **Prompt Cache** off unless the gateway accepts a top-level `cache_control` field.
+For example, [Claude on OpenRouter](https://openrouter.ai/docs/guides/best-practices/prompt-caching#anthropic-claude) can reuse a long, unchanged prompt prefix across turns.
+Start with 5 minutes for requests close together.
+The 1-hour option costs more per cache write and can help when turns are farther apart.
+When saving model credentials through Dify's API, include `mode=chat` and `api_type=chat_completions` alongside `prompt_cache=auto` (5 minutes) or `prompt_cache=auto_1h` (1 hour).
+
 ### Request metadata
 
 `Enable request metadata` is optional and disabled by default. When it is set to `Enabled`, every LLM request carries two extra headers:

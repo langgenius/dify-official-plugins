@@ -1,6 +1,6 @@
-model: deepseek-v4-flash
+model: glm.5.2-arkts-spark
 label:
-  en_US: DeepSeek-V4-Flash
+  en_US: glm.5.2-arkts-spark
 model_type: llm
 features:
   - agent-thought
@@ -9,29 +9,19 @@ features:
   - stream-tool-call
 model_properties:
   mode: chat
-  context_size: 1000000
+  context_size: 198000
 parameter_rules:
   - name: temperature
     use_template: temperature
-    default: 1.0
+    default: 0.6
   - name: top_p
     use_template: top_p
     default: 0.95
   - name: max_tokens
     use_template: max_tokens
     min: 1
-    max: 384000
+    max: 128000
     default: 16384
-  - name: frequency_penalty
-    use_template: frequency_penalty
-    min: -2
-    max: 2
-    default: 0
-  - name: presence_penalty
-    use_template: presence_penalty
-    min: -2
-    max: 2
-    default: 0
   - name: enable_thinking
     required: false
     type: boolean
@@ -43,7 +33,7 @@ parameter_rules:
       zh_Hans: 是否开启思考模式。
       en_US: Whether to enable thinking mode.
 pricing:
-  input: '2'
-  output: '4'
+  input: '9.6'
+  output: '33.6'
   unit: '0.000001'
   currency: RMB
