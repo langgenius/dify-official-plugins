@@ -126,3 +126,13 @@ def test_brave_request_exception():
     with mock.patch.object(brave_search.requests, "get", fake_get):
         msgs = list(tool._invoke({"query": "hello"}))
     assert any(m[0] == "text" and "timeout" in m[1] for m in msgs)
+
+
+def test_brave_no_web_results_yields_one_message():
+    tool = _make_tool({"brave_search_api_key": "secret"})
+    for payload in ({}, {"web": {}}, {"web": {"results": []}}):
+        response = mock.Mock(ok=True)
+        response.json.return_value = payload
+        with mock.patch.object(brave_search.requests, "get", return_value=response):
+            msgs = list(tool._invoke({"query": "example"}))
+        assert msgs == [("text", "No results found for 'example' in Brave")]

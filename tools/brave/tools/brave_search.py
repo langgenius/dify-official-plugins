@@ -26,10 +26,12 @@ class BraveSearchWrapper(BaseModel):
         Args:
             query: The query to search for.
 
-        Returns: The results as a JSON string.
+        Returns: A JSON string for matches, or an empty string if none were found.
 
         """
         web_search_results = self._search_request(query=query)
+        if not web_search_results:
+            return ""
         final_results = [
             {
                 "title": item.get("title"),
