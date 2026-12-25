@@ -6,22 +6,23 @@ Gemini is a family of multimodal AI models from Google, designed to process and 
 
 ## Gemini 4
 
-Carbon, Neon, and Hydrogen accept text, images, audio, video, and PDFs.
-All three models return text and support function calling, structured output, Google Search, URL context, and code execution.
+Carbon, Neon, Hydrogen, and Helium accept text, images, audio, video, and PDFs.
+All four models return text and support function calling, structured output, Google Search, URL context, and code execution.
 Carbon and Neon require a paid API key.
 They share a 1,048,576-token window across input, thinking, and output.
 The output limit defaults to 65,536 tokens. Raising it enables automatic continuation within the remaining context.
-The plugin allows 15 minutes per API request.
+The plugin allows 20 minutes per API hop for Gemini 4 models (15 minutes for image models).
 
 | Model | Default thinking | Other levels | Standard input / output per million tokens (USD) |
 | --- | --- | --- | --- |
 | Carbon | Medium | Low, High | 4 / 20 |
 | Neon | High | Low, Medium, Xhigh | 3 / 15 |
 | Hydrogen | High | Low, Medium, Xhigh | 1.50 / 7.50 |
+| Helium | High | Minimal, Low, Medium, Xhigh | 1.50 / 7.50 |
 
 `gemini-4-argon` is deprecated. Google routes requests for this ID to `gemini-4-carbon`, at Carbon's rates.
 
-Implicit cache reads cost 5% of the input rate. Output includes thinking tokens. [Model pricing](https://aistudio.google.com/docs/pricing) · [Long decode](https://aistudio.google.com/docs/long-decode)
+Implicit cache reads cost 5% of the input rate. Cache writes on Gemini 4 models are billed at 1.25× the input rate from 2027-01-12; Dify usage estimates do not yet include that surcharge. Output includes thinking tokens. [Model pricing](https://aistudio.google.com/docs/pricing) · [Long decode](https://aistudio.google.com/docs/long-decode)
 
 Usage includes the tokens retrieved by tools.
 Google bills URL context and code execution results at the input rate and bills Search queries separately.
