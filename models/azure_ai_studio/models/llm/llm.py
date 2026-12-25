@@ -1,7 +1,11 @@
 import json
 import logging
+import re
 from collections.abc import Generator, Sequence
 from typing import Any, Optional, Union
+from urllib import error as urllib_error
+from urllib import parse as urllib_parse
+from urllib import request as urllib_request
 
 from azure.ai.inference import ChatCompletionsClient
 from azure.ai.inference.models import (
@@ -74,6 +78,13 @@ _PASSTHROUGH_PARAMETERS = (
     "reasoning_effort",
     "user",
 )
+
+_ANTHROPIC_API_VERSION = "2023-06-01"
+_ANTHROPIC_DEFAULT_MAX_TOKENS = 4096
+_ANTHROPIC_PASSTHROUGH_PARAMETERS = ("temperature", "top_p", "top_k")
+_ANTHROPIC_INVOKE_TIMEOUT_SECONDS = 300
+_ANTHROPIC_VALIDATE_TIMEOUT_SECONDS = 30
+_DATA_URI_RE = re.compile(r"^data:(?P<media_type>[^;]+);base64,(?P<data>.+)$", re.DOTALL)
 
 
 class AzureAIStudioLargeLanguageModel(LargeLanguageModel):
@@ -201,6 +212,537 @@ class AzureAIStudioLargeLanguageModel(LargeLanguageModel):
                 )
         return result
 
+    def _collect_stop_words(
+        self, model_parameters: dict, stop: Sequence[str] | None = None
+    ) -> list[str]:
+        """Merge user-configured and system-provided stop words."""
+        user_stop = model_parameters.get("stop")
+        stop_words: list[str] = []
+        if isinstance(user_stop, list):
+            stop_words.extend([s for s in user_stop if isinstance(s, str) and s])
+        elif isinstance(user_stop, str) and user_stop:
+            stop_words.append(user_stop)
+        if stop:
+            stop_words.extend([s for s in stop if isinstance(s, str) and s])
+        return stop_words
+
+    # =========================================================================
+    # Microsoft Foundry Anthropic Support
+    # =========================================================================
+
+    def _is_anthropic_foundry_endpoint(self, endpoint: str | None) -> bool:
+        """Check whether the endpoint targets a Microsoft Foundry Anthropic path."""
+        if not endpoint or not isinstance(endpoint, str):
+            return False
+        parsed = urllib_parse.urlparse(endpoint.strip())
+        segments = [seg.lower() for seg in parsed.path.split("/") if seg]
+        if not segments:
+            return False
+        return (
+            segments[-1:] == ["anthropic"]
+            or segments[-2:] == ["anthropic", "v1"]
+            or segments[-2:] == ["anthropic", "messages"]
+            or segments[-3:] == ["anthropic", "v1", "messages"]
+        )
+
+    def _normalize_anthropic_endpoint(self, endpoint: str) -> str:
+        """Strip trailing Messages API segments and query parameters."""
+        parsed = urllib_parse.urlparse((endpoint or "").strip())
+        path = parsed.path.rstrip("/")
+        lower_path = path.lower()
+        for suffix in ("/v1/messages", "/v1", "/messages"):
+            if lower_path.endswith(suffix):
+                path = path[: len(path) - len(suffix)]
+                break
+        return urllib_parse.urlunparse((parsed.scheme, parsed.netloc, path.rstrip("/"), "", "", ""))
+
+    def _anthropic_messages_url(self, endpoint: str) -> str:
+        """Build the native Anthropic Messages API URL."""
+        return f"{self._normalize_anthropic_endpoint(endpoint)}/v1/messages"
+
+    def _anthropic_headers(self, credentials: dict) -> dict[str, str]:
+        """Build HTTP headers for Microsoft Foundry Anthropic requests."""
+        return {
+            "content-type": "application/json",
+            "x-api-key": str(credentials.get("api_key", "")),
+            "anthropic-version": _ANTHROPIC_API_VERSION,
+        }
+
+    def _parse_data_uri(self, value: str) -> tuple[str, str] | None:
+        """Parse a base64 data URI into ``(media_type, base64_data)``."""
+        match = _DATA_URI_RE.match(value or "")
+        if not match:
+            return None
+        return match.group("media_type"), match.group("data")
+
+    def _append_anthropic_message(
+        self, messages: list[dict], role: str, content: str | list[dict]
+    ) -> None:
+        """Append a message while merging consecutive turns of the same role."""
+        if not messages or messages[-1]["role"] != role:
+            messages.append({"role": role, "content": content})
+            return
+
+        def _to_blocks(raw: str | list[dict]) -> list[dict]:
+            if isinstance(raw, list):
+                return list(raw)
+            if isinstance(raw, str) and raw:
+                return [{"type": "text", "text": raw}]
+            return []
+
+        merged = _to_blocks(messages[-1]["content"])
+        merged.extend(_to_blocks(content))
+        messages[-1]["content"] = merged if merged else ""
+
+    def _convert_prompt_messages_to_anthropic(
+        self, prompt_messages: Sequence[PromptMessage]
+    ) -> tuple[str | None, list[dict]]:
+        """Convert Dify prompt messages into Anthropic Messages API system and messages."""
+        system_parts: list[str] = []
+        messages: list[dict] = []
+
+        for message in prompt_messages:
+            if isinstance(message, SystemPromptMessage):
+                if isinstance(message.content, str):
+                    system_parts.append(message.content)
+                elif isinstance(message.content, list):
+                    for content in message.content:
+                        if getattr(content, "type", None) == PromptMessageContentType.TEXT:
+                            system_parts.append(content.data)
+                continue
+
+            if isinstance(message, UserPromptMessage):
+                if isinstance(message.content, str):
+                    self._append_anthropic_message(messages, "user", message.content)
+                elif isinstance(message.content, list):
+                    content_blocks: list[dict] = []
+                    for content in message.content:
+                        if content.type == PromptMessageContentType.TEXT:
+                            content_blocks.append({"type": "text", "text": content.data})
+                        elif content.type == PromptMessageContentType.IMAGE:
+                            parsed = self._parse_data_uri(content.data)
+                            if parsed:
+                                media_type, base64_data = parsed
+                                content_blocks.append(
+                                    {
+                                        "type": "image",
+                                        "source": {
+                                            "type": "base64",
+                                            "media_type": media_type,
+                                            "data": base64_data,
+                                        },
+                                    }
+                                )
+                            elif content.data:
+                                content_blocks.append(
+                                    {
+                                        "type": "image",
+                                        "source": {"type": "url", "url": content.data},
+                                    }
+                                )
+                    self._append_anthropic_message(messages, "user", content_blocks or "")
+                else:
+                    self._append_anthropic_message(messages, "user", "")
+                continue
+
+            if isinstance(message, AssistantPromptMessage):
+                content_blocks = []
+                if message.content:
+                    content_blocks.append({"type": "text", "text": message.content})
+                for tool_call in message.tool_calls or []:
+                    arguments = tool_call.function.arguments or "{}"
+                    try:
+                        tool_input = json.loads(arguments)
+                        if not isinstance(tool_input, dict):
+                            tool_input = {"raw": tool_input}
+                    except (json.JSONDecodeError, TypeError):
+                        tool_input = {"raw": arguments}
+                    content_blocks.append(
+                        {
+                            "type": "tool_use",
+                            "id": tool_call.id or "",
+                            "name": tool_call.function.name or "",
+                            "input": tool_input,
+                        }
+                    )
+                self._append_anthropic_message(
+                    messages, "assistant", content_blocks if content_blocks else ""
+                )
+                continue
+
+            if isinstance(message, ToolPromptMessage):
+                self._append_anthropic_message(
+                    messages,
+                    "user",
+                    [
+                        {
+                            "type": "tool_result",
+                            "tool_use_id": message.tool_call_id or "",
+                            "content": message.content or "",
+                        }
+                    ],
+                )
+                continue
+
+            raise ValueError(f"Unknown message type {type(message)}")
+
+        system = "\n\n".join(part for part in system_parts if part).strip() or None
+        return system, messages
+
+    def _convert_tools_to_anthropic(self, tools: Sequence[PromptMessageTool]) -> list[dict]:
+        """Convert Dify tools into Anthropic Messages API tool schemas."""
+        return [
+            {
+                "name": tool.name,
+                "description": tool.description or "",
+                "input_schema": tool.parameters or {"type": "object", "properties": {}},
+            }
+            for tool in tools
+        ]
+
+    def _prepare_anthropic_payload(
+        self,
+        model: str,
+        prompt_messages: Sequence[PromptMessage],
+        model_parameters: dict,
+        tools: Sequence[PromptMessageTool] | None = None,
+        stop: Sequence[str] | None = None,
+        stream: bool = True,
+    ) -> dict[str, Any]:
+        """Prepare request payload for the native Anthropic Messages API."""
+        system, messages = self._convert_prompt_messages_to_anthropic(prompt_messages)
+
+        max_tokens = model_parameters.get("max_tokens")
+        if max_tokens is None:
+            max_tokens = model_parameters.get("max_completion_tokens")
+        if max_tokens is None:
+            max_tokens = _ANTHROPIC_DEFAULT_MAX_TOKENS
+
+        payload: dict[str, Any] = {
+            "model": model,
+            "messages": messages,
+            "stream": stream,
+            "max_tokens": max_tokens,
+        }
+        if system:
+            payload["system"] = system
+
+        for key in _ANTHROPIC_PASSTHROUGH_PARAMETERS:
+            if key in model_parameters and model_parameters[key] is not None:
+                payload[key] = model_parameters[key]
+
+        stop_words = self._collect_stop_words(model_parameters, stop)
+        if stop_words:
+            payload["stop_sequences"] = stop_words
+
+        if tools:
+            payload["tools"] = self._convert_tools_to_anthropic(tools)
+
+        return payload
+
+    def _post_json(
+        self,
+        url: str,
+        headers: dict[str, str],
+        payload: dict,
+        timeout: int = _ANTHROPIC_INVOKE_TIMEOUT_SECONDS,
+    ):
+        """Send an HTTP POST JSON request."""
+        request = urllib_request.Request(
+            url=url, data=json.dumps(payload).encode("utf-8"), headers=headers, method="POST"
+        )
+        return urllib_request.urlopen(request, timeout=timeout)
+
+    def _raise_anthropic_http_error(self, ex: urllib_error.HTTPError) -> None:
+        """Map HTTP status codes from Foundry Anthropic endpoint to Dify errors."""
+        try:
+            body = ex.read().decode("utf-8", errors="replace")
+        except (OSError, UnicodeDecodeError):
+            body = str(ex)
+
+        message = body or str(ex)
+        if ex.code in {401, 403}:
+            raise InvokeAuthorizationError(message) from ex
+        if ex.code == 429:
+            raise InvokeRateLimitError(message) from ex
+        if ex.code >= 500:
+            raise InvokeServerUnavailableError(message) from ex
+        raise InvokeBadRequestError(message) from ex
+
+    def _raise_anthropic_stream_error(self, error_payload: dict) -> None:
+        """Map an Anthropic SSE error event payload to a Dify invoke error."""
+        err_type = str(error_payload.get("type", ""))
+        message = str(error_payload.get("message", "Anthropic streaming error"))
+        if err_type in {"authentication_error", "permission_error"}:
+            raise InvokeAuthorizationError(message)
+        if err_type == "rate_limit_error":
+            raise InvokeRateLimitError(message)
+        if err_type in {"overloaded_error", "api_error"}:
+            raise InvokeServerUnavailableError(message)
+        raise InvokeBadRequestError(message)
+
+    def _iter_sse_events(self, response) -> Generator[dict, None, None]:
+        """Yield parsed SSE event dicts from a streaming HTTP response."""
+        event_name: str | None = None
+        data_lines: list[str] = []
+
+        def _flush() -> dict | None:
+            nonlocal event_name, data_lines
+            if not data_lines:
+                event_name = None
+                return None
+            raw_data = "\n".join(data_lines).strip()
+            current_event = event_name
+            event_name = None
+            data_lines = []
+            if not raw_data or raw_data == "[DONE]":
+                return None
+            return {"event": current_event, "data": json.loads(raw_data)}
+
+        for raw_line in response:
+            line = raw_line.decode("utf-8", errors="replace").rstrip("\r\n")
+            if not line.strip():
+                item = _flush()
+                if item is not None:
+                    yield item
+                continue
+            if line.startswith(":"):
+                continue
+            if line.startswith("event:"):
+                event_name = line[len("event:") :].strip()
+            elif line.startswith("data:"):
+                data_lines.append(line[len("data:") :].strip())
+
+        item = _flush()
+        if item is not None:
+            yield item
+
+    def _handle_anthropic_stream_response(
+        self, response, model: str, prompt_messages: Sequence[PromptMessage], credentials: dict
+    ) -> Generator[LLMResultChunk, None, None]:
+        """Yield LLMResultChunk objects from an Anthropic Messages SSE stream."""
+        tool_buffers: dict[int, dict[str, Any]] = {}
+        input_tokens = 0
+        output_tokens = 0
+        finish_reason: str | None = None
+        final_emitted = False
+
+        try:
+            for item in self._iter_sse_events(response):
+                data = item["data"]
+                event_type = data.get("type") or item.get("event")
+
+                if event_type == "error":
+                    self._raise_anthropic_stream_error(data.get("error", {}))
+
+                if event_type == "message_start":
+                    msg_usage = data.get("message", {}).get("usage", {})
+                    if "input_tokens" in msg_usage:
+                        input_tokens = int(msg_usage["input_tokens"] or 0)
+                    if "output_tokens" in msg_usage:
+                        output_tokens = int(msg_usage["output_tokens"] or 0)
+                    continue
+
+                if event_type == "content_block_start":
+                    block = data.get("content_block", {})
+                    if block.get("type") == "tool_use":
+                        tool_buffers[data.get("index", 0)] = {
+                            "id": block.get("id", ""),
+                            "name": block.get("name", ""),
+                            "parts": [],
+                        }
+                    continue
+
+                if event_type == "content_block_delta":
+                    delta = data.get("delta", {})
+                    delta_type = delta.get("type")
+                    if delta_type == "text_delta" and delta.get("text"):
+                        yield LLMResultChunk(
+                            model=model,
+                            prompt_messages=list(prompt_messages),
+                            delta=LLMResultChunkDelta(
+                                index=0,
+                                message=AssistantPromptMessage(
+                                    content=delta["text"],
+                                    tool_calls=[],
+                                ),
+                            ),
+                        )
+                    elif delta_type == "input_json_delta":
+                        state = tool_buffers.setdefault(
+                            data.get("index", 0),
+                            {"id": "", "name": "", "parts": []},
+                        )
+                        state["parts"].append(delta.get("partial_json", ""))
+                    continue
+
+                if event_type == "content_block_stop":
+                    state = tool_buffers.pop(data.get("index", 0), None)
+                    if not state:
+                        continue
+                    arguments = "".join(state["parts"]).strip() or "{}"
+                    yield LLMResultChunk(
+                        model=model,
+                        prompt_messages=list(prompt_messages),
+                        delta=LLMResultChunkDelta(
+                            index=0,
+                            message=AssistantPromptMessage(
+                                content="",
+                                tool_calls=[
+                                    AssistantPromptMessage.ToolCall(
+                                        id=state["id"],
+                                        type="function",
+                                        function=AssistantPromptMessage.ToolCall.ToolCallFunction(
+                                            name=state["name"],
+                                            arguments=arguments,
+                                        ),
+                                    )
+                                ],
+                            ),
+                        ),
+                    )
+                    continue
+
+                if event_type == "message_delta":
+                    delta = data.get("delta", {})
+                    if delta.get("stop_reason") is not None:
+                        finish_reason = delta["stop_reason"]
+                    delta_usage = data.get("usage", {})
+                    if "input_tokens" in delta_usage:
+                        input_tokens = int(delta_usage["input_tokens"] or 0)
+                    if "output_tokens" in delta_usage:
+                        output_tokens = int(delta_usage["output_tokens"] or 0)
+                    continue
+
+                if event_type == "message_stop":
+                    usage = self._calc_response_usage(
+                        model, credentials, input_tokens, output_tokens
+                    )
+                    final_emitted = True
+                    yield LLMResultChunk(
+                        model=model,
+                        prompt_messages=list(prompt_messages),
+                        delta=LLMResultChunkDelta(
+                            index=0,
+                            message=AssistantPromptMessage(content="", tool_calls=[]),
+                            finish_reason=finish_reason,
+                            usage=usage,
+                        ),
+                    )
+
+            if not final_emitted and (finish_reason is not None or input_tokens or output_tokens):
+                usage = self._calc_response_usage(model, credentials, input_tokens, output_tokens)
+                yield LLMResultChunk(
+                    model=model,
+                    prompt_messages=list(prompt_messages),
+                    delta=LLMResultChunkDelta(
+                        index=0,
+                        message=AssistantPromptMessage(content="", tool_calls=[]),
+                        finish_reason=finish_reason,
+                        usage=usage,
+                    ),
+                )
+        except (urllib_error.URLError, TimeoutError, OSError) as ex:
+            raise InvokeConnectionError(str(ex)) from ex
+        finally:
+            if hasattr(response, "close"):
+                response.close()
+
+    def _handle_anthropic_non_stream_response(
+        self,
+        response: dict,
+        model: str,
+        prompt_messages: Sequence[PromptMessage],
+        credentials: dict,
+    ) -> LLMResult:
+        """Convert a non-streaming Anthropic Messages API response to LLMResult."""
+        text_parts: list[str] = []
+        tool_calls: list[AssistantPromptMessage.ToolCall] = []
+
+        for block in response.get("content", []):
+            if block.get("type") == "text":
+                text_parts.append(block.get("text", ""))
+            elif block.get("type") == "tool_use":
+                tool_calls.append(
+                    AssistantPromptMessage.ToolCall(
+                        id=block.get("id", ""),
+                        type="function",
+                        function=AssistantPromptMessage.ToolCall.ToolCallFunction(
+                            name=block.get("name", ""),
+                            arguments=json.dumps(block.get("input", {})),
+                        ),
+                    )
+                )
+
+        usage = response.get("usage", {})
+        assistant_prompt_message = AssistantPromptMessage(
+            content="".join(text_parts),
+            tool_calls=tool_calls,
+        )
+        return LLMResult(
+            model=model,
+            prompt_messages=list(prompt_messages),
+            message=assistant_prompt_message,
+            usage=self._calc_response_usage(
+                model,
+                credentials,
+                int(usage.get("input_tokens", 0) or 0),
+                int(usage.get("output_tokens", 0) or 0),
+            ),
+        )
+
+    def _invoke_anthropic_foundry(
+        self,
+        model: str,
+        credentials: dict,
+        prompt_messages: Sequence[PromptMessage],
+        model_parameters: dict,
+        tools: Sequence[PromptMessageTool] | None = None,
+        stop: Sequence[str] | None = None,
+        stream: bool = True,
+    ) -> LLMResult | Generator:
+        """Invoke a Claude model hosted on Microsoft Foundry via the Messages API."""
+        url = self._anthropic_messages_url(str(credentials.get("endpoint", "")))
+        headers = self._anthropic_headers(credentials)
+        payload = self._prepare_anthropic_payload(
+            model=model,
+            prompt_messages=prompt_messages,
+            model_parameters=model_parameters,
+            tools=tools,
+            stop=stop,
+            stream=stream,
+        )
+
+        try:
+            response = self._post_json(url, headers, payload)
+        except urllib_error.HTTPError as ex:
+            self._raise_anthropic_http_error(ex)
+        except (urllib_error.URLError, TimeoutError, OSError) as ex:
+            raise InvokeConnectionError(str(ex)) from ex
+
+        if stream:
+            return self._handle_anthropic_stream_response(
+                response=response,
+                model=model,
+                prompt_messages=prompt_messages,
+                credentials=credentials,
+            )
+
+        try:
+            body = json.loads(response.read().decode("utf-8", errors="replace"))
+        except json.JSONDecodeError as ex:
+            raise InvokeBadRequestError(f"Invalid Anthropic response JSON: {ex}") from ex
+        finally:
+            if hasattr(response, "close"):
+                response.close()
+
+        return self._handle_anthropic_non_stream_response(
+            response=body,
+            model=model,
+            prompt_messages=prompt_messages,
+            credentials=credentials,
+        )
+
     def _invoke(
         self,
         model: str,
@@ -225,6 +767,18 @@ class AzureAIStudioLargeLanguageModel(LargeLanguageModel):
         :param user: unique user id
         :return: full response or stream response chunk generator result
         """
+        endpoint = str(credentials.get("endpoint", ""))
+        if self._is_anthropic_foundry_endpoint(endpoint):
+            return self._invoke_anthropic_foundry(
+                model=model,
+                credentials=credentials,
+                prompt_messages=prompt_messages,
+                model_parameters=model_parameters,
+                tools=tools,
+                stop=stop,
+                stream=stream,
+            )
+
         client = self._get_client(credentials)
 
         messages = [
@@ -269,14 +823,7 @@ class AzureAIStudioLargeLanguageModel(LargeLanguageModel):
                 payload["response_format"] = {"type": response_format}
 
         # Merge user-configured and system-provided stop words, up to four.
-        user_stop = model_parameters.get("stop")
-        stop_words: list[str] = []
-        if isinstance(user_stop, list):
-            stop_words.extend([s for s in user_stop if isinstance(s, str) and s])
-        elif isinstance(user_stop, str) and user_stop:
-            stop_words.append(user_stop)
-        if stop:
-            stop_words.extend([s for s in stop if isinstance(s, str) and s])
+        stop_words = self._collect_stop_words(model_parameters, stop)
         if stop_words:
             payload["stop"] = stop_words[:4]
 
@@ -398,6 +945,27 @@ class AzureAIStudioLargeLanguageModel(LargeLanguageModel):
                 raise CredentialsValidateFailedError(
                     "Both endpoint and api_key are required"
                 )
+            if self._is_anthropic_foundry_endpoint(endpoint):
+                payload = self._prepare_anthropic_payload(
+                    model=model,
+                    prompt_messages=[
+                        UserPromptMessage(content="I say 'ping', you say 'pong'. ping")
+                    ],
+                    model_parameters={"max_tokens": 16},
+                    stream=False,
+                )
+                response = self._post_json(
+                    self._anthropic_messages_url(endpoint),
+                    self._anthropic_headers(credentials),
+                    payload,
+                    timeout=_ANTHROPIC_VALIDATE_TIMEOUT_SECONDS,
+                )
+                try:
+                    json.loads(response.read().decode("utf-8", errors="replace"))
+                finally:
+                    if hasattr(response, "close"):
+                        response.close()
+                return
             client = ChatCompletionsClient(
                 endpoint=endpoint,
                 credential=AzureKeyCredential(api_key),
@@ -413,6 +981,12 @@ class AzureAIStudioLargeLanguageModel(LargeLanguageModel):
             )
         except CredentialsValidateFailedError:
             raise
+        except urllib_error.HTTPError as ex:
+            try:
+                body = ex.read().decode("utf-8", errors="replace")
+            except (OSError, UnicodeDecodeError):
+                body = str(ex)
+            raise CredentialsValidateFailedError(body or str(ex))
         except Exception as ex:
             raise CredentialsValidateFailedError(str(ex))
 
