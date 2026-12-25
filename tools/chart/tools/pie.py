@@ -1,4 +1,5 @@
 import io
+import math
 from typing import Any, Generator
 import matplotlib.pyplot as plt
 from dify_plugin.entities.tool import ToolInvokeMessage
@@ -16,12 +17,14 @@ class PieChartTool(Tool):
         data = data.strip().rstrip(";").split(";")
         categories = tool_parameters.get("categories") or None
         try:
-            if all((i.isdigit() for i in data)):
-                data = [int(i) for i in data]
-            else:
-                data = [float(i) for i in data]
+            data = [float(i) for i in data]
         except ValueError:
             yield self.create_text_message("Please input valid numbers separated by ';'")
+            return
+        if not all(math.isfinite(value) and value >= 0 for value in data) or not any(data):
+            yield self.create_text_message(
+                "Please provide finite, non-negative numbers with at least one positive value"
+            )
             return
         (flg, ax) = plt.subplots()
         if categories:
