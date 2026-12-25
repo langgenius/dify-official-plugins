@@ -1,8 +1,10 @@
 import time
-from typing import Any, Generator
+from collections.abc import Generator
+from typing import Any
+
 import requests
-from dify_plugin.entities.tool import ToolInvokeMessage
 from dify_plugin import Tool
+from dify_plugin.entities.tool import ToolInvokeMessage
 
 
 def convert_time_str_to_seconds(time_str: str) -> int:
@@ -102,29 +104,29 @@ class CrossRefQueryTitleAPI:
         :param order: the sort order
         :param fuzzy_query: whether to return all items that match the query
         """
-        rows = min(rows, self.max_limit)
-        if rows > self.rate_limit:
-            query_times = rows // self.rate_limit + 1
-            results = []
-            for i in range(query_times):
-                result = self._query(
-                    query,
-                    rows=self.rate_limit,
-                    offset=i * self.rate_limit,
-                    sort=sort,
-                    order=order,
-                    fuzzy_query=fuzzy_query,
-                )
-                if fuzzy_query:
-                    results.extend(result)
-                elif result:
-                    return result
+        rows = min(int(rows), self.max_limit)
+        # Response headers can change rate_limit between requests. Keep offsets stable.
+        page_size = self.rate_limit
+        results = []
+        for offset in range(0, rows, page_size):
+            if offset:
                 time.sleep(self.rate_interval)
-            return results
-        else:
-            return self._query(
-                query, rows, sort=sort, order=order, fuzzy_query=fuzzy_query
+            size = min(page_size, rows - offset)
+            result = self._query(
+                query,
+                rows=size,
+                offset=offset,
+                sort=sort,
+                order=order,
+                fuzzy_query=fuzzy_query,
             )
+            if fuzzy_query:
+                results.extend(result)
+                if len(result) < size:
+                    break
+            elif result:
+                return result
+        return results
 
 
 class CrossRefQueryTitleTool(Tool):
@@ -137,7 +139,7 @@ class CrossRefQueryTitleTool(Tool):
     ) -> Generator[ToolInvokeMessage, None, None]:
         query = tool_parameters.get("query")
         fuzzy_query = tool_parameters.get("fuzzy_query", False)
-        rows = tool_parameters.get("rows", 3)
+        rows = tool_parameters.get("limit", 50)
         sort = tool_parameters.get("sort", "relevance")
         order = tool_parameters.get("order", "desc")
         mailto = self.runtime.credentials["mailto"]
