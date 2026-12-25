@@ -9,6 +9,11 @@ from unittest.mock import MagicMock, patch
 import pytest
 import requests
 from dashscope.api_entities import dashscope_response
+from dify_plugin.errors.model import (
+    CredentialsValidateFailedError,
+    InvokeConnectionError,
+    InvokeServerUnavailableError,
+)
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -196,14 +201,17 @@ def test_invoke_raises_dashscope_status_error() -> None:
     result.get_sentence.assert_not_called()
 
 
-def test_invoke_fun_asr_flash_uses_http_base64() -> None:
+@pytest.mark.parametrize(
+    "model", ["fun-asr-flash-2026-06-15", "qwen-audio-3.0-asr-flash", "qwen-audio-3.1-asr-flash"]
+)
+def test_invoke_short_audio_uses_http_base64(model: str) -> None:
     response = _http_response({"output": {"text": "hello flash"}})
     audio_file = _wav_file()
     audio_bytes = audio_file.getvalue()
 
     with patch("models.speech2text.speech2text.requests.post", return_value=response) as post:
         text = _model()._invoke(
-            model="fun-asr-flash-2026-06-15",
+            model=model,
             credentials={"dashscope_api_key": "test-key", "use_international_endpoint": "true"},
             file=audio_file,
         )
@@ -217,7 +225,7 @@ def test_invoke_fun_asr_flash_uses_http_base64() -> None:
     headers = post.call_args.kwargs["headers"]
     assert headers["Authorization"] == "Bearer test-key"
     assert headers["X-DashScope-SSE"] == "disable"
-    assert payload["model"] == "fun-asr-flash-2026-06-15"
+    assert payload["model"] == model
     assert payload["parameters"] == {"format": "wav"}
     assert payload["input"]["messages"][0]["role"] == "user"
     assert payload["input"]["messages"][0]["content"][0]["type"] == "input_audio"
@@ -226,6 +234,31 @@ def test_invoke_fun_asr_flash_uses_http_base64() -> None:
     assert prefix == "data:audio/wav;base64"
     assert base64.b64decode(encoded) == audio_bytes
     assert post.call_args.kwargs["timeout"] == (10, 600)
+
+
+def test_silent_audio_is_valid_but_does_not_mask_authentication_errors() -> None:
+    model = _model()
+    name = "qwen-audio-3.1-asr-flash"
+    credentials = {"dashscope_api_key": "test-key"}
+    no_words = _http_response(
+        {"code": "CLIENT_ERROR", "message": "ASR_RESPONSE_HAVE_NO_WORDS"}, status_code=400
+    )
+    denied = _http_response(
+        {
+            "code": "InvalidApiKey",
+            "message": "Unauthorized",
+            "request_id": "ASR_RESPONSE_HAVE_NO_WORDS",
+        },
+        status_code=401,
+    )
+    with patch("models.speech2text.speech2text.requests.post", return_value=no_words):
+        model.validate_credentials(name, credentials)
+        assert model._invoke(name, credentials, _wav_file()) == ""
+    with (
+        patch("models.speech2text.speech2text.requests.post", return_value=denied),
+        pytest.raises(CredentialsValidateFailedError, match="InvalidApiKey"),
+    ):
+        model.validate_credentials(name, credentials)
 
 
 def test_invoke_fun_asr_flash_preserves_http_error() -> None:
@@ -276,51 +309,25 @@ def test_invoke_fun_asr_flash_rejects_malformed_responses(
         )
 
 
-def test_invoke_fun_asr_flash_validates_7_mib_boundary_before_encoding() -> None:
-    header = b"RIFF\x24\x00\x00\x00WAVE"
+@pytest.mark.parametrize("model", ["fun-asr-flash-2026-06-15", "qwen-audio-3.1-asr-flash"])
+def test_invoke_base64_asr_validates_7_mib_boundary_before_encoding(model: str) -> None:
     limit = 7 * 1024 * 1024
-    oversized = _named_bytes(header + b"\0" * (limit + 1 - len(header)), "large.wav")
-
+    oversized = _named_bytes(b"0" * (limit + 1), "large.mp3")
     with (
-        patch(
-            "models.speech2text.speech2text.Path.read_bytes",
-            side_effect=AssertionError("oversized audio must not be read for encoding"),
-        ) as read_bytes,
-        patch(
-            "models.speech2text.speech2text.base64.b64encode",
-            side_effect=AssertionError("oversized audio must not be encoded"),
-        ) as encode,
+        patch("models.speech2text.speech2text.AudioSegment.from_file") as decode,
         patch("models.speech2text.speech2text.requests.post") as post,
         pytest.raises(ValueError, match="must not exceed 7 MB"),
     ):
-        _model()._invoke(
-            model="fun-asr-flash-2026-06-15",
-            credentials={"dashscope_api_key": "test-key"},
-            file=oversized,
-        )
-
-    read_bytes.assert_not_called()
-    encode.assert_not_called()
+        _model()._invoke(model=model, credentials={"dashscope_api_key": "test-key"}, file=oversized)
+    decode.assert_not_called()
     post.assert_not_called()
 
-    allowed = _named_bytes(header + b"\0" * (limit - len(header)), "maximum.wav")
+    allowed = _wav_file()
+    allowed.seek(limit - 1)
+    allowed.write(b"\0")
     response = _http_response({"output": {"text": "accepted"}})
-    with (
-        patch(
-            "models.speech2text.speech2text.Path.read_bytes", return_value=b"audio"
-        ) as read_bytes,
-        patch("models.speech2text.speech2text.requests.post", return_value=response),
-    ):
-        assert (
-            _model()._invoke(
-                model="fun-asr-flash-2026-06-15",
-                credentials={"dashscope_api_key": "test-key"},
-                file=allowed,
-            )
-            == "accepted"
-        )
-
-    read_bytes.assert_called_once()
+    with patch("models.speech2text.speech2text.requests.post", return_value=response):
+        assert _model()._invoke(model, {"dashscope_api_key": "test-key"}, allowed) == "accepted"
 
 
 def test_invoke_preserves_http_transport_errors() -> None:
@@ -338,7 +345,10 @@ def test_invoke_preserves_http_transport_errors() -> None:
     assert exc_info.value is error
 
 
-def test_invoke_fun_asr_uploads_waits_and_downloads() -> None:
+@pytest.mark.parametrize(
+    "model", ["fun-asr", "qwen-audio-3.0-asr-flash-filetrans", "qwen-audio-3.1-asr-flash-filetrans"]
+)
+def test_file_transcription_uploads_waits_and_downloads(model: str) -> None:
     submit_response = _http_response(
         {"output": {"task_id": "task-1", "task_status": "PENDING"}, "request_id": "submit-request"}
     )
@@ -362,6 +372,10 @@ def test_invoke_fun_asr_uploads_waits_and_downloads() -> None:
             "models.speech2text.speech2text.OssUtils.upload",
             return_value=("oss://temporary/audio.wav", {}),
         ) as upload,
+        patch(
+            "models.speech2text.speech2text.Recognition",
+            side_effect=AssertionError("unexpected realtime request"),
+        ),
         patch("models.speech2text.speech2text.requests.post", return_value=submit_response) as post,
         patch(
             "models.speech2text.speech2text.Transcription.wait",
@@ -375,13 +389,13 @@ def test_invoke_fun_asr_uploads_waits_and_downloads() -> None:
         patch("models.speech2text.speech2text.time.monotonic", return_value=0),
     ):
         text = _model()._invoke(
-            model="fun-asr",
+            model=model,
             credentials={"dashscope_api_key": "test-key", "use_international_endpoint": "true"},
             file=_wav_file(),
         )
 
     assert text == "hello\nworld"
-    assert upload.call_args.kwargs["model"] == "fun-asr"
+    assert upload.call_args.kwargs["model"] == model
     assert upload.call_args.kwargs["api_key"] == "test-key"
     assert upload.call_args.kwargs["base_address"] == ("https://dashscope-intl.aliyuncs.com/api/v1")
     assert (
@@ -389,7 +403,7 @@ def test_invoke_fun_asr_uploads_waits_and_downloads() -> None:
         == "https://dashscope-intl.aliyuncs.com/api/v1/services/audio/asr/transcription"
     )
     assert post.call_args.kwargs["json"] == {
-        "model": "fun-asr",
+        "model": model,
         "input": {"file_urls": ["oss://temporary/audio.wav"]},
         "parameters": {},
     }
@@ -502,6 +516,7 @@ def test_invoke_patches_dashscope_async_bridge_by_default(monkeypatch) -> None:
 
 def test_dashscope_async_bridge_patch_yields_results() -> None:
     import dashscope.common.utils as dashscope_utils
+
     from models.speech2text import speech2text as st2
 
     async def stream() -> AsyncIterator[str]:
@@ -639,8 +654,75 @@ def test_worker_returns_dashscope_status_error(monkeypatch) -> None:
 
     assert exit_code == 0
     assert data["status"] == "err"
-    assert "status: 400" in data["data"]
-    assert "code: InvalidModel" in data["data"]
-    assert "invalid audio" in data["data"]
-    assert "request_id: request-1" in data["data"]
+    assert data["data"] == {
+        "status": 400,
+        "code": "InvalidModel",
+        "message": "invalid audio",
+        "request_id": "request-1",
+    }
     assert stderr == ""
+
+
+@pytest.mark.parametrize("subprocess", [False, True])
+def test_realtime_validation_distinguishes_silence_from_auth_errors(monkeypatch, subprocess):
+    from dashscope.audio import asr
+    from dashscope.common.constants import WEBSOCKET_ERROR_CODE
+
+    def run_worker(*args):
+        # Run the worker's JSON round trip without opening a WebSocket.
+        _, stdout, _ = _run_worker_main(monkeypatch, _worker_payload())
+        result = json.loads(stdout)
+        return result["status"], result["data"]
+
+    monkeypatch.setenv("TONGYI_STT_SUBPROCESS", "1" if subprocess else "0")
+    calls = [
+        asr.RecognitionResult(
+            dashscope_response.RecognitionResponse(
+                status_code=WEBSOCKET_ERROR_CODE, code=code, message="Task failed", request_id="req"
+            )
+        )
+        for code in ["NO_INPUT_AUDIO_ERROR", "InvalidApiKey"]
+    ]
+    name = "paraformer-realtime-8k-v2"
+    creds = {"dashscope_api_key": "test-key"}
+    with (
+        patch.object(asr.Recognition, "call", side_effect=calls),
+        patch("models.speech2text.speech2text._patch_dashscope_async_bridge_for_gevent"),
+        patch(
+            "models.speech2text.speech2text._run_recognition_in_subprocess", side_effect=run_worker
+        ),
+    ):
+        _model().validate_credentials(name, creds)
+        with pytest.raises(CredentialsValidateFailedError, match="InvalidApiKey"):
+            _model().validate_credentials(name, creds)
+
+
+@pytest.mark.parametrize(
+    ("cause", "expected"),
+    [
+        (requests.ReadTimeout, InvokeConnectionError),
+        (requests.ConnectionError, InvokeServerUnavailableError),
+    ],
+)
+def test_file_transcription_preserves_error_type_without_signed_url(cause, expected):
+    url = "https://example.com/result?Signature=private"
+    task = _sdk_response(
+        {"results": [{"subtask_status": "SUCCEEDED", "transcription_url": url}]},
+        request_id="task-request",
+    )
+    with (
+        patch(
+            "models.speech2text.speech2text.OssUtils.upload", return_value=("oss://tmp/f.wav", {})
+        ),
+        patch("requests.post", return_value=_http_response({"output": {"task_id": "task"}})),
+        patch("models.speech2text.speech2text.Transcription.wait", return_value=task),
+        patch("requests.get", side_effect=cause(f"Download failed on {url}")) as get,
+        patch("time.sleep"),
+        pytest.raises(expected) as exc,
+    ):
+        _model().invoke(
+            "qwen-audio-3.1-asr-flash-filetrans", {"dashscope_api_key": "key"}, _wav_file()
+        )
+    assert get.call_count == 3
+    assert "task-request" in str(exc.value)
+    assert "Signature" not in str(exc.value)

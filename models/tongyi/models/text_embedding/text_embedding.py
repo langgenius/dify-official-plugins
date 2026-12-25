@@ -1,18 +1,38 @@
 import base64
 import logging
-from decimal import Decimal
-import time
 import os
-import yaml
+import time
+from decimal import Decimal
 from typing import Optional
+
 import dashscope
 import numpy as np
 import requests
-from dify_plugin.entities.model import EmbeddingInputType, PriceType
-from dify_plugin.entities.model.text_embedding import EmbeddingUsage, MultiModalContent, MultiModalContentType, MultiModalEmbeddingResult, TextEmbeddingResult
+import yaml
+from dify_plugin.entities.model import (
+    AIModelEntity,
+    EmbeddingInputType,
+    ModelPropertyKey,
+    ModelType,
+    PriceType,
+)
+from dify_plugin.entities.model.text_embedding import (
+    EmbeddingUsage,
+    MultiModalContent,
+    MultiModalContentType,
+    MultiModalEmbeddingResult,
+    TextEmbeddingResult,
+)
 from dify_plugin.errors.model import CredentialsValidateFailedError
 from dify_plugin.interfaces.model.text_embedding_model import TextEmbeddingModel
-from models._common import _CommonTongyi, get_http_base_address
+
+from models._common import (
+    _CommonTongyi,
+    custom_context_size,
+    custom_model_schema,
+    get_http_base_address,
+)
+
 from ..constant import BURY_POINT_HEADER
 
 vision_models = dict()
@@ -65,6 +85,16 @@ class TongyiTextEmbeddingModel(_CommonTongyi, TextEmbeddingModel):
     """
     Model class for Tongyi text embedding model.
     """
+
+    def get_customizable_model_schema(self, model: str, credentials: dict) -> AIModelEntity:
+        return custom_model_schema(
+            model,
+            ModelType.TEXT_EMBEDDING,
+            {
+                ModelPropertyKey.CONTEXT_SIZE: custom_context_size(credentials, 8192),
+                ModelPropertyKey.MAX_CHUNKS: 10,
+            },
+        )
 
     def _invoke(
         self,
@@ -151,6 +181,7 @@ class TongyiTextEmbeddingModel(_CommonTongyi, TextEmbeddingModel):
         :param credentials: model credentials
         :return:
         """
+        custom_context_size(credentials, 8192, validate=True)
         try:
             credentials_kwargs = self._to_credential_kwargs(credentials)
             http_base_address = get_http_base_address(credentials)

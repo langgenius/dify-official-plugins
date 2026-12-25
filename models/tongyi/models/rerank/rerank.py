@@ -1,4 +1,5 @@
 from typing import Optional
+
 import dashscope
 from dashscope.common.error import (
     AuthenticationError,
@@ -8,6 +9,7 @@ from dashscope.common.error import (
     UnsupportedHTTPMethod,
     UnsupportedModel,
 )
+from dify_plugin.entities.model import AIModelEntity, ModelPropertyKey, ModelType
 from dify_plugin.entities.model.rerank import RerankDocument, RerankResult
 from dify_plugin.errors.model import (
     CredentialsValidateFailedError,
@@ -19,13 +21,28 @@ from dify_plugin.errors.model import (
     InvokeServerUnavailableError,
 )
 from dify_plugin.interfaces.model.rerank_model import RerankModel
-from models._common import get_http_base_address
+
+from models._common import (
+    custom_context_size,
+    custom_model_schema,
+    get_http_base_address,
+    raise_for_dashscope_error,
+)
+
 from ..constant import BURY_POINT_HEADER
+
 
 class GTERerankModel(RerankModel):
     """
     Model class for GTE rerank model.
     """
+
+    def get_customizable_model_schema(self, model: str, credentials: dict) -> AIModelEntity:
+        return custom_model_schema(
+            model,
+            ModelType.RERANK,
+            {ModelPropertyKey.CONTEXT_SIZE: custom_context_size(credentials, 4000)},
+        )
 
     def _invoke(
         self,
@@ -62,6 +79,7 @@ class GTERerankModel(RerankModel):
             api_key=credentials["dashscope_api_key"],
             base_address=http_base_address,
         )
+        raise_for_dashscope_error(response)
         rerank_documents = []
         if not response.output:
             return RerankResult(model=model, docs=rerank_documents)
@@ -84,6 +102,7 @@ class GTERerankModel(RerankModel):
         :param credentials: model credentials
         :return:
         """
+        custom_context_size(credentials, 4000, validate=True)
         try:
             self.invoke(
                 model=model,
@@ -96,8 +115,7 @@ class GTERerankModel(RerankModel):
                 score_threshold=0.8,
             )
         except Exception as ex:
-            print(ex)
-            raise CredentialsValidateFailedError(str(ex))
+            raise CredentialsValidateFailedError(str(ex)) from ex
 
     @property
     def _invoke_error_mapping(self) -> dict[type[InvokeError], list[type[Exception]]]:

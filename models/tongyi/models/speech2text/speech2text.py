@@ -1,4 +1,5 @@
 import base64
+import io
 import json
 import logging
 import mimetypes
@@ -8,15 +9,32 @@ import sys
 import tempfile
 import time
 import uuid
+import wave
 from pathlib import Path
 from typing import IO, Any
 
 import requests
 from dashscope.audio.asr import Recognition, Transcription
+from dashscope.common.constants import WEBSOCKET_ERROR_CODE
 from dashscope.utils.oss_utils import OssUtils
 from dify_plugin import OAICompatSpeech2TextModel
-from models._common import get_http_base_address, get_ws_base_address
+from dify_plugin.entities.model import (
+    AIModelEntity,
+    ModelPropertyKey,
+    ModelType,
+)
+from dify_plugin.errors.model import CredentialsValidateFailedError
 from pydub import AudioSegment
+
+from models._common import (
+    DashScopeError,
+    custom_model_schema,
+    download_dashscope_result,
+    get_http_base_address,
+    get_ws_base_address,
+    parse_dashscope_response,
+    raise_for_dashscope_error,
+)
 
 from ..constant import BURY_POINT_HEADER
 
@@ -51,10 +69,19 @@ _DEFAULT_RECOGNITION_TIMEOUT = 120
 _HTTP_TIMEOUT = (10, 600)
 _RETRY_BACKOFFS = (1, 3)
 _DASHSCOPE_ASYNC_BRIDGE_PATCHED = False
-_FUN_ASR_MODEL = "fun-asr"
-_FUN_ASR_FLASH_MODEL = "fun-asr-flash-2026-06-15"
-_FUN_ASR_FLASH_MAX_FILE_SIZE = 7 * 1024 * 1024
-_FUN_ASR_TASK_TIMEOUT = 3 * 60 * 60
+_BASE64_ASR_MODELS = {
+    "fun-asr-flash-2026-06-15",
+    "qwen-audio-3.0-asr-flash",
+    "qwen-audio-3.1-asr-flash",
+}
+_FILE_TRANSCRIPTION_MODELS = {
+    "fun-asr",
+    "qwen-audio-3.0-asr-flash-filetrans",
+    "qwen-audio-3.1-asr-flash-filetrans",
+}
+# Keep Base64 data URIs under the 10 MB limit after encoding.
+_BASE64_ASR_LIMIT_MB = 7
+_TRANSCRIPTION_TIMEOUT = 3 * 60 * 60
 
 
 def _is_subprocess_enabled() -> bool:
@@ -176,14 +203,6 @@ def _get_recognition_timeout() -> int:
     return seconds if seconds > 0 else _DEFAULT_RECOGNITION_TIMEOUT
 
 
-def _format_dashscope_error(status: Any, code: Any, message: Any, request_id: Any) -> str:
-    return (
-        f"DashScope error: {message or 'Unknown DashScope error'} "
-        f"(status: {status or 'Unknown'}, code: {code or 'Unknown'}, "
-        f"request_id: {request_id or 'Unknown'})"
-    )
-
-
 def _read_ebml_vint(data: bytes, offset: int) -> tuple[int, int] | None:
     if offset >= len(data) or data[offset] == 0:
         return None
@@ -229,47 +248,6 @@ def _get_ebml_format(data: bytes) -> str | None:
             return {b"webm": "webm", b"matroska": "mkv"}.get(doctype)
         offset = value_end
     return None
-
-
-def _parse_json_response(response) -> dict:
-    try:
-        data = response.json()
-    except ValueError as ex:
-        body = response.text[:500]
-        headers = getattr(response, "headers", {}) or {}
-        request_id = headers.get("x-request-id") or headers.get("x-oss-request-id")
-        raise ValueError(
-            _format_dashscope_error(response.status_code, "InvalidJSONResponse", body, request_id)
-        ) from ex
-
-    if not isinstance(data, dict):
-        raise TypeError("DashScope returned invalid JSON: expected an object")
-    if response.status_code != 200:
-        headers = getattr(response, "headers", {}) or {}
-        request_id = (
-            data.get("request_id") or headers.get("x-request-id") or headers.get("x-oss-request-id")
-        )
-        raise ValueError(
-            _format_dashscope_error(
-                response.status_code,
-                data.get("code"),
-                data.get("message") or response.text,
-                request_id,
-            )
-        )
-    return data
-
-
-def _raise_for_dashscope_error(response) -> None:
-    if response.status_code != 200:
-        raise ValueError(
-            _format_dashscope_error(
-                response.status_code,
-                getattr(response, "code", None),
-                getattr(response, "message", None),
-                getattr(response, "request_id", None),
-            )
-        )
 
 
 def _run_recognition_in_subprocess(
@@ -335,10 +313,33 @@ def _run_recognition_in_subprocess(
     return (result.get("status", "err"), result.get("data"))
 
 
+def _mono_silence_wav(sample_rate: int) -> bytes:
+    output = io.BytesIO()
+    with wave.open(output, "wb") as writer:
+        writer.setnchannels(1)
+        writer.setsampwidth(2)
+        writer.setframerate(sample_rate)
+        writer.writeframes(b"\x00\x00" * sample_rate)
+    return output.getvalue()
+
+
 class TongyiSpeech2TextModel(OAICompatSpeech2TextModel):
     """
     Model class for Tongyi Speech to text model.
     """
+
+    def get_customizable_model_schema(self, model: str, credentials: dict) -> AIModelEntity:
+        upload_limit = _BASE64_ASR_LIMIT_MB if model in _BASE64_ASR_MODELS else 100
+        return custom_model_schema(
+            model,
+            ModelType.SPEECH2TEXT,
+            {
+                ModelPropertyKey.FILE_UPLOAD_LIMIT: upload_limit,
+                ModelPropertyKey.SUPPORTED_FILE_EXTENSIONS: (
+                    "aac,amr,avi,flac,flv,m4a,mkv,mov,mp3,mp4,mpeg,ogg,opus,wav,webm,wma,wmv"
+                ),
+            },
+        )
 
     def _invoke(
         self, model: str, credentials: dict, file: IO[bytes], user: str | None = None
@@ -354,21 +355,28 @@ class TongyiSpeech2TextModel(OAICompatSpeech2TextModel):
         """
         file_path = None
         try:
+            if model in _BASE64_ASR_MODELS:
+                file.seek(0, os.SEEK_END)
+                if file.tell() > _BASE64_ASR_LIMIT_MB * 1024 * 1024:
+                    raise ValueError(
+                        f"{model} audio must not exceed {_BASE64_ASR_LIMIT_MB} MB before Base64 encoding"
+                    )
             file.seek(0)
             audio_format = self.get_audio_type(file)
             if audio_format == "unknown":
                 raise ValueError("Unsupported audio format")
             file.seek(0)
-            file_path = self.write_bytes_to_temp_file(file, audio_format)
             api_key = credentials["dashscope_api_key"]
 
-            if model == _FUN_ASR_MODEL:
-                return self._invoke_fun_asr(
-                    model, file_path, api_key, get_http_base_address(credentials)
+            if model in _BASE64_ASR_MODELS:
+                return self._invoke_multimodal_asr(
+                    model, file.read(), audio_format, api_key, get_http_base_address(credentials)
                 )
-            if model == _FUN_ASR_FLASH_MODEL:
-                return self._invoke_fun_asr_flash(
-                    model, file_path, audio_format, api_key, get_http_base_address(credentials)
+
+            file_path = self.write_bytes_to_temp_file(file, audio_format)
+            if model in _FILE_TRANSCRIPTION_MODELS:
+                return self._invoke_file_transcription(
+                    model, file_path, api_key, get_http_base_address(credentials)
                 )
 
             audio = AudioSegment.from_file(file_path, format=audio_format)
@@ -386,6 +394,8 @@ class TongyiSpeech2TextModel(OAICompatSpeech2TextModel):
                     headers,
                 )
                 if status == "err":
+                    if isinstance(data, dict):
+                        raise DashScopeError(**data)
                     raise ValueError(data or "Unknown error in STT worker subprocess")
                 sentence_list = data
             else:
@@ -402,7 +412,7 @@ class TongyiSpeech2TextModel(OAICompatSpeech2TextModel):
                     api_key=api_key,
                     base_address=ws_base_address,
                 )
-                _raise_for_dashscope_error(result)
+                raise_for_dashscope_error(result)
                 sentence_list = result.get_sentence()
 
             if not sentence_list:
@@ -412,6 +422,15 @@ class TongyiSpeech2TextModel(OAICompatSpeech2TextModel):
                 for sentence in sentence_list
             ]
             return "\n".join(sentence_ans)
+        except DashScopeError as ex:
+            # A silent recording is valid. Do not infer silence from an unrelated
+            # error whose diagnostic text happens to contain the same words.
+            if ex.status in (400, WEBSOCKET_ERROR_CODE, "FAILED") and (
+                ex.code in ("ASR_RESPONSE_HAVE_NO_WORDS", "NO_INPUT_AUDIO_ERROR")
+                or (ex.code == "CLIENT_ERROR" and "ASR_RESPONSE_HAVE_NO_WORDS" in str(ex.message))
+            ):
+                return ""
+            raise
         except requests.exceptions.RequestException:
             raise
         except Exception as ex:
@@ -423,17 +442,15 @@ class TongyiSpeech2TextModel(OAICompatSpeech2TextModel):
                 except OSError:
                     pass
 
-    def _invoke_fun_asr_flash(
-        self, model: str, file_path: str, audio_format: str, api_key: str, base_address: str
+    def _invoke_multimodal_asr(
+        self, model: str, audio: bytes, audio_format: str, api_key: str, base_address: str
     ) -> str:
-        if os.path.getsize(file_path) > _FUN_ASR_FLASH_MAX_FILE_SIZE:
-            raise ValueError("Fun-ASR-Flash audio must not exceed 7 MB before Base64 encoding")
         mime_type = (
             {"mp3": "audio/mpeg", "wav": "audio/wav"}.get(audio_format)
-            or mimetypes.guess_type(file_path)[0]
+            or mimetypes.guess_type(f"audio.{audio_format}")[0]
             or "application/octet-stream"
         )
-        audio_data = base64.b64encode(Path(file_path).read_bytes()).decode()
+        audio_data = base64.b64encode(audio).decode()
         response = requests.post(
             f"{base_address}/services/aigc/multimodal-generation/generation",
             headers={
@@ -463,15 +480,15 @@ class TongyiSpeech2TextModel(OAICompatSpeech2TextModel):
             },
             timeout=_HTTP_TIMEOUT,
         )
-        data = _parse_json_response(response)
+        data = parse_dashscope_response(response)
         text = (data.get("output") or {}).get("text")
         if not isinstance(text, str):
-            raise TypeError(
-                "DashScope returned an invalid Fun-ASR-Flash response: missing output.text"
-            )
+            raise TypeError(f"DashScope returned an invalid {model} response: missing output.text")
         return text
 
-    def _invoke_fun_asr(self, model: str, file_path: str, api_key: str, base_address: str) -> str:
+    def _invoke_file_transcription(
+        self, model: str, file_path: str, api_key: str, base_address: str
+    ) -> str:
         # ponytail: official temporary uploads are non-production; accept a stable
         # public URL before adding OSS credentials to this byte-only Dify interface.
         oss_url, _ = OssUtils.upload(
@@ -481,7 +498,7 @@ class TongyiSpeech2TextModel(OAICompatSpeech2TextModel):
             base_address=base_address,
             headers=BURY_POINT_HEADER,
         )
-        submit_data = _parse_json_response(
+        submit_data = parse_dashscope_response(
             requests.post(
                 f"{base_address}/services/audio/asr/transcription",
                 headers={
@@ -497,9 +514,9 @@ class TongyiSpeech2TextModel(OAICompatSpeech2TextModel):
         )
         task_id = (submit_data.get("output") or {}).get("task_id")
         if not task_id:
-            raise ValueError("DashScope returned an invalid Fun-ASR response: missing task_id")
+            raise ValueError(f"DashScope returned an invalid {model} response: missing task_id")
 
-        deadline = time.monotonic() + _FUN_ASR_TASK_TIMEOUT
+        deadline = time.monotonic() + _TRANSCRIPTION_TIMEOUT
         for backoff in (*_RETRY_BACKOFFS, None):
             try:
                 task_response = Transcription.wait(
@@ -514,7 +531,7 @@ class TongyiSpeech2TextModel(OAICompatSpeech2TextModel):
                 if backoff is None or time.monotonic() + backoff >= deadline:
                     raise
                 time.sleep(backoff)
-        _raise_for_dashscope_error(task_response)
+        raise_for_dashscope_error(task_response)
         output = task_response.output or {}
         task_status = output.get("task_status")
 
@@ -523,43 +540,30 @@ class TongyiSpeech2TextModel(OAICompatSpeech2TextModel):
         if result.get("subtask_status") != "SUCCEEDED":
             code = result.get("code") or output.get("code") or task_status or "Unknown"
             message = (
-                result.get("message") or output.get("message") or "Fun-ASR transcription failed"
+                result.get("message") or output.get("message") or f"{model} transcription failed"
             )
-            raise ValueError(
-                _format_dashscope_error(
-                    result.get("subtask_status") or task_status,
-                    code,
-                    message,
-                    task_response.request_id,
-                )
+            raise DashScopeError(
+                result.get("subtask_status") or task_status, code, message, task_response.request_id
             )
 
         transcription_url = result.get("transcription_url")
         if not transcription_url:
             raise ValueError(
-                "DashScope returned an invalid Fun-ASR response: missing transcription_url"
+                f"DashScope returned an invalid {model} response: missing transcription_url"
             )
-        for backoff in (*_RETRY_BACKOFFS, None):
-            try:
-                result_response = requests.get(transcription_url, timeout=_HTTP_TIMEOUT)
-            except (requests.exceptions.ConnectionError, requests.exceptions.Timeout):
-                if backoff is None:
-                    raise
-            else:
-                if result_response.status_code < 500 or backoff is None:
-                    break
-            if backoff is not None:
-                time.sleep(backoff)
-        transcription = _parse_json_response(result_response)
+        result_response = download_dashscope_result(
+            transcription_url, task_response.request_id, _HTTP_TIMEOUT, _RETRY_BACKOFFS
+        )
+        transcription = parse_dashscope_response(result_response)
         transcripts = transcription.get("transcripts")
         if not isinstance(transcripts, list):
-            raise TypeError("DashScope returned an invalid Fun-ASR result: missing transcripts")
+            raise TypeError(f"DashScope returned an invalid {model} result: missing transcripts")
 
         texts = []
         for transcript in transcripts:
             text = transcript.get("text") if isinstance(transcript, dict) else None
             if not isinstance(text, str):
-                raise TypeError("DashScope returned an invalid Fun-ASR transcript")
+                raise TypeError(f"DashScope returned an invalid {model} transcript")
             if text:
                 texts.append(text)
         return "\n".join(texts)
@@ -624,4 +628,10 @@ class TongyiSpeech2TextModel(OAICompatSpeech2TextModel):
             file_obj.seek(current_position)
 
     def validate_credentials(self, model: str, credentials: dict) -> None:
-        return super().validate_credentials(model, credentials)
+        # Some DashScope models reject the SDK's stereo demo clip.
+        sample_rate = 8000 if "-8k-" in model else 16000
+        try:
+            with io.BytesIO(_mono_silence_wav(sample_rate)) as probe:
+                self._invoke(model, credentials, probe)
+        except Exception as ex:
+            raise CredentialsValidateFailedError(str(ex)) from ex

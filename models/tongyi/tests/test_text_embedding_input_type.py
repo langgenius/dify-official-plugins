@@ -32,13 +32,13 @@ def test_text_type_across_batches(model_name, options, expected, embedding_call,
     model = TongyiTextEmbeddingModel(model_schemas=[])
     monkeypatch.setattr(model, "_get_num_tokens_by_gpt2", len)
 
-    result = model.invoke(model_name, CREDENTIALS, ["first", "second"], **options)
+    texts = [f"item-{i}" for i in range(11)]  # one more than the ten-item batch size
+    result = model.invoke(model_name, CREDENTIALS, texts, **options)
 
     assert [(c.kwargs["input"], c.kwargs["text_type"]) for c in embedding_call.call_args_list] == [
-        ("first", expected),
-        ("second", expected),
+        (text, expected) for text in texts
     ]
-    assert result.usage.total_tokens == 14
+    assert result.usage.total_tokens == 7 * len(texts)
 
 
 def test_credential_validation_uses_document(embedding_call):
