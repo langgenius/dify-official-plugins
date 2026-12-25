@@ -1,0 +1,94 @@
+# https://docs.cloud.google.com/gemini/platform/models/gemini/3-pro-image
+model: gemini-3-pro-image
+label:
+  en_US: Nano Banana Pro
+model_type: llm
+features:
+  - vision
+  - document
+model_properties:
+  mode: chat
+  context_size: 65536
+parameter_rules:
+  - name: aspect_ratio
+    type: string
+    required: true
+    default: "Auto"
+    options:
+      - "Auto"
+      - "1:1"
+      - "9:16"
+      - "16:9"
+      - "3:4"
+      - "4:3"
+      - "3:2"
+      - "2:3"
+      - "5:4"
+      - "4:5"
+      - "21:9"
+      - "1:8"
+      - "8:1"
+    label:
+      en_US: Aspect ratio
+      zh_Hans: 宽高比
+    help:
+      en_US: Aspect ratio of the generated images.
+      zh_Hans: 生成图片的宽高比。
+  - name: resolution
+    type: string
+    required: true
+    default: "1K"
+    options:
+      - "1K"
+      - "2K"
+      - "4K"
+    label:
+      en_US: Resolution
+      zh_Hans: 分辨率
+    help:
+      en_US: Resolution of the generated images. Defaults to 1K.
+      zh_Hans: 生成图片的分辨率。默认为 1K。
+  - name: include_thoughts
+    type: boolean
+    required: true
+    default: true
+    label:
+      en_US: Include thoughts
+      zh_Hans: 返回思考过程
+    help:
+      en_US: This model always thinks at the HIGH level and returns intermediate thought parts by default; set false to omit them. The thinking level cannot be changed.
+      zh_Hans: 该模型始终以 HIGH 层级思考，默认返回中间思考部分；设为 false 可省略。思考层级无法更改。
+  - name: grounding
+    type: boolean
+    required: true
+    default: false
+    label:
+      en_US: Grounding
+      zh_Hans: 事实核查
+      ja_JP: 事実チェック
+    help:
+      en_US: Use Google Search
+      zh_Hans: 使用 Google 搜索
+      ja_JP: 事実チェック
+  - name: max_output_tokens
+    type: int
+    required: true
+    default: 32768
+    min: 1
+    max: 32768
+    label:
+        en_US: Output length
+        zh_Hans: 输出长度
+    help:
+      en_US: Maximum number of tokens in response
+      zh_Hans: 最大生成 tokens 数
+# https://cloud.google.com/model-garden/pricing (Nano Banana, Standard, global)
+pricing:
+  # Text output is $12 per 1,000,000 tokens; image output is $120 per 1,000,000 tokens.
+  # Output images from 1024x1024px (1K) and up to 2048x2048px (2K) consume 1120 tokens
+  # and are equivalent to $0.134 per image. Output images up to 4096x4096px (4K)
+  # consume 2000 tokens. Output is priced at the image rate.
+  input: '2.0'
+  output: '120.0'
+  unit: '0.000001'
+  currency: USD
