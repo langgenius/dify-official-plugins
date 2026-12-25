@@ -6,7 +6,7 @@ Response parsing and model features continue to use the SDK implementation.
 
 import json
 import math
-from collections.abc import Generator
+from collections.abc import Callable, Generator
 from http import HTTPStatus
 from typing import Any
 
@@ -105,6 +105,10 @@ class ConfigurableTimeoutLLM(OAICompatLargeLanguageModel):
         stop: list[str] | None = None,
         stream: bool = True,
         user: str | None = None,
+        *,
+        response_handler: (
+            Callable[[str, dict, requests.Response, list[PromptMessage]], LLMResult] | None
+        ) = None,
     ) -> LLMResult | Generator:
         """Invoke llm completion model
 
@@ -224,4 +228,5 @@ class ConfigurableTimeoutLLM(OAICompatLargeLanguageModel):
                 model, credentials, response, prompt_messages
             )
 
-        return self._handle_generate_response(model, credentials, response, prompt_messages)
+        handler = response_handler or self._handle_generate_response
+        return handler(model, credentials, response, prompt_messages)
