@@ -29,6 +29,27 @@ def test_csv_preserves_question_and_answer_text(encoding, answer):
     ]
 
 
+@pytest.mark.parametrize(
+    "encoding", ["utf-16-le", "utf-16-be", "utf-32-le", "utf-32-be"]
+)
+def test_csv_uses_byte_order_mark(encoding):
+    csv_text = '\ufeffquestion,answer\r\n00123,"東京, 日本"\r\n00456,NA\r\n'
+    result = invoke_csv(csv_text.encode(encoding))
+
+    assert result.message.variable_value["qa_chunks"] == [
+        {"question": "00123", "answer": "東京, 日本"},
+        {"question": "00456", "answer": "NA"},
+    ]
+
+
+@pytest.mark.parametrize("encoding", ["utf-16", "utf-32"])
+def test_truncated_csv_with_bom_reports_one_error(encoding):
+    blob = "question,answer\n00123,東京".encode(encoding)
+    result = invoke_csv(blob[:-1])
+
+    assert result.message.text.startswith("Get CSV file failed:")
+
+
 def test_pipeline_columns_preserve_numeric_answers():
     csv = b"id,question,answer\n1,Code?,000800\n2,Backup?,000042\n3,Other?,\n"
     result = invoke_csv(csv, question_column=1, answer_column=2)
