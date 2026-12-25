@@ -174,3 +174,23 @@ def test_empty_replacement_with_decode_is_not_json(tool: Tool) -> None:
         value_decode=True,
     )
     assert result == "Cannot decode replace value to json object"
+
+
+@pytest.mark.parametrize(
+    "query,expected",
+    [
+        ("$", {"old": 1, "items": [{"old": 2}, {"old": 3}]}),
+        ("$.items[0]", {"old": 1, "items": [{"old": 2}, {"old": 3}]}),
+        ("$.items[*].old", {"old": 1, "items": [{"new": 2}, {"new": 3}]}),
+        ("($.old) | ($.items[0])", {"new": 1, "items": [{"old": 2}, {"old": 3}]}),
+    ],
+)
+def test_replace_key_only_renames_matched_fields(tool: Tool, query: str, expected: dict) -> None:
+    result = invoke(
+        tool,
+        content='{"old": 1, "items": [{"old": 2}, {"old": 3}]}',
+        query=query,
+        replace_model="key",
+        replace_value="new",
+    )
+    assert json.loads(result) == expected
