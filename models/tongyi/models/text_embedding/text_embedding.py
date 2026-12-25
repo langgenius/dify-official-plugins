@@ -1,26 +1,38 @@
 import base64
 import logging
-from decimal import Decimal
-import time
 import os
-import yaml
+import time
+from decimal import Decimal
 from typing import Optional
+
 import dashscope
 import numpy as np
 import requests
+import yaml
 from dify_plugin.entities.model import (
     AIModelEntity,
     EmbeddingInputType,
-    FetchFrom,
-    I18nObject,
     ModelPropertyKey,
     ModelType,
     PriceType,
 )
-from dify_plugin.entities.model.text_embedding import EmbeddingUsage, MultiModalContent, MultiModalContentType, MultiModalEmbeddingResult, TextEmbeddingResult
+from dify_plugin.entities.model.text_embedding import (
+    EmbeddingUsage,
+    MultiModalContent,
+    MultiModalContentType,
+    MultiModalEmbeddingResult,
+    TextEmbeddingResult,
+)
 from dify_plugin.errors.model import CredentialsValidateFailedError
 from dify_plugin.interfaces.model.text_embedding_model import TextEmbeddingModel
-from models._common import _CommonTongyi, get_http_base_address
+
+from models._common import (
+    _CommonTongyi,
+    custom_context_size,
+    custom_model_schema,
+    get_http_base_address,
+)
+
 from ..constant import BURY_POINT_HEADER
 
 vision_models = dict()
@@ -75,14 +87,11 @@ class TongyiTextEmbeddingModel(_CommonTongyi, TextEmbeddingModel):
     """
 
     def get_customizable_model_schema(self, model: str, credentials: dict) -> AIModelEntity:
-        """Schema for user-added embedding models so they show up in model lists."""
-        return AIModelEntity(
-            model=model,
-            label=I18nObject(en_us=model, zh_hans=model),
-            model_type=ModelType.TEXT_EMBEDDING,
-            fetch_from=FetchFrom.CUSTOMIZABLE_MODEL,
-            model_properties={
-                ModelPropertyKey.CONTEXT_SIZE: int(credentials.get("context_size") or 8192),
+        return custom_model_schema(
+            model,
+            ModelType.TEXT_EMBEDDING,
+            {
+                ModelPropertyKey.CONTEXT_SIZE: custom_context_size(credentials, 8192),
                 ModelPropertyKey.MAX_CHUNKS: 10,
             },
         )
@@ -172,6 +181,7 @@ class TongyiTextEmbeddingModel(_CommonTongyi, TextEmbeddingModel):
         :param credentials: model credentials
         :return:
         """
+        custom_context_size(credentials, 8192, validate=True)
         try:
             credentials_kwargs = self._to_credential_kwargs(credentials)
             http_base_address = get_http_base_address(credentials)

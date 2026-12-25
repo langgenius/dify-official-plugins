@@ -1,8 +1,9 @@
 import re
-from typing import Mapping
+import time
+from collections.abc import Mapping
+from typing import Any
 
 import requests
-
 from dashscope.common.error import (
     AuthenticationError,
     InvalidParameter,
@@ -11,8 +12,15 @@ from dashscope.common.error import (
     UnsupportedHTTPMethod,
     UnsupportedModel,
 )
-
+from dify_plugin.entities.model import (
+    AIModelEntity,
+    FetchFrom,
+    I18nObject,
+    ModelPropertyKey,
+    ModelType,
+)
 from dify_plugin.errors.model import (
+    CredentialsValidateFailedError,
     InvokeAuthorizationError,
     InvokeBadRequestError,
     InvokeConnectionError,
@@ -90,6 +98,111 @@ def get_compatible_base_url(credentials: Mapping[str, str]) -> str:
 
 def has_custom_api_host(credentials: Mapping[str, str]) -> bool:
     return bool(normalize_api_host(credentials.get("api_host")))
+
+
+def custom_model_schema(
+    model: str, model_type: ModelType, properties: dict[ModelPropertyKey, Any]
+) -> AIModelEntity:
+    return AIModelEntity(
+        model=model,
+        label=I18nObject(en_us=model, zh_hans=model),
+        model_type=model_type,
+        fetch_from=FetchFrom.CUSTOMIZABLE_MODEL,
+        model_properties=properties,
+    )
+
+
+def custom_context_size(credentials: Mapping, default: int, *, validate: bool = False) -> int:
+    """Reject bad input on save, but keep already saved models selectable."""
+    value = credentials.get("context_size")
+    if value is None or value == "":
+        return default
+    try:
+        size = int(value)
+    except (TypeError, ValueError):
+        size = 0
+    if size > 0:
+        return size
+    if validate:
+        raise CredentialsValidateFailedError("context_size must be a positive integer")
+    return default
+
+
+class DashScopeError(ValueError):
+    """Keep service error fields separate from the diagnostic text."""
+
+    def __init__(self, status, code, message, request_id):
+        self.status = status
+        self.code = code
+        self.message = message
+        super().__init__(
+            f"DashScope error: {message or 'Unknown DashScope error'} "
+            f"(status: {status or 'Unknown'}, code: {code or 'Unknown'}, "
+            f"request_id: {request_id or 'Unknown'})"
+        )
+
+
+def raise_for_dashscope_error(response) -> None:
+    if response.status_code != 200:
+        raise DashScopeError(
+            response.status_code,
+            getattr(response, "code", None),
+            getattr(response, "message", None),
+            getattr(response, "request_id", None),
+        )
+
+
+def parse_dashscope_response(response: requests.Response) -> dict:
+    request_id = response.headers.get("x-request-id") or response.headers.get("x-oss-request-id")
+    try:
+        data = response.json()
+    except ValueError as ex:
+        raise DashScopeError(
+            response.status_code, "InvalidJSONResponse", response.text[:500], request_id
+        ) from ex
+
+    if not isinstance(data, dict):
+        raise TypeError("DashScope returned invalid JSON: expected an object")
+    if response.status_code != 200:
+        raise DashScopeError(
+            response.status_code,
+            data.get("code"),
+            data.get("message") or response.text[:500],
+            data.get("request_id") or request_id,
+        )
+    return data
+
+
+def download_dashscope_result(
+    url: str,
+    request_id: str | None,
+    timeout: tuple[int, int],
+    retry_backoffs: tuple[int, ...] = (),
+) -> requests.Response:
+    """Download a signed result without including the temporary URL in errors."""
+    for delay in (0, *retry_backoffs):
+        if delay:
+            time.sleep(delay)
+        try:
+            response = requests.get(url, timeout=timeout)
+        except (requests.Timeout, requests.ConnectionError) as ex:
+            # Preserve the type so the SDK can classify transport failures.
+            error = type(ex)(
+                f"DashScope download failed ({type(ex).__name__}, request_id: {request_id})"
+            )
+            continue
+        except requests.RequestException as ex:
+            raise ValueError(
+                f"DashScope download failed ({type(ex).__name__}, request_id: {request_id})"
+            ) from None
+        if response.status_code == 200:
+            return response
+        error = ValueError(
+            f"DashScope download failed (status: {response.status_code}, request_id: {request_id})"
+        )
+        if response.status_code < 500:
+            break
+    raise error
 
 
 class _CommonTongyi:
