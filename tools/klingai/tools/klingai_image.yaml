@@ -22,6 +22,18 @@ parameters:
       zh_Hans: "选择可灵图像模型"
     form: form
     options:
+      - value: "auto"
+        label:
+          en_US: "Auto / Account Default (MCP)"
+          zh_Hans: "自动 / 账号默认（MCP 推荐）"
+      - value: "kling-image-v3_0"
+        label:
+          en_US: "Kling Image 3.0 (MCP)"
+          zh_Hans: "可灵图像 3.0（MCP）"
+      - value: "kling-image-o1"
+        label:
+          en_US: "Kling Image O1 (MCP)"
+          zh_Hans: "可灵图像 O1（MCP）"
       - value: "kling-v2-1"
         label:
           en_US: "Kling Image V2.1"

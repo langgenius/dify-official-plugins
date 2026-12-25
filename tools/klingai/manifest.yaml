@@ -1,4 +1,4 @@
-version: 0.0.1
+version: 0.0.2
 type: plugin
 author: langgenius
 name: klingai
@@ -6,21 +6,27 @@ label:
   en_US: Kling AI
   zh_Hans: 可灵 AI (Kling AI)
 description:
-  en_US: Official Kling AI video and image generation tools supporting Text-to-Video, Image-to-Video (start/end keyframes), and Image Generation for both Global (kling.ai) and China (klingai.com) accounts.
-  zh_Hans: 可灵 AI（Kling AI）官方视频与图像生成工具，支持文生视频、图生视频（首尾帧控制）与 AI 图像生成，兼容国际站（kling.ai）与国内站（klingai.com）。
+  en_US: Official Kling AI video and image generation tools supporting OAuth 2.1 + PKCE MCP and OpenAPI Key modes for Text-to-Video, Image-to-Video (start/end keyframes), and Image Generation across Global (kling.ai) and China (klingai.com).
+  zh_Hans: 可灵 AI（Kling AI）官方视频与图像生成工具，支持 OAuth 2.1 + PKCE（MCP）与 API Key 双模式，提供文生视频、图生视频（首尾帧控制）与 AI 图像生成，兼容国际站（kling.ai）与国内站（klingai.com）。
 icon: icon.svg
 icon_dark: icon-dark.svg
 resource:
   memory: 268435456
   permission:
+    tool:
+      enabled: true
+    endpoint:
+      enabled: true
     storage:
       enabled: true
-      size: 1048576
+      size: 10485760
 plugins:
   tools:
     - provider/klingai.yaml
+  endpoints:
+    - group/klingai_signin.yaml
 meta:
-  version: 0.0.1
+  version: 0.0.2
   arch:
     - amd64
     - arm64
@@ -28,6 +34,7 @@ meta:
     language: python
     version: "3.12"
     entrypoint: main
-  minimum_dify_version: 0.0.1
+  minimum_dify_version: 1.7.1
 created_at: 2026-12-10T19:30:00+08:00
 verified: false
+privacy: PRIVACY.md
