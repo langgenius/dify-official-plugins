@@ -25,7 +25,6 @@ NEW_MODELS = (
     "hy4-preview",
     "coding-kimi-k3",
     "ernie-5.1",
-    "mercury-2.5-preview",
     "mai-thinking-1",
     "agnes-3.0-flash",
     "agnes-2.5-flash",
@@ -56,10 +55,10 @@ def _positions() -> list[str]:
 def test_every_new_model_is_registered() -> None:
     positions = _positions()
 
-    # Pinned so the registered total stays checkable: `_position.yaml` lists 267 ids.
+    # Pinned so the registered total stays checkable: `_position.yaml` lists 263 ids.
     # The aihubmix-canon sync rewrites this note together with the count below.
-    assert len(NEW_MODELS) == 29
-    assert len(positions) == 267
+    assert len(NEW_MODELS) == 28
+    assert len(positions) == 263
     assert len(positions) == len(set(positions))
     # Every registered id must have a schema behind it and every schema must be registered.
     # The comparison is on the declared `model:` id, not the filename - several schemas are
@@ -284,11 +283,6 @@ def test_limits_match_public_projection() -> None:
 
 
 def test_inert_knobs_are_not_exposed() -> None:
-    # reasoning_effort is inert on mercury-2.5-preview: across six calls no level ever moved
-    # the reasoning-token count in the documented direction, and `instant` - the level that
-    # should spend the least - spent the most (864 and 872 against 794 for `high`).
-    rules = {rule["name"] for rule in _schema("mercury-2.5-preview")["parameter_rules"]}
-    assert "reasoning_effort" not in rules
     # The projection lists reasoning_effort for gemini-3.1-flash-lite-nothink, but that enum
     # belongs to the base model. On the -nothink id the gateway accepts even a bogus value and
     # bills zero reasoning tokens for every level, so the knob stays out.
@@ -450,7 +444,6 @@ def test_structured_output_flag_follows_the_json_schema_rule() -> None:
         "gpt-5.6-sol-disc",
         "hy4-preview",
         "longcat-2.0",
-        "mercury-2.5-preview",
         "muse-spark-1.1",
         "muse-spark-1.2",
         "muse-spark-1.3",
