@@ -77,15 +77,15 @@ class ArxivAPIWrapper(BaseModel):
                 query[: self.ARXIV_MAX_QUERY_LENGTH], max_results=self.top_k_results
             )
             results = arxiv.Client().results(search)
+            docs = [
+                f"Published: {result.published.date()}\n"
+                f"Title: {result.title}\n"
+                f"Authors: {', '.join(a.name for a in result.authors)}\n"
+                f"Summary: {result.summary}"
+                for result in results
+            ]
         except self.arxiv_http_error as ex:
             return f"Arxiv exception: {ex}"
-        docs = [
-            f"Published: {result.published.date()}\n"
-            f"Title: {result.title}\n"
-            f"Authors: {', '.join(a.name for a in result.authors)}\n"
-            f"Summary: {result.summary}"
-            for result in results
-        ]
         if docs:
             return "\n\n".join(docs)[: self.doc_content_chars_max]
         else:
