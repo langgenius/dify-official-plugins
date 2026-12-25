@@ -50,34 +50,34 @@ parameters:
   type: number
 - form: llm
   human_description:
-    en_US: The chunk overlap length.
-    zh_Hans: 块的重叠长度。
+    en_US: The default overlap is 100 characters or half the maximum chunk length, whichever is smaller. A high overlap can produce many chunks.
+    zh_Hans: 默认重叠 100 个字符。如果最大块长度不足 200，默认重叠一半，向下取整。设置过大的重叠长度可能产生大量分块。
   label:
     en_US: Chunk Overlap Length
     zh_Hans: 块的重叠长度
-  llm_description: The chunk overlap length, the format of the chunk overlap length must be an integer.
+  llm_description: Overlap in characters, an integer from 0 to the maximum chunk length. Defaults to 100 or half the maximum chunk length, whichever is smaller.
   name: chunk_overlap_length
   required: false
   type: number
 - form: llm
   human_description:
-    en_US: Replace consecutive spaces, newlines and tabs
-    zh_Hans: 替换连续的空格、换行符和制表符
+    en_US: Collapse repeated spaces and tabs to a space and keep at most two consecutive line breaks.
+    zh_Hans: 将连续空格和制表符合并为一个空格，连续换行最多保留两个。
   label:
     en_US: Replace consecutive spaces, newlines and tabs
     zh_Hans: 替换连续的空格、换行符和制表符
-  llm_description: Replace consecutive spaces, newlines and tabs, the format of the replace must be a boolean.
+  llm_description: When true, collapse repeated spaces and tabs and keep at most two consecutive line breaks.
   name: replace_consecutive_spaces_newlines_tabs
   required: false
   type: boolean
 - form: llm
   human_description:
-    en_US: Delete all URLs and email addresses
-    zh_Hans: 删除所有URL和电子邮件地址
+    en_US: Remove plain HTTP(S) URLs and email addresses. Keep Markdown links and images, including addresses inside them.
+    zh_Hans: 删除正文中的 HTTP(S) 网址和邮箱地址。保留 Markdown 链接和图片，包括其中的网址和邮箱。
   label:
-    en_US: Delete all URLs and email addresses
-    zh_Hans: 删除所有URL和电子邮件地址
-  llm_description: Delete all URLs and email addresses, the format of the delete must be a boolean.
+    en_US: Remove plain URLs and email addresses
+    zh_Hans: 删除纯文本网址和邮箱地址
+  llm_description: When true, remove plain HTTP(S) URLs and email addresses while preserving Markdown links and images.
   name: delete_all_urls_and_email_addresses
   required: false
   type: boolean

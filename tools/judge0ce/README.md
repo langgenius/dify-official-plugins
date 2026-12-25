@@ -21,3 +21,8 @@ By leveraging Judge0 CE, you can execute code snippets securely and efficiently 
 2. Click on the "To authorize" button in the tool configuration panel.
 3. Enter your RapidAPI API Key in the provided field.
 4. Save your credentials to complete the authorization process.
+
+## Self-hosted Judge0
+To use your own Judge0 server, or another service that implements the Judge0 CE API, enter its address in **API base URL** when you authorize the plugin (for example `http://localhost:2358`). The key field is then sent as the `X-Auth-Token` header; leave it empty if the server has no `AUTHN_TOKEN` set. Leave **API base URL** empty to keep using Judge0 CE on RapidAPI.
+
+The tool waits for the submission to finish (up to 60 seconds) before returning its result.

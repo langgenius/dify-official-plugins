@@ -15,9 +15,11 @@ class JSONDeleteTool(Tool):
         content = tool_parameters.get("content", "")
         if not content:
             yield self.create_text_message("Invalid parameter content")
+            return
         query = tool_parameters.get("query", "")
         if not query:
             yield self.create_text_message("Invalid parameter query")
+            return
         ensure_ascii = tool_parameters.get("ensure_ascii", True)
         try:
             result = self._delete(content, query, ensure_ascii)
@@ -28,7 +30,10 @@ class JSONDeleteTool(Tool):
     def _delete(self, origin_json: str, query: str, ensure_ascii: bool) -> str:
         try:
             input_data = json.loads(origin_json)
-            expr = parse("$." + query.lstrip("$."))
+            # Only normalize shorthand paths. Stripping "$..id" would turn it into "$.id".
+            if not query.startswith(("$.", "$[")):
+                query = "$." + query.lstrip("$.")
+            expr = parse(query)
             matches = expr.find(input_data)
             if not matches:
                 return json.dumps(input_data, ensure_ascii=ensure_ascii)
@@ -40,7 +45,8 @@ class JSONDeleteTool(Tool):
             list_removals: dict[int, tuple[list, set[int]]] = {}
             for match in matches:
                 if isinstance(match.context.value, dict):
-                    del match.context.value[match.path.fields[-1]]
+                    # Overlapping recursive paths can select the same key more than once.
+                    match.context.value.pop(match.path.fields[-1], None)
                 elif isinstance(match.context.value, list):
                     indices = getattr(match.path, "indices", None)
                     if indices:

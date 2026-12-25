@@ -94,7 +94,7 @@ parameter_rules:
   - name: response_format
     use_template: response_format
 pricing:
-  input: '0.075'
-  output: '0.375'
+  input: '0.015'
+  output: '0.075'
   unit: '0.001'
   currency: USD

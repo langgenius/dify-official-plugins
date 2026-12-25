@@ -1,0 +1,65 @@
+identity:
+  name: list_folder
+  author: langgenius
+  label:
+    en_US: List Folder
+    zh_Hans: 列出文件夹
+    ja_JP: フォルダの一覧
+    ko_KR: 폴더 목록
+description:
+  human:
+    en_US: List the files in a folder of Feishu Drive.
+    zh_Hans: 列出飞书云空间某个文件夹里的文件。
+    ja_JP: Feishu ドライブのフォルダ内のファイルを一覧表示します。
+    ko_KR: Feishu 드라이브 폴더의 파일을 나열합니다.
+  llm: List files (documents, sheets, Base, folders...) in a Feishu Drive folder, most recently edited first.
+parameters:
+- name: folder_token
+  type: string
+  required: false
+  form: llm
+  label:
+    en_US: Folder
+    zh_Hans: 文件夹
+    ja_JP: フォルダ
+    ko_KR: 폴더
+  human_description:
+    en_US: Folder token or link. Empty means the root of My Space.
+    zh_Hans: 文件夹 token 或链接，留空表示“我的空间”根目录。
+    ja_JP: フォルダのトークンまたはリンク。空欄の場合はマイスペースのルートです。
+    ko_KR: 폴더 토큰 또는 링크. 비워 두면 내 공간의 루트입니다.
+  llm_description: Folder token or /drive/folder/ URL; empty for the root of the user's (or app's) space.
+- name: page_size
+  type: number
+  required: false
+  form: llm
+  label:
+    en_US: Page size
+    zh_Hans: 每页数量
+    ja_JP: ページサイズ
+    ko_KR: 페이지 크기
+  human_description:
+    en_US: Items per page (max 200).
+    zh_Hans: 每页返回的条数（最多 200）。
+    ja_JP: 1 ページの件数（最大 200）。
+    ko_KR: 페이지당 항목 수(최대 200).
+  llm_description: How many items to return (1-200).
+  default: 50
+- name: page_token
+  type: string
+  required: false
+  form: llm
+  label:
+    en_US: Page token
+    zh_Hans: 分页标记
+    ja_JP: ページトークン
+    ko_KR: 페이지 토큰
+  human_description:
+    en_US: Leave empty for the first page; use the page_token of the previous result for the next one.
+    zh_Hans: 第一页留空；下一页填上次结果里的 page_token。
+    ja_JP: 最初のページは空のまま。次のページには前回の結果の page_token を指定します。
+    ko_KR: 첫 페이지는 비워 두고, 다음 페이지는 이전 결과의 page_token을 입력하세요.
+  llm_description: Empty for the first page; the page_token from the previous result for the next page.
+extra:
+  python:
+    source: tools/list_folder.py

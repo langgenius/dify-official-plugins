@@ -29,7 +29,7 @@ class CrossRefQueryTitleAPI:
     Crossref API doc: https://github.com/CrossRef/rest-api-doc
     """
 
-    query_url_template: str = "https://api.crossref.org/works?query.bibliographic={query}&rows={rows}&offset={offset}&sort={sort}&order={order}&mailto={mailto}"
+    query_url: str = "https://api.crossref.org/works"
     rate_limit: int = 50
     rate_interval: float = 1
     max_limit: int = 1000
@@ -54,15 +54,17 @@ class CrossRefQueryTitleAPI:
         :param order: the sort order
         :param fuzzy_query: whether to return all items that match the query
         """
-        url = self.query_url_template.format(
-            query=query,
-            rows=rows,
-            offset=offset,
-            sort=sort,
-            order=order,
-            mailto=self.mailto,
+        response = requests.get(
+            self.query_url,
+            params={
+                "query.bibliographic": query,
+                "rows": rows,
+                "offset": offset,
+                "sort": sort,
+                "order": order,
+                "mailto": self.mailto,
+            },
         )
-        response = requests.get(url)
         response.raise_for_status()
         rate_limit = int(response.headers["x-ratelimit-limit"])
         rate_interval = convert_time_str_to_seconds(

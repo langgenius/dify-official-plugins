@@ -54,13 +54,14 @@ def test_news_handles_optional_graphql_metadata(
         },
     }
     with (
-        patch.object(Ticker, "get_isin", return_value="US0378331005"),
+        patch.object(Ticker, "get_isin", return_value=None) as get_isin,
         patch.object(YfData, "post", return_value=response),
     ):
         tool = YahooFinanceNewsTool.from_credentials({})
         messages = list(tool.invoke({"symbol": "AAPL"}))
 
     assert len(messages) == 1
+    get_isin.assert_not_called()
     assert messages[0].type == ToolInvokeMessage.MessageType.JSON
     assert messages[0].message.json_object == {
         "news": [
@@ -73,3 +74,19 @@ def test_news_handles_optional_graphql_metadata(
             }
         ]
     }
+
+
+def test_empty_news_returns_one_message_without_isin_lookup():
+    with (
+        patch.object(Ticker, "get_isin", side_effect=ConnectionError) as get_isin,
+        patch.object(Ticker, "get_news", return_value=[]),
+    ):
+        tool = YahooFinanceNewsTool.from_credentials({})
+        messages = list(tool.invoke({"symbol": "AAPL"}))
+
+    assert len(messages) == 1
+    get_isin.assert_not_called()
+    assert (
+        messages[0].message.text
+        == "No news found for company that searched with AAPL ticker."
+    )

@@ -1,0 +1,25 @@
+model: zai-org/GLM-5.2-FP8
+label:
+  zh_Hans: ZAI GLM 5.2 FP8
+  en_US: ZAI GLM 5.2 FP8
+model_type: llm
+features:
+  - agent-thought
+  - tool-call
+model_properties:
+  mode: chat
+  context_size: 1048576
+parameter_rules:
+  - name: temperature
+    use_template: temperature
+  - name: top_p
+    use_template: top_p
+  - name: max_tokens
+    use_template: max_tokens
+  - name: response_format
+    use_template: response_format
+pricing:
+  input: '1.40'
+  output: '4.40'
+  unit: '0.000001'
+  currency: USD

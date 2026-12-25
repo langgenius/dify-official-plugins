@@ -157,11 +157,11 @@ def test_schema_lists_only_current_official_sizes():
     assert {option["value"] for option in parameters["size"]["options"]} == OFFICIAL_SIZES
 
 
-def test_manifest_version_is_bumped_without_changing_meta_version():
+def test_manifest_declares_provider_and_meta_version():
     with open(os.path.join(PLUGIN_DIR, "manifest.yaml"), encoding="utf-8") as file:
         manifest = yaml.safe_load(file)
 
-    assert manifest["version"] == "0.0.6"
+    assert manifest["plugins"]["tools"] == ["provider/ernie_image.yaml"]
     assert manifest["meta"]["version"] == "0.0.1"
 
 

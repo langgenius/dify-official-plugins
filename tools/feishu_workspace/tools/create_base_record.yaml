@@ -1,0 +1,75 @@
+identity:
+  name: feishu_create_base_record
+  author: langgenius
+  label:
+    en_US: Create Base Record
+    zh_Hans: 新增多维表格记录
+    ja_JP: Base レコードを作成
+    ko_KR: Base 레코드 생성
+description:
+  human:
+    en_US: Add a record to a Feishu Base (Bitable) table
+    zh_Hans: 向飞书多维表格新增一条记录
+    ja_JP: Feishu Base（Bitable）のテーブルにレコードを追加
+    ko_KR: Feishu Base(Bitable) 테이블에 레코드 추가
+  llm: Add one record to a Feishu Base table. fields is a JSON object of field name to value.
+parameters:
+- name: base
+  type: string
+  required: true
+  form: llm
+  label:
+    en_US: Base
+    zh_Hans: 多维表格
+    ja_JP: Base
+    ko_KR: Base
+  human_description:
+    en_US: Base URL or app_token.
+    zh_Hans: Base URL or app_token.
+    ja_JP: Base の URL または app_token。
+    ko_KR: Base URL 또는 app_token입니다.
+  llm_description: Base URL or app_token.
+- name: table_id
+  type: string
+  required: false
+  form: llm
+  label:
+    en_US: Table ID
+    zh_Hans: 数据表 ID
+    ja_JP: テーブル ID
+    ko_KR: 테이블 ID
+  human_description:
+    en_US: Table ID if the URL does not contain ?table=.
+    zh_Hans: Table ID if the URL does not contain ?table=.
+    ja_JP: URL に ?table= が含まれていない場合のテーブル ID。
+    ko_KR: URL에 ?table=이 포함되지 않은 경우의 테이블 ID입니다.
+  llm_description: Table ID if the URL does not contain ?table=.
+- name: fields
+  type: string
+  required: true
+  form: llm
+  label:
+    en_US: Fields
+    zh_Hans: 字段
+    ja_JP: フィールド
+    ko_KR: 필드
+  human_description:
+    en_US: 'JSON object, e.g. {"Name": "Ada", "Score": 95}.'
+    zh_Hans: 'JSON object, e.g. {"Name": "Ada", "Score": 95}.'
+    ja_JP: 'JSON オブジェクト。例：{"Name": "Ada", "Score": 95}。'
+    ko_KR: 'JSON 객체입니다. 예: {"Name": "Ada", "Score": 95}.'
+  llm_description: 'JSON object, e.g. {"Name": "Ada", "Score": 95}.'
+output_schema:
+  type: object
+  properties:
+    record_id:
+      type: string
+    success:
+      type: boolean
+      description: True when the tool finished; false when it stopped with an error
+    error:
+      type: string
+      description: Why the tool stopped, empty on success
+extra:
+  python:
+    source: tools/create_base_record.py

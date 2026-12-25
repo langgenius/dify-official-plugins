@@ -8,6 +8,7 @@ from dify_plugin import OAICompatLargeLanguageModel
 from dify_plugin.entities.model import AIModelEntity, ModelPropertyKey
 from dify_plugin.entities.model.llm import LLMUsage
 from dify_plugin.entities.model.message import UserPromptMessage
+from dify_plugin.entities.model.provider import ModelProviderConfiguration
 from models.llm.llm import StepfunLargeLanguageModel
 
 
@@ -189,3 +190,80 @@ def test_invoke_serializes_step5_request(llm):
     assert payload["messages"][0]["content"][1]["type"] == "image_url"
     assert payload["tools"][0]["function"]["name"] == "search"
     assert result.message.content == '<think>plan</think>{"ok":true}'
+
+
+@pytest.fixture
+def provider_schema(monkeypatch):
+    monkeypatch.chdir(Path(__file__).resolve().parents[1])
+    data = yaml.safe_load(Path("provider/stepfun.yaml").read_text(encoding="utf-8"))
+    return ModelProviderConfiguration.model_validate(data)
+
+
+def test_step5_model_schema(provider_schema):
+    models = {schema.model: schema for schema in provider_schema.models}
+    schema = models["step-5"]
+    preview = models["step-5-preview"]
+    assert provider_schema.position.llm[:2] == ["step-5", "step-5-preview"]
+    assert schema.model_properties[ModelPropertyKey.CONTEXT_SIZE] == 1048576
+    assert schema.features == preview.features
+    rules = {rule.name: rule for rule in schema.parameter_rules}
+    assert rules["max_tokens"].default == rules["max_tokens"].max == 65536
+    assert rules["reasoning_effort"].default == "medium"
+    assert rules["reasoning_effort"].options == ["low", "medium", "high", "xhigh", "max"]
+    preview_effort = next(rule for rule in preview.parameter_rules if rule.name == "reasoning_effort")
+    assert preview_effort.options == ["low", "medium", "high"]
+    assert rules["response_format"].options == ["text", "json_object", "json_schema"]
+    assert rules["json_schema"].use_template == "json_schema"
+    assert schema.pricing.model_dump(mode="json") == {
+        "input": "7",
+        "output": "20",
+        "unit": "0.000001",
+        "currency": "RMB",
+    }
+
+
+@pytest.mark.parametrize("effort", ["low", "medium", "high", "xhigh", "max"])
+def test_step5_streaming_reasoning(provider_schema, effort):
+    model = "step-5"
+    schema = next(schema for schema in provider_schema.models if schema.model == model)
+    llm = StepfunLargeLanguageModel([schema])
+    json_schema = {
+        "name": "answer",
+        "schema": {"type": "object", "properties": {"ok": {"type": "boolean"}}},
+    }
+    response = Mock(status_code=200, encoding="utf-8")
+    response.iter_lines.return_value = [
+        "data: " + json.dumps(event({"reasoning_content": "plan"})),
+        "data: " + json.dumps(event({"content": '{"ok":true}'}, "stop")),
+        'data: {"choices":[],"usage":{"prompt_tokens":50,"completion_tokens":10}}',
+        "data: [DONE]",
+    ]
+    with patch("requests.post", return_value=response) as post:
+        chunks = list(
+            llm.invoke(
+                model,
+                {},
+                [UserPromptMessage(content="Respond with a JSON object")],
+                {
+                    "max_tokens": 65536,
+                    "reasoning_effort": effort,
+                    "response_format": "json_schema",
+                    "json_schema": json.dumps(json_schema),
+                },
+                stream=True,
+            )
+        )
+
+    payload = json.loads(post.call_args.kwargs["data"])
+    assert payload["model"] == model
+    assert payload["stream"] is True
+    assert payload["max_tokens"] == 65536
+    assert payload["reasoning_effort"] == effort
+    assert payload["reasoning_format"] == "deepseek-style"
+    assert payload["response_format"] == {"type": "json_schema", "json_schema": json_schema}
+    assert all(chunk.model == model for chunk in chunks)
+    assert "".join(chunk.delta.message.content or "" for chunk in chunks) == (
+        '<think>plan</think>{"ok":true}'
+    )
+    assert chunks[-1].delta.finish_reason == "stop"
+    assert chunks[-1].delta.usage.total_tokens == 60

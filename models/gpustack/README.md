@@ -27,6 +27,37 @@ After setting up your GPUStack server, you will need the following to configure 
 
 Obtain these from your GPUStack server, then enter them into the settings. Click "Save" to activate the plugin.
 
+## Reasoning parameters
+
+For chat models configured to support thinking, the node offers `none`, `minimal`,
+`low`, `medium`, `high` and `xhigh` for **Reasoning effort**. Selecting a level
+sends that value as the top-level Chat Completions field `reasoning_effort`,
+independently of the thinking toggle. Leaving it unset uses the endpoint's
+default. The endpoint validates the selected level. For a route with several
+targets, choose a value accepted by every target that can receive the request.
+
+Extended compatibility mode also forwards an explicitly selected
+`reasoning_format` (`none`, `auto`, `deepseek` or `deepseek-legacy`). When
+thinking is enabled, this mode additionally copies the selected effort to
+`chat_template_kwargs.reasoning_effort`.
+
+For non-streaming chat replies, the plugin uses the backend's separate
+`reasoning` or `reasoning_content` field when available. It also recognizes
+a standalone closing `</think>` outside Markdown code fences when the chat
+template supplies the opening tag. With thinking disabled, downstream nodes
+receive the answer text.
+
+When upgrading from 0.0.25, check chat nodes that already specify an effort
+with the thinking toggle off or unset. Those requests now send the saved value.
+For automatic features such as suggested questions after an answer, some Dify
+versions select `none` for the workspace default model when its schema offers
+that option. If the endpoint rejects that combination, set a model and a
+supported effort for suggested questions in the application configuration.
+
+In text completion mode (`/v1/completions`), the available levels are
+`low`, `medium` and `high`. The plugin forwards a selected effort when
+thinking is enabled, including models configured to support only thinking.
+
 ## Multimodal embedding and reranking
 
 Version 0.0.18 adds opt-in visual capabilities to the embedding and rerank model

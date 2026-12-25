@@ -1,0 +1,96 @@
+identity:
+  name: feishu_search_documents
+  author: langgenius
+  label:
+    en_US: Search Documents
+    zh_Hans: 搜索云文档
+    ja_JP: ドキュメントを検索
+    ko_KR: 문서 검색
+description:
+  human:
+    en_US: Search the signed-in user's Feishu docs, sheets and bases by keyword
+    zh_Hans: 按关键词搜索当前用户可见的飞书文档、表格和多维表格
+    ja_JP: サインイン中のユーザーの Feishu ドキュメント、スプレッドシート、Base をキーワードで検索
+    ko_KR: 로그인한 사용자의 Feishu 문서, 스프레드시트, Base를 키워드로 검색
+  llm: Search Feishu cloud documents the user can see, by keyword. Returns title, type and token for each match.
+parameters:
+- name: query
+  type: string
+  required: true
+  form: llm
+  label:
+    en_US: Query
+    zh_Hans: 关键词
+    ja_JP: 検索キーワード
+    ko_KR: 검색어
+  human_description:
+    en_US: Words to search for.
+    zh_Hans: Words to search for.
+    ja_JP: 検索するキーワード。
+    ko_KR: 검색할 단어입니다.
+  llm_description: Words to search for.
+- name: docs_types
+  type: string
+  required: false
+  form: llm
+  label:
+    en_US: Types
+    zh_Hans: 类型
+    ja_JP: 種類
+    ko_KR: 유형
+  human_description:
+    en_US: 'Optional comma-separated filter: doc, docx, sheet, bitable, mindnote, file, slides, wiki.'
+    zh_Hans: 'Optional comma-separated filter: doc, docx, sheet, bitable, mindnote, file, slides, wiki.'
+    ja_JP: 任意。カンマ区切りのフィルター：doc, docx, sheet, bitable, mindnote, file, slides, wiki。
+    ko_KR: '쉼표로 구분한 필터입니다(선택 사항): doc, docx, sheet, bitable, mindnote, file, slides, wiki.'
+  llm_description: 'Optional comma-separated filter: doc, docx, sheet, bitable, mindnote, file, slides, wiki.'
+- name: page_size
+  type: number
+  required: false
+  form: llm
+  label:
+    en_US: Page size
+    zh_Hans: 每页数量
+    ja_JP: ページサイズ
+    ko_KR: 페이지 크기
+  human_description:
+    en_US: How many items to return.
+    zh_Hans: How many items to return.
+    ja_JP: 返す件数。
+    ko_KR: 반환할 항목 수입니다.
+  llm_description: How many items to return.
+  default: 20
+- name: offset
+  type: number
+  required: false
+  form: llm
+  label:
+    en_US: Offset
+    zh_Hans: 偏移
+    ja_JP: オフセット
+    ko_KR: 오프셋
+  human_description:
+    en_US: Skip this many results (for paging).
+    zh_Hans: Skip this many results (for paging).
+    ja_JP: スキップする結果の件数（ページング用）。
+    ko_KR: 건너뛸 결과 수입니다(페이지 이동용).
+  llm_description: Skip this many results (for paging).
+  default: 0
+output_schema:
+  type: object
+  properties:
+    items:
+      type: array
+      items:
+        type: object
+    has_more:
+      type: boolean
+    success:
+      type: boolean
+      description: True when the tool finished; false when it stopped with an error
+    error:
+      type: string
+      description: Why the tool stopped, empty on success
+extra:
+  python:
+    source: tools/search_documents.py

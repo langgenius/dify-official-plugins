@@ -35,11 +35,11 @@ class PoiSearchTool(Tool):
 
         try:
             geo_response = requests.get(
-                geocoder_base_url
-                + "?ds="
-                + json.dumps({"keyWord": baseAddress}, ensure_ascii=False)
-                + "&tk="
-                + tk,
+                geocoder_base_url,
+                params={
+                    "ds": json.dumps({"keyWord": baseAddress}, ensure_ascii=False),
+                    "tk": tk,
+                },
                 timeout=10,
             )
             geo_response.raise_for_status()
@@ -55,11 +55,12 @@ class PoiSearchTool(Tool):
                 "count": 100,
             }
             search_response = requests.get(
-                base_url
-                + "?postStr="
-                + json.dumps(params, ensure_ascii=False)
-                + "&type=query&tk="
-                + tk,
+                base_url,
+                params={
+                    "postStr": json.dumps(params, ensure_ascii=False),
+                    "type": "query",
+                    "tk": tk,
+                },
                 timeout=10,
             )
             search_response.raise_for_status()

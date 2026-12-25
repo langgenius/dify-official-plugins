@@ -131,6 +131,8 @@ class ReActAgentStrategy(AgentStrategy):
         self.instruction = react_params.instruction
         agent_scratchpad: list[AgentScratchpadUnit] = []
         iteration_step = 1
+        tool_call_count = 0
+        tool_error_count = 0
         max_iteration_steps = react_params.maximum_iterations
         run_agent_state = True
         llm_usage: dict[str, Optional[LLMUsage]] = {"usage": None}
@@ -403,6 +405,9 @@ class ReActAgentStrategy(AgentStrategy):
 
                         # TODO: convert to agent invoke message
                         yield from additional_messages
+                        tool_call_count += 1
+                        if tool_error:
+                            tool_error_count += 1
                         yield self.finish_log_message(
                             log=tool_call_log,
                             status=ToolInvokeMessage.LogMessage.LogStatus.ERROR
@@ -490,6 +495,9 @@ class ReActAgentStrategy(AgentStrategy):
                 ],
                 context="",
             )
+
+        yield self.create_variable_message("tool_calls", tool_call_count)
+        yield self.create_variable_message("tool_errors", tool_error_count)
 
         yield self.create_json_message(
             {

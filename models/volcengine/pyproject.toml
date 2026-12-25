@@ -8,7 +8,7 @@ requires-python = ">=3.12"
 dependencies = [
   # 0.10.0 introduces get_current_session(), required to resolve the
   # current Dify app_id for Ark request metadata.
-  "dify-plugin>=0.10.2",
+  "dify-plugin>=0.10.2,<0.11.0",
   "pydantic>=2.13.5",
   "volcengine-python-sdk[ark]>=5.0.48",
 ]

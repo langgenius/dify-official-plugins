@@ -1,0 +1,73 @@
+name: Plugin validation
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review, converted_to_draft]
+  merge_group:
+    types: [checks_requested]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: plugin-ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+      count: ${{ steps.plan.outputs.count }}
+    steps:
+      - &checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ github.sha }}
+      - &setup-uv
+        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
+        with:
+          version: '0.13.9'
+          python-version: '3.12.14'
+          enable-cache: false
+      - name: Validate selection and lock files
+        id: plan
+        env:
+          BASE: ${{ github.event.merge_group.base_sha || github.event.pull_request.base.sha || github.sha }}
+          FULL: ${{ github.event_name == 'workflow_dispatch' }}
+        run: uv run --locked .github/workflows/scripts/run.py plan --base "$BASE" --github --quick
+  verify:
+    needs: plan
+    if: github.event.pull_request.draft != true && needs.plan.outputs.count != '0'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - *checkout
+      - *setup-uv
+      - name: Test source and packaged runtime
+        env:
+          PLUGINS: ${{ toJSON(matrix.paths) }}
+        run: uv run --locked .github/workflows/scripts/run.py check --github
+  result:
+    name: ${{ github.event.pull_request.draft && 'Plugin quick checks' || 'Plugin CI' }}
+    needs: [plan, verify]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - *checkout
+      - *setup-uv
+      - name: Require every planned check
+        env:
+          PLAN: ${{ needs.plan.result }}
+          COUNT: ${{ needs.plan.outputs.count }}
+          CHECKS: ${{ needs.verify.result }}
+          DRAFT: ${{ github.event.pull_request.draft == true }}
+        run: uv run --locked .github/workflows/scripts/run.py gate

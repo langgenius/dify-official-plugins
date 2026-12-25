@@ -13,6 +13,7 @@ class NominatimLookupTool(Tool):
         osm_ids = tool_parameters.get("osm_ids", "")
         if not osm_ids:
             yield self.create_text_message("Please provide OSM IDs")
+            return
         params = {"osm_ids": osm_ids, "format": "json", "addressdetails": 1}
         yield self._make_request("lookup", params)
 

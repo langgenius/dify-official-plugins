@@ -2,6 +2,8 @@ description:
   human:
     en_US: Send webhook message
     zh_Hans: 使用自定义机器人发送 Lark 消息
+    ja_JP: Webhook メッセージを送信
+    ko_KR: Webhook 메시지 보내기
   llm: A tool for sending Lark messages using a custom robot.
 extra:
   python:
@@ -11,68 +13,82 @@ identity:
   label:
     en_US: Send Webhook Message
     zh_Hans: 使用自定义机器人发送 Lark 消息
+    ja_JP: Webhook メッセージを送信
+    ko_KR: Webhook 메시지 보내기
   name: send_webhook_message
 parameters:
 - form: llm
   human_description:
-    en_US: 'The address of the webhook, the format of the webhook address corresponding
-      to the bot is as follows: https://open.larksuite.com/open-apis/bot/v2/hook/xxxxxxxxxxxxxxxxx.
-      For details, please refer to: Lark Custom Bot Usage Guide(https://open.larkoffice.com/document/client-docs/bot-v3/add-custom-bot)
+    en_US: 'The address of the webhook, the format of the webhook address corresponding to the bot is as follows: https://open.larksuite.com/open-apis/bot/v2/hook/xxxxxxxxxxxxxxxxx. For details, please refer to: Lark Custom Bot Usage Guide(https://open.larkoffice.com/document/client-docs/bot-v3/add-custom-bot)
 
       '
-    zh_Hans: 'webhook 的地址，机器人对应的 webhook 地址格式如下: https://open.larksuite.com/open-apis/bot/v2/hook/xxxxxxxxxxxxxxxxx，详情可参考:
-      Lark 自定义机器人使用指南(https://open.larksuite.com/document/client-docs/bot-v3/add-custom-bot)
+    zh_Hans: 'webhook 的地址，机器人对应的 webhook 地址格式如下: https://open.larksuite.com/open-apis/bot/v2/hook/xxxxxxxxxxxxxxxxx，详情可参考: Lark 自定义机器人使用指南(https://open.larksuite.com/document/client-docs/bot-v3/add-custom-bot)
 
       '
+    ja_JP: Webhook のアドレス。ボットに対応する Webhook アドレスの形式は次のとおりです：https://open.larksuite.com/open-apis/bot/v2/hook/xxxxxxxxxxxxxxxxx。詳細は Lark カスタムボット利用ガイド（https://open.larkoffice.com/document/client-docs/bot-v3/add-custom-bot）を参照してください。
+    ko_KR: 'Webhook 주소입니다. 봇에 해당하는 webhook 주소 형식은 다음과 같습니다: https://open.larksuite.com/open-apis/bot/v2/hook/xxxxxxxxxxxxxxxxx. 자세한 내용은 Lark 사용자 지정 봇 사용 가이드(https://open.larkoffice.com/document/client-docs/bot-v3/add-custom-bot)를 참고하세요'
   label:
     en_US: webhook
     zh_Hans: webhook
-  llm_description: 'webhook 的地址，机器人对应的 webhook 地址格式如下: https://open.larksuite.com/open-apis/bot/v2/hook/xxxxxxxxxxxxxxxxx，详情可参考:
-    Lark 自定义机器人使用指南(https://open.larksuite.com/document/client-docs/bot-v3/add-custom-bot)
+    ja_JP: webhook
+    ko_KR: webhook
+  llm_description: 'webhook 的地址，机器人对应的 webhook 地址格式如下: https://open.larksuite.com/open-apis/bot/v2/hook/xxxxxxxxxxxxxxxxx，详情可参考: Lark 自定义机器人使用指南(https://open.larksuite.com/document/client-docs/bot-v3/add-custom-bot)
 
     '
   name: webhook
   required: true
   type: string
-- form: form
+- form: llm
   human_description:
-    en_US: Message type. Optional values are text, image, interactive, share_chat.
-      For detailed introduction of different message types, refer to the message content(https://open.larkoffice.com/document/server-docs/im-v1/message-content-description/create_json).
+    en_US: Message type. Optional values are text, image, interactive, share_chat. For detailed introduction of different message types, refer to the message content(https://open.larkoffice.com/document/server-docs/im-v1/message-content-description/create_json).
     zh_Hans: 消息类型。可选值有：text、image、interactive、share_chat。不同消息类型的详细介绍，参见发送消息内容(https://open.larkoffice.com/document/server-docs/im-v1/message-content-description/create_json)。
+    ja_JP: メッセージタイプ。指定可能な値は text、image、interactive、share_chat です。各メッセージタイプの詳細は、メッセージの内容（https://open.larkoffice.com/document/server-docs/im-v1/message-content-description/create_json）を参照してください。
+    ko_KR: 메시지 유형입니다. 선택 가능한 값은 text, image, interactive, share_chat입니다. 메시지 유형별 자세한 설명은 메시지 내용(https://open.larkoffice.com/document/server-docs/im-v1/message-content-description/create_json)을 참고하세요.
   label:
     en_US: msg_type
     zh_Hans: 消息类型
+    ja_JP: メッセージタイプ
+    ko_KR: 메시지 유형
   llm_description: 消息类型。可选值有：text、image、interactive、share_chat。不同消息类型的详细介绍，参见发送消息内容(https://open.larkoffice.com/document/server-docs/im-v1/message-content-description/create_json)。
   name: msg_type
   options:
   - label:
       en_US: text
       zh_Hans: 文本
+      ja_JP: text
+      ko_KR: text
     value: text
   - label:
       en_US: interactive
       zh_Hans: 卡片
+      ja_JP: カード
+      ko_KR: 카드
     value: interactive
   - label:
       en_US: image
       zh_Hans: 图片
+      ja_JP: 画像
+      ko_KR: 이미지
     value: image
   - label:
       en_US: share_chat
       zh_Hans: 分享群名片
+      ja_JP: グループ名刺の共有
+      ko_KR: 그룹 명함 공유
     value: share_chat
   required: true
   type: select
 - form: llm
   human_description:
-    en_US: Message content, a JSON structure serialized string. The value of this
-      parameter corresponds to msg_type. For example, if msg_type is text, this parameter
-      needs to pass in text type content. To understand the format and usage limitations
-      of different message types, refer to the message content(https://open.larkoffice.com/document/server-docs/im-v1/message-content-description/create_json).
+    en_US: Message content, a JSON structure serialized string. The value of this parameter corresponds to msg_type. For example, if msg_type is text, this parameter needs to pass in text type content. To understand the format and usage limitations of different message types, refer to the message content(https://open.larkoffice.com/document/server-docs/im-v1/message-content-description/create_json).
     zh_Hans: 消息内容，JSON 结构序列化后的字符串。该参数的取值与 msg_type 对应，例如 msg_type 取值为 text，则该参数需要传入文本类型的内容。了解不同类型的消息内容格式、使用限制，可参见发送消息内容(https://open.larkoffice.com/document/server-docs/im-v1/message-content-description/create_json)。
+    ja_JP: メッセージの内容。JSON 構造をシリアライズした文字列です。このパラメータの値は msg_type に対応します。たとえば msg_type が text の場合、テキストタイプの内容を渡す必要があります。メッセージタイプごとの形式と使用上の制限については、メッセージの内容（https://open.larkoffice.com/document/server-docs/im-v1/message-content-description/create_json）を参照してください。
+    ko_KR: 메시지 내용으로, JSON 구조를 직렬화한 문자열입니다. 이 파라미터의 값은 msg_type에 대응합니다. 예를 들어 msg_type이 text이면 이 파라미터에 텍스트 유형의 내용을 전달해야 합니다. 메시지 유형별 형식과 사용 제한은 메시지 내용(https://open.larkoffice.com/document/server-docs/im-v1/message-content-description/create_json)을 참고하세요.
   label:
     en_US: content
     zh_Hans: 消息内容
+    ja_JP: メッセージの内容
+    ko_KR: 내용
   llm_description: 消息内容，JSON 结构序列化后的字符串。该参数的取值与 msg_type 对应，例如 msg_type 取值为 text，则该参数需要传入文本类型的内容。了解不同类型的消息内容格式、使用限制，可参见发送消息内容(https://open.larkoffice.com/document/server-docs/im-v1/message-content-description/create_json)。
   name: content
   required: true

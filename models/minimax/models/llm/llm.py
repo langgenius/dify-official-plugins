@@ -118,7 +118,9 @@ class MinimaxLargeLanguageModel(LargeLanguageModel):
         if options.effort:
             request_kwargs["output_config"] = {"effort": options.effort}
 
-        request_kwargs.update(options.sampling)
+        # MiniMax supports sampling fields that the Anthropic SDK no longer accepts as keywords.
+        if options.sampling:
+            request_kwargs["extra_body"] = dict(options.sampling)
 
         if tools:
             request_kwargs["tools"] = self._transform_tool_prompt(tools)
@@ -134,7 +136,10 @@ class MinimaxLargeLanguageModel(LargeLanguageModel):
                 exclude_reasoning_tokens=options.exclude_reasoning_tokens,
             )
 
-        response = client.messages.create(stream=False, **request_kwargs)
+        # The SDK rejects large non-streaming budgets before sending the request.
+        # Collect the stream internally when Dify expects one complete result.
+        with client.messages.stream(**request_kwargs) as message_stream:
+            response = message_stream.get_final_message()
         return self._handle_chat_generate_response(
             model=model,
             prompt_messages=list(prompt_messages),

@@ -3,11 +3,12 @@ from dify_plugin import OAICompatEmbeddingModel
 from dify_plugin.entities.model import EmbeddingInputType
 from dify_plugin.entities.model.text_embedding import TextEmbeddingResult
 
+from maas_credentials import validate_maas_credentials
+
 
 class HuaweiCloudMaasTextEmbeddingModel(OAICompatEmbeddingModel):
     def validate_credentials(self, model: str, credentials: dict) -> None:
-        self._add_custom_parameters(credentials)
-        super().validate_credentials(model, credentials)
+        validate_maas_credentials(credentials)
 
     def _invoke(
         self,

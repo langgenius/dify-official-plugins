@@ -29,6 +29,7 @@ Fish Audio API を使用してテキストを音声に変換します。TTS ア�
 
 * **Text**：音声に変換したいテキストコンテンツ。
 * **Voice ID**：音声生成に使用する一意の音声識別子。Fish Audio は複数の音声オプションをサポートしており、カスタマイズが可能です。
+* **TTS モデル**：デフォルトかつ推奨のモデルは `s3-pro` です。`s1`、`speech-1.6`、`speech-1.5` は非推奨です。詳しくは[モデルの非推奨情報](https://docs.fish.audio/developer-guide/models-pricing/deprecations)をご覧ください。
 
 <img src="./_assets/fishaudio-02.png" width="400" />
 

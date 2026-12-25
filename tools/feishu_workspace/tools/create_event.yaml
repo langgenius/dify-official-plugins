@@ -1,0 +1,154 @@
+identity:
+  name: feishu_create_event
+  author: langgenius
+  label:
+    en_US: Create Calendar Event
+    zh_Hans: 创建日程
+    ja_JP: カレンダーの予定を作成
+    ko_KR: 캘린더 일정 생성
+description:
+  human:
+    en_US: Create an event on the user's Feishu calendar
+    zh_Hans: 在用户的飞书日历中创建日程
+    ja_JP: ユーザーの Feishu カレンダーに予定を作成
+    ko_KR: 사용자의 Feishu 캘린더에 일정 생성
+  llm: Create an event on the primary Feishu calendar. Attendees are invited by open_id.
+parameters:
+- name: summary
+  type: string
+  required: true
+  form: llm
+  label:
+    en_US: Title
+    zh_Hans: 标题
+    ja_JP: タイトル
+    ko_KR: 제목
+  human_description:
+    en_US: Event title.
+    zh_Hans: Event title.
+    ja_JP: 予定のタイトル。
+    ko_KR: 일정 제목입니다.
+  llm_description: Event title.
+- name: start_time
+  type: string
+  required: true
+  form: llm
+  label:
+    en_US: Start
+    zh_Hans: 开始时间
+    ja_JP: 開始
+    ko_KR: 시작
+  human_description:
+    en_US: ISO 8601 start time.
+    zh_Hans: ISO 8601 start time.
+    ja_JP: ISO 8601 形式の開始日時。
+    ko_KR: ISO 8601 시작 시간입니다.
+  llm_description: ISO 8601 start time.
+- name: end_time
+  type: string
+  required: true
+  form: llm
+  label:
+    en_US: End
+    zh_Hans: 结束时间
+    ja_JP: 終了
+    ko_KR: 종료
+  human_description:
+    en_US: ISO 8601 end time.
+    zh_Hans: ISO 8601 end time.
+    ja_JP: ISO 8601 形式の終了日時。
+    ko_KR: ISO 8601 종료 시간입니다.
+  llm_description: ISO 8601 end time.
+- name: timezone
+  type: string
+  required: false
+  form: llm
+  label:
+    en_US: Time zone
+    zh_Hans: 时区
+    ja_JP: タイムゾーン
+    ko_KR: 시간대
+  human_description:
+    en_US: IANA time zone for times given without an offset, e.g. Asia/Shanghai or Asia/Tokyo. Default UTC.
+    zh_Hans: IANA time zone for times given without an offset, e.g. Asia/Shanghai or Asia/Tokyo. Default UTC.
+    ja_JP: オフセットなしで指定された時刻に適用する IANA タイムゾーン。例：Asia/Shanghai または Asia/Tokyo。デフォルトは UTC です。
+    ko_KR: '오프셋 없이 입력된 시간에 적용할 IANA 시간대입니다. 예: Asia/Shanghai 또는 Asia/Tokyo. 기본값은 UTC입니다.'
+  llm_description: IANA time zone for times given without an offset, e.g. Asia/Shanghai or Asia/Tokyo. Default UTC.
+- name: description
+  type: string
+  required: false
+  form: llm
+  label:
+    en_US: Description
+    zh_Hans: 描述
+    ja_JP: 説明
+    ko_KR: 설명
+  human_description:
+    en_US: Optional description.
+    zh_Hans: Optional description.
+    ja_JP: 説明（任意）。
+    ko_KR: 설명입니다(선택 사항).
+  llm_description: Optional description.
+- name: location
+  type: string
+  required: false
+  form: llm
+  label:
+    en_US: Location
+    zh_Hans: 地点
+    ja_JP: 場所
+    ko_KR: 장소
+  human_description:
+    en_US: Optional location.
+    zh_Hans: Optional location.
+    ja_JP: 場所（任意）。
+    ko_KR: 장소입니다(선택 사항).
+  llm_description: Optional location.
+- name: attendee_open_ids
+  type: string
+  required: false
+  form: llm
+  label:
+    en_US: Attendees
+    zh_Hans: 参与人
+    ja_JP: 参加者
+    ko_KR: 참석자
+  human_description:
+    en_US: Optional comma-separated open_ids to invite.
+    zh_Hans: Optional comma-separated open_ids to invite.
+    ja_JP: 任意。招待する open_id（カンマ区切り）。
+    ko_KR: 초대할 open_id이며 쉼표로 구분합니다(선택 사항).
+  llm_description: Optional comma-separated open_ids to invite.
+- name: calendar_id
+  type: string
+  required: false
+  form: llm
+  label:
+    en_US: Calendar ID
+    zh_Hans: 日历 ID
+    ja_JP: カレンダー ID
+    ko_KR: 캘린더 ID
+  human_description:
+    en_US: Optional; default the primary calendar.
+    zh_Hans: Optional; default the primary calendar.
+    ja_JP: 任意。デフォルトはメインカレンダーです。
+    ko_KR: 선택 사항입니다. 기본값은 기본 캘린더입니다.
+  llm_description: Optional; default the primary calendar.
+output_schema:
+  type: object
+  properties:
+    event_id:
+      type: string
+    calendar_id:
+      type: string
+    app_link:
+      type: string
+    success:
+      type: boolean
+      description: True when the tool finished; false when it stopped with an error
+    error:
+      type: string
+      description: Why the tool stopped, empty on success
+extra:
+  python:
+    source: tools/create_event.py
