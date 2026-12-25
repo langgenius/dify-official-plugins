@@ -41,15 +41,22 @@ class GoogleTranslate(Tool):
             headers = {
                 "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36"
             }
-            response = requests.get(url, params=params, headers=headers)
+            response = requests.get(url, params=params, headers=headers, timeout=(10, 60))
             response.raise_for_status()  # Raise an exception for bad status codes
 
             response_json = response.json()
             result = response_json[0]
             translated_text = "".join([item[0] for item in result if item[0]])
             return str(translated_text)
-        except requests.exceptions.RequestException as e:
-            return f"Network error: {str(e)}"
+        except requests.Timeout:
+            return "Translation request timed out. Please try again."
+        except requests.exceptions.JSONDecodeError:
+            return "Error parsing translation response: invalid JSON."
+        except requests.RequestException as exc:
+            # The request URL in the exception can contain the source text.
+            if exc.response is not None:
+                return f"Translation request failed (HTTP {exc.response.status_code})."
+            return "Could not reach the translation service. Please try again."
         except (KeyError, IndexError, TypeError) as e:
             return f"Error parsing translation response: {str(e)}"
         except Exception as e:
