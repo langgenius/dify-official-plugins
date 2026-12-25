@@ -45,6 +45,23 @@ class ChartInputTests(unittest.TestCase):
                     )
                     subplots.assert_not_called()
 
+    def test_line_keeps_separate_positions_for_repeated_labels(self):
+        for axis, labels in (
+            ("Mon;Tue;Mon", ["Mon", "Tue", "Mon"]),
+            (
+                "2026-12-23 09:00;2026-12-23 10:00;2026-12-23 11:00",
+                ["2026-12-23..."] * 3,
+            ),
+        ):
+            with self.subTest(axis=axis):
+                fig, ax = plt.subplots()
+                with patch("matplotlib.pyplot.subplots", return_value=(fig, ax)):
+                    self.invoke(LinearChartTool, {"data": "10;30;20", "x_axis": axis})
+
+                self.assertEqual(ax.lines[0].get_xdata(orig=False).tolist(), [0, 1, 2])
+                self.assertEqual(ax.get_xticks().tolist(), [0, 1, 2])
+                self.assertEqual([t.get_text() for t in ax.get_xticklabels()], labels)
+
     def test_valid_data_and_trailing_separator_generate_png(self):
         for tool_class in self.tool_classes:
             for data in ("1;2", "1.5;2.5", "1;2;", "1;2; "):
