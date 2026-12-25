@@ -50,7 +50,7 @@ class BaiduTranslateTool(Tool, BaiduTranslateToolBase):
             )
             result = response.json()
             if "trans_result" in result:
-                result_text = result["trans_result"][0]["dst"]
+                result_text = "\n".join(item["dst"] for item in result["trans_result"])
             else:
                 result_text = f"{result['error_code']}: {result['error_msg']}"
             yield self.create_text_message(str(result_text))
