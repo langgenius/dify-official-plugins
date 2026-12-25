@@ -292,6 +292,16 @@ class OpenAILargeLanguageModel(OAICompatLargeLanguageModel):
     ) -> AIModelEntity:
         entity = super().get_customizable_model_schema(model, credentials)
 
+        # The SDK maps function_calling_type == "tool_call" to MULTI_TOOL_CALL
+        # only. Multi-tool-call models also support single tool calls, and
+        # consumers that key off TOOL_CALL treat the model as incompatible when
+        # it is missing.
+        if (
+            credentials.get("function_calling_type", "no_call") == "tool_call"
+            and ModelFeature.TOOL_CALL not in entity.features
+        ):
+            entity.features.append(ModelFeature.TOOL_CALL)
+
         structured_output_support = credentials.get("structured_output_support", "not_supported")
         if structured_output_support in {"supported", "native"}:
             if ModelFeature.STRUCTURED_OUTPUT not in entity.features:
