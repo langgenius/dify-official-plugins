@@ -49,10 +49,18 @@ class WolframAlphaTool(Tool):
                 params["input"] = query
             else:
                 finished = True
-                if "sources" in response_data["queryresult"]:
-                    yield self.create_link_message(response_data["queryresult"]["sources"]["url"])
-                elif "pods" in response_data["queryresult"]:
-                    result = response_data["queryresult"]["pods"][0]["subpods"][0]["plaintext"]
+                query_result = response_data["queryresult"]
+                if "sources" in query_result:
+                    yield self.create_link_message(query_result["sources"]["url"])
+                result = next(
+                    (
+                        subpod["plaintext"]
+                        for pod in query_result.get("pods", [])
+                        for subpod in pod.get("subpods", [])
+                        if subpod.get("plaintext")
+                    ),
+                    None,
+                )
         if not finished or not result:
             yield self.create_text_message("No result found")
         else:
