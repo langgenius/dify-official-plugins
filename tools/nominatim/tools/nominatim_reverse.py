@@ -14,6 +14,7 @@ class NominatimReverseTool(Tool):
         lon = tool_parameters.get("lon")
         if lat is None or lon is None:
             yield self.create_text_message("Please provide both latitude and longitude")
+            return
         params = {"lat": lat, "lon": lon, "format": "json", "addressdetails": 1}
         yield self._make_request("reverse", params)
 
