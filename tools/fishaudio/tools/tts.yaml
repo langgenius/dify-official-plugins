@@ -41,27 +41,43 @@ parameters:
   - name: model
     type: select
     required: true
-    default: speech-1.5
+    default: s3-pro
     label:
       en_US: TTS model
       zh_Hans: TTS 模型
     options:
       - label:
-          en_US: s1
-          zh_Hans: s1
+          en_US: s3-pro
+          zh_Hans: s3-pro
+        value: s3-pro
+      - label:
+          en_US: s2.1-pro
+          zh_Hans: s2.1-pro
+        value: s2.1-pro
+      - label:
+          en_US: s2-pro
+          zh_Hans: s2-pro
+        value: s2-pro
+      - label:
+          en_US: drama-3
+          zh_Hans: drama-3
+        value: drama-3
+      - label:
+          en_US: s1 (deprecated)
+          zh_Hans: s1（已弃用）
         value: s1
       - label:
-          en_US: speech-1.6
-          zh_Hans: speech-1.6
+          en_US: speech-1.6 (deprecated)
+          zh_Hans: speech-1.6（已弃用）
         value: speech-1.6
       - label:
-          en_US: speech-1.6
-          zh_Hans: speech-1.5
+          en_US: speech-1.5 (deprecated)
+          zh_Hans: speech-1.5（已弃用）
         value: speech-1.5
     human_description:
       en_US: TTS model
       zh_Hans: TTS模型
-    llm_description: audio format
+    llm_description: TTS model
     form: form
   - name: format
     type: select
