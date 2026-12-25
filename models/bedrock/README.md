@@ -33,6 +33,10 @@ The plugin supports AWS temporary credentials from SSO/SAML authentication (e.g.
 ## Usage
 Select **Amazon Bedrock** as the model provider in Dify, choose an available model, and use it in applications, agents, or workflows.
 
+For predefined models that expose `json_schema`, supply a schema to use Bedrock's native structured output. You do not need to set `response_format` alongside it. Native structured output is not available on every Claude model.
+
+For prompt-based JSON or XML formatting, the plugin asks for output without Markdown code fences on Claude 4.6 and later or when extended thinking is enabled, rather than prefilling the assistant response. This applies to both predefined Claude models and Claude inference profiles.
+
 ## Claude 5 Models (Opus 5.5 / Sonnet 5.5 / Haiku 5.5 / Fable 5.1 / Opus 5 / Sonnet 5 / Fable 5)
 
 The "Anthropic Claude 5" entry provides Claude Opus 5.5 (`anthropic.claude-opus-5-5`), Claude Sonnet 5.5 (`anthropic.claude-sonnet-5-5`), Claude Haiku 5.5 (`anthropic.claude-haiku-5-5`), Claude Fable 5.1 (`anthropic.claude-fable-5-1`), Claude Opus 5 (`anthropic.claude-opus-5`), Claude Sonnet 5 (`anthropic.claude-sonnet-5`), and Claude Fable 5 (`anthropic.claude-fable-5`). These models differ from earlier Claude generations:
