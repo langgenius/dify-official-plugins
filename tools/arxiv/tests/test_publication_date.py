@@ -26,3 +26,19 @@ class ArxivPublicationDateTests(unittest.TestCase):
                     ArxivAPIWrapper().run("Example"),
                     "Published: 2020-01-02\nTitle: Example\nAuthors: A. Author\nSummary: Abstract.",
                 )
+
+    @patch("tools.arxiv_search.arxiv.Client.results")
+    def test_run_catches_errors_raised_during_result_iteration(self, results):
+        for exc in (
+            arxiv.HTTPError("https://export.arxiv.org/api/query", 3, 503),
+            arxiv.UnexpectedEmptyPageError("https://export.arxiv.org/api/query", 1, {}),
+            arxiv.ArxivError("https://export.arxiv.org/api/query", 1, "boom"),
+        ):
+            with self.subTest(exc=type(exc).__name__):
+                def _failing_generator(error=exc):
+                    raise error
+                    yield  # pragma: no cover
+
+                results.return_value = _failing_generator()
+                response = ArxivAPIWrapper().run("Example")
+                self.assertTrue(response.startswith("Arxiv exception: "), response)
