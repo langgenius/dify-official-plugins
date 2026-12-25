@@ -41,9 +41,12 @@ class QueryStockTool(Tool):
                         return
             result = self._handle_response(payload)
         except requests.exceptions.RequestException as exc:
-            yield self.create_text_message(
-                f"An error occurred while invoking the tool: {exc}."
-            )
+            # Request exceptions may include the full URL with the API key.
+            if exc.response is not None:
+                message = f"Alpha Vantage request failed (HTTP {exc.response.status_code})."
+            else:
+                message = "Alpha Vantage request failed. Please try again later."
+            yield self.create_text_message(message)
             return
         yield self.create_json_message(result)
 
