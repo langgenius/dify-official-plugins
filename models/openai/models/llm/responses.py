@@ -2,22 +2,13 @@ from __future__ import annotations
 
 import copy
 import json
-import re
 from typing import TYPE_CHECKING, Any, cast
 
-from dify_plugin.entities.model.llm import LLMResult
+from dify_plugin.entities.model.llm import LLMResult, LLMUsage
 from dify_plugin.entities.model.message import (
     AssistantPromptMessage,
-    DeveloperPromptMessage,
-    DocumentPromptMessageContent,
-    ImagePromptMessageContent,
     PromptMessage,
-    PromptMessageContentType,
     PromptMessageTool,
-    SystemPromptMessage,
-    TextPromptMessageContent,
-    ToolPromptMessage,
-    UserPromptMessage,
 )
 from dify_plugin.errors.model import (
     InvokeAuthorizationError,
@@ -32,15 +23,19 @@ from ..common_openai import (
     _user_digest,
     apply_gpt6_pricing,
     field,
-    inline_document,
 )
 from . import tokens
 from ._metadata import apply_dify_metadata_if_enabled
+from ._responses_input import OUTPUT_KEY, input_items as input_items
+from ._strict_usage import (
+    MISSING_USAGE_MESSAGE,
+    actual_usage_counts,
+    create_response,
+    strict_actual_usage,
+)
 
 if TYPE_CHECKING:
     from .llm import OpenAILargeLanguageModel
-
-OUTPUT_KEY = "responses_output"
 
 
 def generate(
@@ -54,7 +49,9 @@ def generate(
     stop: list[str] | None,
     user: str | None,
 ) -> LLMResult:
-    response = client.responses.create(
+    response = create_response(
+        client.responses,
+        credentials,
         model=model,
         input=cast(Any, input_items(prompt_messages, model)),
         **parameters(model, model_parameters, tools, user, credentials),
@@ -68,24 +65,29 @@ def generate(
         if field(response, "status") == "completed" and not stopped
         else []
     )
+    message = AssistantPromptMessage(
+        content=visible_content,
+        tool_calls=calls,
+        opaque_body=None if stopped else opaque(response),
+    )
+    result_usage = usage(
+        llm,
+        model,
+        credentials,
+        prompt_messages,
+        tools,
+        response,
+        raw_content,
+        calls,
+        model_parameters.get("service_tier"),
+    )
+    if result_usage is None:
+        # The non-streaming SDK result requires non-null usage.
+        raise InvokeBadRequestError(MISSING_USAGE_MESSAGE)
     return LLMResult(
         model=field(response, "model", model),
-        message=AssistantPromptMessage(
-            content=visible_content,
-            tool_calls=calls,
-            opaque_body=None if stopped else opaque(response),
-        ),
-        usage=usage(
-            llm,
-            model,
-            credentials,
-            prompt_messages,
-            tools,
-            response,
-            raw_content,
-            calls,
-            model_parameters.get("service_tier"),
-        ),
+        message=message,
+        usage=result_usage,
     )
 
 
@@ -215,65 +217,6 @@ def _supports_encrypted_reasoning(model: str) -> bool:
     ) or (len(base_model) > 1 and base_model[0] == "o" and base_model[1].isdigit())
 
 
-def input_items(
-    prompt_messages: list[PromptMessage], model: str | None = None
-) -> list[dict[str, Any]]:
-    result: list[dict[str, Any]] = []
-    for message in prompt_messages:
-        if isinstance(
-            message,
-            (SystemPromptMessage, DeveloperPromptMessage, UserPromptMessage),
-        ):
-            value = _input_content(
-                message.content,
-                allow_audio=model == "gpt-6.3-astra"
-                and isinstance(message, UserPromptMessage),
-            )
-            if value not in (None, "", []):
-                result.append(
-                    {
-                        "type": "message",
-                        "role": message.role.value,
-                        "content": value,
-                    }
-                )
-        elif isinstance(message, AssistantPromptMessage):
-            if isinstance(message.opaque_body, dict):
-                stored = message.opaque_body.get(OUTPUT_KEY)
-                if isinstance(stored, list) and all(
-                    isinstance(item, dict) for item in stored
-                ):
-                    result.extend(copy.deepcopy(stored))
-                    continue
-            value = _input_content(message.content)
-            if value not in (None, "", []):
-                result.append(
-                    {"type": "message", "role": "assistant", "content": value}
-                )
-            result.extend(
-                {
-                    "type": "function_call",
-                    "call_id": call.id,
-                    "name": call.function.name,
-                    "arguments": call.function.arguments,
-                }
-                for call in message.tool_calls
-            )
-        elif isinstance(message, ToolPromptMessage):
-            result.append(
-                {
-                    "type": "function_call_output",
-                    "call_id": message.tool_call_id,
-                    "output": _input_content(message.content) or "",
-                }
-            )
-        else:
-            raise InvokeBadRequestError(
-                f"Unsupported Responses message: {type(message).__name__}"
-            )
-    return result
-
-
 def content(response: Any) -> str:
     parts: list[str] = []
     for item in field(response, "output", []) or []:
@@ -340,9 +283,14 @@ def usage(
     output: str,
     calls: list[AssistantPromptMessage.ToolCall],
     requested_tier: str | None = None,
-) -> Any:
+) -> LLMUsage | None:
     response_usage = field(response, "usage")
-    if response_usage is not None:
+    if strict_actual_usage(credentials):
+        counts = actual_usage_counts(response_usage, "input_tokens", "output_tokens")
+        if counts is None:
+            return None
+        prompt_tokens, completion_tokens = counts
+    elif response_usage is not None:
         prompt_tokens = field(response_usage, "input_tokens", 0)
         completion_tokens = field(response_usage, "output_tokens", 0)
     else:
@@ -410,52 +358,6 @@ def dump(value: Any) -> Any:
     if hasattr(value, "model_dump"):
         return value.model_dump(mode="json", exclude_none=True)
     return copy.deepcopy(value)
-
-
-def _input_content(value: Any, *, allow_audio: bool = False) -> Any:
-    if isinstance(value, str) or value is None:
-        return value
-    result = []
-    for item in value:
-        if isinstance(item, TextPromptMessageContent):
-            result.append({"type": "input_text", "text": item.data})
-        elif isinstance(item, ImagePromptMessageContent):
-            if not item.url and not item.base64_data:
-                raise InvokeBadRequestError("Image input must include data")
-            result.append(
-                {
-                    "type": "input_image",
-                    "image_url": item.data,
-                    "detail": item.detail.value,
-                }
-            )
-        elif isinstance(item, DocumentPromptMessageContent):
-            if item.url and not item.url.startswith("data:"):
-                result.append({"type": "input_file", "file_url": item.url})
-            else:
-                result.append({"type": "input_file", **inline_document(item)})
-        elif allow_audio and item.type == PromptMessageContentType.AUDIO:
-            # https://developers.openai.com/api/docs/guides/audio-understanding
-            data = item.data
-            if not re.fullmatch(
-                r"data:audio/(?:wav|mpeg|mp4|webm|ogg);base64,[A-Za-z0-9+/]+=*", data
-            ):
-                raise InvokeBadRequestError(
-                    "GPT-6.3 Astra requires inline WAV, MP3, M4A, WebM or Ogg audio"
-                )
-            result.append({"type": "input_audio", "audio_url": data})
-        elif item.type in (
-            PromptMessageContentType.AUDIO,
-            PromptMessageContentType.VIDEO,
-        ):
-            raise InvokeBadRequestError(
-                f"{item.type.value} input requires Chat Completions"
-            )
-        else:
-            raise InvokeBadRequestError(
-                f"Unsupported Responses content: {item.type.value}"
-            )
-    return result
 
 
 def _json_schema(value: Any) -> dict:

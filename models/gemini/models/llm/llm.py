@@ -44,6 +44,15 @@ from google.genai._gaos.lib.compat_errors import (
     APIStatusError as InteractionsAPIStatusError,
 )
 
+from ._strict_usage import (
+    MISSING_USAGE_MESSAGE,
+    StrictInteractions,
+    StrictModels,
+    generate_counts,
+    interaction_counts,
+    strict_actual_usage,
+    with_terminal_usage,
+)
 from .file_parts import GeminiFileMode, GeminiFilePartFactory
 from .model_schema import with_inline_file_parameter
 from .utils import FileCache
@@ -1042,16 +1051,22 @@ class GoogleLargeLanguageModel(LargeLanguageModel):
         search_grounding_only: bool,
         tool_input_sources: set[str],
         model_version: str | None = None,
-    ) -> LLMUsage:
-        metadata = response.usage_metadata
+    ) -> LLMUsage | None:
+        metadata = getattr(response, "usage_metadata", None)
         search_tokens = 0
-        if metadata is None:
+        if strict_actual_usage(credentials):
+            counts = generate_counts(metadata)
+            if counts is None:
+                return None
+            prompt_tokens, completion_tokens = counts
+        elif metadata is None:
             prompt_tokens = self.get_num_tokens(model, credentials, prompt_messages)
             completion_tokens = self.get_num_tokens(model, credentials, [assistant])
         else:
             prompt_tokens, completion_tokens = (
                 self._calculate_tokens_from_usage_metadata(metadata)
             )
+        if metadata is not None:
             if tool_input_sources:
                 search_grounding_only = tool_input_sources <= {
                     types.ToolType.GOOGLE_SEARCH_WEB,
@@ -1105,6 +1120,10 @@ class GoogleLargeLanguageModel(LargeLanguageModel):
         # Always use _parse_parts to ensure consistent response format (list of PromptMessageContent)
         # This fixes the "'str' object has no attribute 'get'" error that occurs when
         # downstream code expects structured content but receives a plain string
+        if strict_actual_usage(credentials) and not response.candidates:
+            if generate_counts(response.usage_metadata) is None:
+                raise InvokeBadRequestError(MISSING_USAGE_MESSAGE)
+            raise InvokeBadRequestError("Gemini response contained no candidates")
         candidate = response.candidates[0]
         parts = candidate.content.parts if candidate.content else []
         assistant_prompt_message = self._parse_parts(parts)
@@ -1122,6 +1141,8 @@ class GoogleLargeLanguageModel(LargeLanguageModel):
             self._tool_input_sources(candidate),
             model_version=getattr(response, "model_version", None),
         )
+        if usage is None:
+            raise InvokeBadRequestError(MISSING_USAGE_MESSAGE)
 
         # transform response
         return LLMResult(
@@ -1176,6 +1197,8 @@ class GoogleLargeLanguageModel(LargeLanguageModel):
         tool_input_sources = set()
         model_version = None
 
+        if strict_actual_usage(credentials):
+            response = with_terminal_usage(response)
         for chunk in response:
             # The version can arrive before the final usage event.
             model_version = getattr(chunk, "model_version", None) or model_version
@@ -1595,8 +1618,13 @@ class GoogleLargeLanguageModel(LargeLanguageModel):
             model_parameters.get("url_context")
             or model_parameters.get("code_execution")
         )
+        models = (
+            StrictModels(genai_client)
+            if strict_actual_usage(credentials)
+            else genai_client.models
+        )
         if stream:
-            response = genai_client.models.generate_content_stream(
+            response = models.generate_content_stream(
                 model=model, contents=contents, config=config
             )
             return self._handle_generate_stream_response(
@@ -1609,7 +1637,7 @@ class GoogleLargeLanguageModel(LargeLanguageModel):
                 search_grounding_only=search_grounding_only,
             )
 
-        response = genai_client.models.generate_content(
+        response = models.generate_content(
             model=model, contents=contents, config=config
         )
         return self._handle_generate_response(
@@ -1756,7 +1784,12 @@ class GoogleLargeLanguageModel(LargeLanguageModel):
                     _step_content.append({"type": "text", "text": _part.text})
                 elif hasattr(_part, "inline_data") and _part.inline_data:
                     _inline = _part.inline_data
-                    _mime = (_inline.mime_type or "").split(";", maxsplit=1)[0].strip().lower()
+                    _mime = (
+                        (_inline.mime_type or "")
+                        .split(";", maxsplit=1)[0]
+                        .strip()
+                        .lower()
+                    )
                     _b64 = (
                         base64.b64encode(_inline.data).decode() if _inline.data else ""
                     )
@@ -1790,7 +1823,12 @@ class GoogleLargeLanguageModel(LargeLanguageModel):
                     # Files API uploads are referenced by URI, not embedded data
                     _fd = _part.file_data
                     _file_uri = getattr(_fd, "file_uri", None) or ""
-                    _fd_mime = (getattr(_fd, "mime_type", None) or "").split(";", maxsplit=1)[0].strip().lower()
+                    _fd_mime = (
+                        (getattr(_fd, "mime_type", None) or "")
+                        .split(";", maxsplit=1)[0]
+                        .strip()
+                        .lower()
+                    )
                     _block = _interactions_media_block(_fd_mime)
                     if _block is None:
                         raise InvokeBadRequestError(
@@ -1852,8 +1890,13 @@ class GoogleLargeLanguageModel(LargeLanguageModel):
         ):
             kwargs["service_tier"] = requested_service_tier.value
 
+        interactions = (
+            StrictInteractions(genai_client)
+            if strict_actual_usage(credentials)
+            else genai_client.interactions
+        )
         if stream:
-            _response = genai_client.interactions.create(stream=True, **kwargs)
+            _response = interactions.create(stream=True, **kwargs)
             return self._handle_interactions_stream_response(
                 model,
                 credentials,
@@ -1863,7 +1906,7 @@ class GoogleLargeLanguageModel(LargeLanguageModel):
                 requested_service_tier,
             )
 
-        _interaction = genai_client.interactions.create(**kwargs)
+        _interaction = interactions.create(**kwargs)
         return self._handle_interactions_response(
             model,
             credentials,
@@ -1909,19 +1952,21 @@ class GoogleLargeLanguageModel(LargeLanguageModel):
             content.append(TextPromptMessageContent(data=text))
         assistant_prompt_message = AssistantPromptMessage(content=content)
 
-        prompt_tokens, completion_tokens = 0, 0
         _usage_obj = getattr(interaction, "usage", None)
-        if _usage_obj:
-            prompt_tokens = getattr(_usage_obj, "total_input_tokens", 0) or 0
-            completion_tokens = (getattr(_usage_obj, "total_output_tokens", 0) or 0) + (
-                getattr(_usage_obj, "total_thought_tokens", 0) or 0
+        if strict_actual_usage(credentials):
+            counts = interaction_counts(_usage_obj)
+            if counts is None:
+                raise InvokeBadRequestError(MISSING_USAGE_MESSAGE)
+            prompt_tokens, completion_tokens = counts
+        else:
+            prompt_tokens, completion_tokens = self._legacy_interaction_counts(
+                _usage_obj
             )
-
-        if prompt_tokens == 0 or completion_tokens == 0:
-            prompt_tokens = self.get_num_tokens(model, credentials, prompt_messages)
-            completion_tokens = self.get_num_tokens(
-                model, credentials, [assistant_prompt_message]
-            )
+            if prompt_tokens == 0 or completion_tokens == 0:
+                prompt_tokens = self.get_num_tokens(model, credentials, prompt_messages)
+                completion_tokens = self.get_num_tokens(
+                    model, credentials, [assistant_prompt_message]
+                )
 
         usage = self._calc_response_usage(
             model=model,
@@ -1938,6 +1983,15 @@ class GoogleLargeLanguageModel(LargeLanguageModel):
             prompt_messages=prompt_messages,
             message=assistant_prompt_message,
             usage=usage,
+        )
+
+    @staticmethod
+    def _legacy_interaction_counts(usage: Any) -> tuple[int, int]:
+        if not usage:
+            return 0, 0
+        return getattr(usage, "total_input_tokens", 0) or 0, (
+            (getattr(usage, "total_output_tokens", 0) or 0)
+            + (getattr(usage, "total_thought_tokens", 0) or 0)
         )
 
     def _handle_interactions_stream_response(
@@ -1957,6 +2011,8 @@ class GoogleLargeLanguageModel(LargeLanguageModel):
         _client_ref = genai_client
         index = -1
         is_thinking = False
+        strict = strict_actual_usage(credentials)
+        cumulative: tuple[int, int] | None = (0, 0)
 
         try:
             for event in response:
@@ -2011,23 +2067,37 @@ class GoogleLargeLanguageModel(LargeLanguageModel):
                         else None
                     )
 
-                    _p_tok = 0
-                    _c_tok = 0
-                    if _usage_obj:
-                        _p_tok = getattr(_usage_obj, "total_input_tokens", 0) or 0
-                        _c_tok = (
-                            getattr(_usage_obj, "total_output_tokens", 0) or 0
-                        ) + (getattr(_usage_obj, "total_thought_tokens", 0) or 0)
+                    if strict:
+                        # Interactions reports each continuation separately.
+                        # A missing count on any hop invalidates the total.
+                        counts = interaction_counts(_usage_obj)
+                        if counts is None or cumulative is None:
+                            cumulative = None
+                        else:
+                            cumulative = (
+                                cumulative[0] + counts[0],
+                                cumulative[1] + counts[1],
+                            )
+                        if (
+                            getattr(_interaction_evt, "status", None)
+                            == "requires_continuation"
+                        ):
+                            continue
+                        counts = cumulative
+                    else:
+                        counts = self._legacy_interaction_counts(_usage_obj)
 
-                    usage = self._calc_response_usage(
-                        model=model,
-                        credentials=dict(credentials),
-                        prompt_tokens=_p_tok,
-                        completion_tokens=_c_tok,
-                    )
-                    usage = self._apply_service_tier_pricing(
-                        usage, _interaction_evt, requested_service_tier
-                    )
+                    usage = None
+                    if counts is not None:
+                        usage = self._calc_response_usage(
+                            model=model,
+                            credentials=dict(credentials),
+                            prompt_tokens=counts[0],
+                            completion_tokens=counts[1],
+                        )
+                        usage = self._apply_service_tier_pricing(
+                            usage, _interaction_evt, requested_service_tier
+                        )
 
                     final_content = []
                     if is_thinking:

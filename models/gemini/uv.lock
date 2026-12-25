@@ -443,7 +443,7 @@ wheels = [
 
 [[package]]
 name = "gemini-g9cie8"
-version = "0.1.0"
+version = "0.10.3"
 source = { virtual = "." }
 dependencies = [
     { name = "dify-plugin" },

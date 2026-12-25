@@ -1,6 +1,6 @@
 [project]
 name = "gemini-g9cIE8"
-version = "0.1.0"
+version = "0.10.3"
 description = "Add your description here"
 readme = "README.md"
 requires-python = ">=3.12"
@@ -32,7 +32,7 @@ python_classes = ["Test*"]
 python_functions = ["test_*"]
 
 # Test discovery paths
-testpaths = ["models/tests/"]
+testpaths = ["models/tests/", "tests/test_strict_actual_usage.py"]
 pythonpath = ["."]
 
 # Markers

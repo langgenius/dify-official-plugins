@@ -228,7 +228,7 @@ wheels = [
 
 [[package]]
 name = "deepseek"
-version = "0.1.0"
+version = "0.0.30"
 source = { virtual = "." }
 dependencies = [
     { name = "dify-plugin" },
