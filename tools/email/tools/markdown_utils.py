@@ -1,4 +1,5 @@
 import re
+from html import escape
 
 def convert_markdown_to_html(markdown_text: str) -> tuple[str, str]:
     """
@@ -19,13 +20,22 @@ def convert_markdown_to_html(markdown_text: str) -> tuple[str, str]:
     
     i = 0
     in_list = False
-    in_code_block = False
-    code_block_content = []
     current_list_type = None
     
     while i < len(lines):
         line = lines[i]
         
+        # Consume fenced code before heading detection can interpret its contents.
+        if line.startswith('```'):
+            i += 1
+            start = i
+            while i < len(lines) and not lines[i].startswith('```'):
+                i += 1
+            code_content = escape('\n'.join(lines[start:i]), quote=False)
+            html_lines.append(f'<pre style="background-color: #f6f8fa; border-radius: 3px; padding: 16px; overflow: auto;"><code>{code_content}</code></pre>')
+            i += 1
+            continue
+
         # Check for setext-style headers (underlined with === or ---)
         if i + 1 < len(lines) and lines[i+1] and (set(lines[i+1]) == {'='} or set(lines[i+1]) == {'-'}):
             if '=' in lines[i+1]:
@@ -45,23 +55,6 @@ def convert_markdown_to_html(markdown_text: str) -> tuple[str, str]:
             if level <= 2:
                 style += ' border-bottom: 1px solid #eaecef;'
             html_lines.append(f'<h{level} style="{style}">{process_inline_formatting(content)}</h{level}>')
-            i += 1
-            continue
-            
-        # Check for code blocks
-        if line.startswith('```'):
-            if not in_code_block:
-                in_code_block = True
-                code_block_content = []
-            else:
-                in_code_block = False
-                code_content = '\n'.join(code_block_content)
-                html_lines.append(f'<pre style="background-color: #f6f8fa; border-radius: 3px; padding: 16px; overflow: auto;"><code>{code_content}</code></pre>')
-            i += 1
-            continue
-            
-        if in_code_block:
-            code_block_content.append(line)
             i += 1
             continue
             
