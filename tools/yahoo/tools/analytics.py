@@ -47,13 +47,14 @@ class YahooFinanceAnalyticsTool(Tool):
                 yield self.create_text_message(f"No data found for symbol {symbol} in the specified date range")
                 return
             
-            max_segments = min(15, len(stock_data))
-            rows_per_segment = len(stock_data) // (max_segments or 1)
+            row_count = len(stock_data)
+            max_segments = min(15, row_count)
             summary_data = []
             
             for i in range(max_segments):
-                start_idx = i * rows_per_segment
-                end_idx = (i + 1) * rows_per_segment if i < max_segments - 1 else len(stock_data)
+                # Spread leftover rows across segments instead of grouping them at the end.
+                start_idx = i * row_count // max_segments
+                end_idx = (i + 1) * row_count // max_segments
                 segment_data = stock_data.iloc[start_idx:end_idx]
                 
                 segment_summary = {
