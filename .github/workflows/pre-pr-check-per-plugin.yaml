@@ -4,6 +4,10 @@ on:
   pull_request_review:
     types: [submitted]
 
+permissions:
+  contents: read
+  pull-requests: read
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
@@ -16,8 +20,9 @@ jobs:
       plugins: ${{ steps.filter.outputs.plugins }}
       has_changes: ${{ steps.filter.outputs.has_changes }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
+          persist-credentials: false
           fetch-depth: 1
           ref: ${{ github.event.pull_request.base.sha }}
 
@@ -45,12 +50,10 @@ jobs:
         plugin_path: ${{ fromJson(needs.detect-changes.outputs.plugins) }}
       fail-fast: false
 
-    # Using the full plugin path as the environment name
-    environment: ${{ matrix.plugin_path }}
-
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
+          persist-credentials: false
           fetch-depth: 1
           ref: ${{ github.event.pull_request.head.sha }}
 
@@ -125,12 +128,6 @@ jobs:
           echo "$GITHUB_WORKSPACE/.scripts" >> $GITHUB_PATH
           echo "DIFY_CLI_PATH=$GITHUB_WORKSPACE/.scripts/dify" >> $GITHUB_ENV
 
-      - name: Export All Secrets to Environment
-        uses: oNaiPs/secrets-to-env-action@v1
-        with:
-          secrets: ${{ toJSON(secrets) }}
-          exclude: GITHUB_TOKEN, ORG_SCOPE_GITHUB_TOKEN, RAG_SSH_HOST, MARKETPLACE_TOKEN
-
       - name: Check Plugin Manifest Author
         run: |
           if ! yq '.author' "${{ matrix.plugin_path }}/manifest.yaml" | grep -q "langgenius"; then
@@ -140,7 +137,7 @@ jobs:
 
       - name: Check If Version Exists
         env:
-          MARKETPLACE_BASE_URL: ${{ secrets.MARKETPLACE_BASE_URL }}
+          MARKETPLACE_BASE_URL: ${{ vars.PRODUCTION_URL || 'https://marketplace.dify.ai' }}
         run: |
           if [ -z "$MARKETPLACE_BASE_URL" ]; then
             echo "MARKETPLACE_BASE_URL is not available; skipping marketplace version lookup."
@@ -179,15 +176,8 @@ jobs:
 
       - name: Check Packaging
         env:
-          MARKETPLACE_BASE_URL: ${{ secrets.MARKETPLACE_BASE_URL }}
-          MARKETPLACE_TOKEN: ${{ secrets.MARKETPLACE_TOKEN }}
-        run: |
-          if [ -z "$MARKETPLACE_BASE_URL" ] || [ -z "$MARKETPLACE_TOKEN" ]; then
-            echo "Marketplace credentials are not available; skipping marketplace packaging test."
-            exit 0
-          fi
-
-          uv run --with requests --with dify_plugin python .scripts/uploader -d "${{ matrix.plugin_path }}" -t "$MARKETPLACE_TOKEN" --plugin-daemon-path .scripts/dify -u "$MARKETPLACE_BASE_URL" -f --test
+          PLUGIN_PATH: ${{ matrix.plugin_path }}
+        run: uv run --with requests --with dify_plugin python .scripts/uploader -d "$PLUGIN_PATH" --plugin-daemon-path .scripts/dify --test
 
       - name: Package plugin
         run: |
