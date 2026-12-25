@@ -41,6 +41,8 @@ class _FakeRequestsGet:
 
 
 _fake_requests.get = _FakeRequestsGet()  # type: ignore[attr-defined]
+_fake_requests.Timeout = TimeoutError
+_fake_requests.RequestException = ConnectionError
 sys.modules["requests"] = _fake_requests
 
 real_requests = _fake_requests  # for patch.object(...)
@@ -338,3 +340,32 @@ def test_requests_get_called_with_timeout_10():
     assert len(rec.calls) == 1
     _, kwargs = rec.calls[0]
     assert kwargs.get("timeout") == 10, f"expected timeout=10, got kwargs={kwargs!r}"
+
+
+def test_invoke_request_failures():
+    tool = _make_tool(credentials={"api_key": "abc"})
+    for error, expected in (
+        (TimeoutError("timeout"), "OpenWeather request timed out. Please try again."),
+        (ConnectionError("offline"), "Could not connect to OpenWeather. Please try again."),
+    ):
+        with patch.object(real_requests, "get", side_effect=error):
+            assert list(tool._invoke({"city": "Tokyo"})) == [("text", expected)]
+
+
+def test_invoke_invalid_response():
+    tool = _make_tool(credentials={"api_key": "abc"})
+    with patch.object(real_requests, "get", return_value=_FakeResponse(ValueError(), 200)):
+        assert list(tool._invoke({"city": "Tokyo"})) == [
+            ("text", "OpenWeather returned an invalid response.")
+        ]
+
+
+def test_invoke_summary_failure():
+    tool = _make_tool(credentials={"api_key": "abc"})
+    with (
+        patch.object(real_requests, "get", return_value=_FakeResponse({}, 200)),
+        patch.object(tool.session.model.summary, "invoke", side_effect=RuntimeError("model unavailable")),
+    ):
+        assert list(tool._invoke({"city": "Tokyo"})) == [
+            ("text", "Could not summarize the OpenWeather response.")
+        ]
