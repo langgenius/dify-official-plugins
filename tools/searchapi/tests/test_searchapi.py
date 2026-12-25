@@ -507,3 +507,25 @@ def test_google_jobs_link_empty_jobs_returns_no_result():
         {"jobs": []}, type="link"
     )
     assert result == "No good search result found"
+
+
+def test_empty_transcripts_use_existing_fallback():
+    process = youtube_transcripts.SearchAPI._process_response
+    for items in ([], None, [{}], [{"text": "   "}], [{"text": None}]):
+        assert process({"transcripts": items}) == "No good search result found"
+
+
+def test_partial_transcripts_keep_valid_text_in_order():
+    process = youtube_transcripts.SearchAPI._process_response
+    items = [{}, {"text": "first"}, None, {"text": None}, {"text": "second"}]
+    assert process({"transcripts": items}) == "first second "
+
+
+def test_incomplete_later_transcript_does_not_break_output():
+    process = youtube_transcripts.SearchAPI._process_response
+    assert process({"transcripts": [{"text": "first"}, {}]}) == "first "
+
+
+def test_transcript_error_takes_priority():
+    process = youtube_transcripts.SearchAPI._process_response
+    assert process({"error": "Unavailable", "transcripts": []}) == "Unavailable"
