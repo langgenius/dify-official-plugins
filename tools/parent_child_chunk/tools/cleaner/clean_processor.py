@@ -10,7 +10,7 @@ class CleanProcessor:
         # remove invalid symbol
         text = re.sub(r"<\|", "<", text)
         text = re.sub(r"\|>", ">", text)
-        text = re.sub(r"[\x00-\x08\x0B\x0C\x0E-\x1F\x7F\xEF\xBF\xBE]", "", text)
+        text = re.sub(r"[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]", "", text)
         # Unicode  U+FFFE
         text = re.sub("\ufffe", "", text)
 
@@ -19,9 +19,12 @@ class CleanProcessor:
     @staticmethod
     def apply_cleaning_options(text: str, rules: Rule) -> str:
         if rules.remove_urls_emails:
-            # Remove email
-            pattern = r"([a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+)"
-            text = re.sub(pattern, "", text)
+            # Include Latin-1 letters without swallowing adjacent CJK text.
+            alnum = "a-zA-Z0-9À-ÖØ-öø-ÿ"
+            local = rf"[{alnum}_.+¿¾-]"
+            domain = rf"@[{alnum}-]+\.[{alnum}.-]+"
+            # Match once per run of local-part characters and keep an opening ¿.
+            text = re.sub(rf"(?<!{local})(¿?)(?:{local}+{domain})+", r"\1", text)
 
             # Remove URL but keep Markdown image URLs
             # First, temporarily replace Markdown image URLs with a placeholder

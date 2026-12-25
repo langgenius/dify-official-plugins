@@ -1,11 +1,10 @@
-model: openpangu-2.0-pro
+model: openpangu-2.1-pro
 label:
-  en_US: openPangu-2.0-pro
+  en_US: openPangu-2.1-Pro
 model_type: llm
 features:
   - agent-thought
   - tool-call
-  - multi-tool-call
   - stream-tool-call
 model_properties:
   mode: chat
@@ -16,26 +15,19 @@ parameter_rules:
     default: 1.0
   - name: top_p
     use_template: top_p
-    default: 0.95
+    default: 0.7
   - name: max_tokens
     use_template: max_tokens
     min: 1
     max: 128000
     default: 16384
-  - name: frequency_penalty
-    use_template: frequency_penalty
-    min: -2
-    max: 2
-    default: 0
-  - name: presence_penalty
-    use_template: presence_penalty
-    min: -2
-    max: 2
-    default: 0
+    help:
+      zh_Hans: 回答最多 128K token，不含思考内容。输入最多 500K，整个上下文最多 512K。
+      en_US: Up to 128K answer tokens excluding reasoning. Input is limited to 500K within a 512K context.
   - name: enable_thinking
     required: false
     type: boolean
-    default: false
+    default: true
     label:
       zh_Hans: 思考模式
       en_US: Thinking mode
@@ -43,7 +35,7 @@ parameter_rules:
       zh_Hans: 是否开启思考模式。
       en_US: Whether to enable thinking mode.
 pricing:
-  input: '4.8'
-  output: '17.6'
+  input: '0.8'
+  output: '3.2'
   unit: '0.000001'
   currency: RMB

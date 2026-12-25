@@ -15,6 +15,8 @@ Huawei Cloud MaaS provides access to various models (LLMs), configurable via mod
 3. Add the credentials in the plugin settings.
 4. Save the configuration.
 
+Provider and model credentials are checked with `GET /models` at the configured base URL (default `https://api.modelarts-maas.com/v2`). Custom endpoints must support this request. A successful check does not guarantee access to a specific model.
+
 ## Usage
 Select **Huawei Cloud MaaS** as the model provider in Dify, choose an available model, and use it in applications, agents, or workflows.
 

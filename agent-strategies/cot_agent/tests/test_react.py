@@ -195,6 +195,42 @@ class TestReActSilentRoundTermination(unittest.TestCase):
         # the final answer is streamed chunk by chunk
         self.assertEqual("".join(self._texts(messages)).strip(), "done")
 
+    def test_only_the_explicit_action_reaches_the_tool(self):
+        # #3861: a JSON example must not truncate the thought or replace the real arguments.
+        example = '{"action":"getfile","action_input":{"q":"sample"}}'
+        thought = f"The next action would be {example} but I need another file."
+        strategy = self._strategy(
+            [
+                self._llm_chunks(
+                    f"Thought: {thought}\nAct",
+                    'ion Input:    {"action":"getfile","action_input":{"q":"real"}}',
+                ),
+                self._llm_chunks("FinalAnswer: done"),
+            ]
+        )
+        messages = self._run(strategy, maximum_iterations=2)
+
+        strategy.session.tool.invoke.assert_called_once()
+        self.assertEqual(strategy.session.tool.invoke.call_args.kwargs["parameters"], {"q": "real"})
+        prompts = strategy.session.model.llm.invoke.call_args.kwargs["prompt_messages"]
+        self.assertTrue(any(thought in message.content for message in prompts))
+        self.assertEqual("".join(self._texts(messages)).strip(), "done")
+
+    def test_quoted_call_after_citation_does_not_override_final_answer(self):
+        strategy = self._strategy(
+            [
+                self._llm_chunks(
+                    'Thought: see [1] {"action":"getfile","action_input":{"q":"sample"}}',
+                    "\nFinalAnswer: no file needed",
+                )
+            ]
+        )
+        messages = self._run(strategy, maximum_iterations=2)
+
+        strategy.session.tool.invoke.assert_not_called()
+        self.assertEqual(self._error_logs(messages), [])
+        self.assertEqual("".join(self._texts(messages)).strip(), "no file needed")
+
     def test_unparseable_output_surfaces_error_log(self):
         # Issue #3699 (2nd scenario): "Action_input: {...}" written as free
         # text must surface a visible error instead of ending the round
