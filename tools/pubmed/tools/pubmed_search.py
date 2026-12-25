@@ -58,11 +58,14 @@ class PubMedAPIWrapper(BaseModel):
         Search PubMed for documents matching the query.
         Return a list of dictionaries containing the document metadata.
         """
-        url = (
-                self.base_url_esearch
-                + "db=pubmed&term="
-                + str({urllib.parse.quote(query)})
-                + f"&retmode=json&retmax={self.top_k_results}&usehistory=y"
+        url = self.base_url_esearch + urllib.parse.urlencode(
+            {
+                "db": "pubmed",
+                "term": query,
+                "retmode": "json",
+                "retmax": self.top_k_results,
+                "usehistory": "y",
+            }
         )
         result = urllib.request.urlopen(url)
         text = result.read().decode("utf-8")
