@@ -1,6 +1,7 @@
 import json
 from typing import Any, Generator
 from jsonpath_ng import parse
+from jsonpath_ng.jsonpath import Fields
 from dify_plugin.entities.tool import ToolInvokeMessage
 from dify_plugin import Tool
 
@@ -72,17 +73,13 @@ class JSONReplaceTool(Tool):
             expr = parse(query)
             matches = expr.find(input_data)
             for match in matches:
+                # Root and array index matches have no object key to rename.
+                if match.context is None or not isinstance(match.path, Fields):
+                    continue
                 parent = match.context.value
-                if isinstance(parent, dict):
-                    old_key = match.path.fields[0]
-                    if old_key in parent:
-                        value = parent.pop(old_key)
-                        parent[replace_value] = value
-                elif isinstance(parent, list):
-                    for item in parent:
-                        if isinstance(item, dict) and old_key in item:
-                            value = item.pop(old_key)
-                            item[replace_value] = value
+                old_key = match.path.fields[0]
+                if isinstance(parent, dict) and old_key in parent:
+                    parent[replace_value] = parent.pop(old_key)
             return json.dumps(input_data, ensure_ascii=ensure_ascii)
         except Exception as e:
             return str(e)
