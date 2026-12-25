@@ -54,6 +54,8 @@ SELECT * FROM users WHERE name = 'Alice'
 SELECT name, COUNT(*) as count FROM users GROUP BY name
 ```
 
+Repeated column names get numeric suffixes in both the column list and row data. For example, selecting `users.id, orders.id` returns `id` and `id_2`. Suffixes skip names already used by the query.
+
 ### 3. Insert Rows (SQL)
 Inserts data using SQL INSERT statements.
 
