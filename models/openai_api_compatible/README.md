@@ -26,6 +26,15 @@ Saving the configuration can send a billable validation request.
 
 ![](./_assets/openai_api_compatible-01.png)
 
+### Web search sources
+
+Leave **Web search sources** blank unless your Responses API provider supports `tools[].sources`.
+If the provider accepts multiple source IDs, separate them with commas.
+
+To use [Doubao Search Custom](https://docs.volcengine.com/docs/ark/web-search?lang=zh), first activate it in the Volcengine Ark console.
+In Dify's model settings, select **Responses API** and enter only `doubao` in **Web search sources**.
+Save the model, then enable **Web Search** in the LLM node.
+
 ### Prompt caching
 
 For **Chat** models using **Chat Completions**, leave **Prompt Cache** off unless the gateway accepts a top-level `cache_control` field.
