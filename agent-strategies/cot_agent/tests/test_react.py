@@ -19,6 +19,14 @@ from dify_plugin.interfaces.agent import (
 from strategies.ReAct import ReActAgentStrategy
 
 
+def _tool_counts(messages):
+    return [
+        (m.message.variable_name, m.message.variable_value)
+        for m in messages
+        if m.type == ToolInvokeMessage.MessageType.VARIABLE
+    ]
+
+
 class TestReActFileForwarding(unittest.TestCase):
     @staticmethod
     def _tool() -> ToolEntity:
@@ -249,6 +257,7 @@ class TestReActSilentRoundTermination(unittest.TestCase):
         strategy = self._strategy([self._llm_chunks(raw)])
         messages = self._run(strategy)
 
+        self.assertCountEqual(_tool_counts(messages), [("tool_calls", 0), ("tool_errors", 0)])
         strategy.session.tool.invoke.assert_not_called()
         self.assertEqual(self._error_logs(messages), [])
         self.assertEqual(self._texts(messages)[-1], "The capital of France is Paris.")
@@ -409,7 +418,7 @@ class TestReActToolErrorLogStatus(unittest.TestCase):
             )
         ]
 
-    def _run(self, action: str, tool_invoke_side_effect=None) -> list:
+    def _run(self, *actions: str, tool_invoke_side_effect=None) -> list:
         session = Mock()
         session.model.llm.invoke.side_effect = [
             iter(
@@ -417,9 +426,9 @@ class TestReActToolErrorLogStatus(unittest.TestCase):
                     'Thought: call it\nAction: {"action": "%s", "action_input": {"q": "x"}}'
                     % action
                 )
-            ),
-            iter(self._chunks("FinalAnswer: done")),
-        ]
+            )
+            for action in actions
+        ] + [iter(self._chunks("FinalAnswer: done"))]
         if tool_invoke_side_effect is not None:
             session.tool.invoke.side_effect = tool_invoke_side_effect
         else:
@@ -445,7 +454,7 @@ class TestReActToolErrorLogStatus(unittest.TestCase):
                         history_prompt_messages=[],
                     ),
                     "tools": [self._tool()],
-                    "maximum_iterations": 2,
+                    "maximum_iterations": len(actions) + 1,
                 }
             )
         )
@@ -462,6 +471,13 @@ class TestReActToolErrorLogStatus(unittest.TestCase):
         assert len(logs) == 1, logs
         return logs[0]
 
+    def test_counts_timeouts_across_rounds(self):
+        messages = self._run(
+            "slow_api", "slow_api", "slow_api", tool_invoke_side_effect=TimeoutError("timed out")
+        )
+
+        self.assertCountEqual(_tool_counts(messages), [("tool_calls", 3), ("tool_errors", 3)])
+
     def test_timed_out_tool_call_is_logged_as_error(self):
         messages = self._run(
             "slow_api",
@@ -470,6 +486,7 @@ class TestReActToolErrorLogStatus(unittest.TestCase):
             ),
         )
 
+        self.assertCountEqual(_tool_counts(messages), [("tool_calls", 1), ("tool_errors", 1)])
         log = self._finished_call_log(messages, "slow_api")
         self.assertEqual(log.status, ToolInvokeMessage.LogMessage.LogStatus.ERROR)
         self.assertIn("timed out", log.error)
@@ -478,6 +495,7 @@ class TestReActToolErrorLogStatus(unittest.TestCase):
     def test_successful_tool_call_is_logged_as_success(self):
         messages = self._run("slow_api")
 
+        self.assertCountEqual(_tool_counts(messages), [("tool_calls", 1), ("tool_errors", 0)])
         log = self._finished_call_log(messages, "slow_api")
         self.assertEqual(log.status, ToolInvokeMessage.LogMessage.LogStatus.SUCCESS)
         self.assertIsNone(log.error)
@@ -485,6 +503,7 @@ class TestReActToolErrorLogStatus(unittest.TestCase):
     def test_unknown_tool_call_is_logged_as_error(self):
         messages = self._run("missing_tool")
 
+        self.assertCountEqual(_tool_counts(messages), [("tool_calls", 1), ("tool_errors", 1)])
         log = self._finished_call_log(messages, "missing_tool")
         self.assertEqual(log.status, ToolInvokeMessage.LogMessage.LogStatus.ERROR)
         self.assertIn("there is not a tool named missing_tool", log.error)

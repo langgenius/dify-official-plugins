@@ -83,6 +83,15 @@ parameters:
     default: 3
     max: 500
     min: 1
+output_schema:
+  type: object
+  properties:
+    tool_calls:
+      type: number
+      description: Tool calls attempted across all rounds, including failed calls.
+    tool_errors:
+      type: number
+      description: Tool calls that failed, including timeouts and unknown tools.
 extra:
   python:
     source: strategies/function_calling.py
