@@ -122,3 +122,24 @@ def test_output_filename(tool: Tool, filename: str, expected: str) -> None:
         )
     )
     assert messages[0].meta == {"mime_type": "image/png", "filename": expected}
+
+
+@pytest.mark.parametrize(
+    ("params", "expected_error"),
+    [
+        ({"content": "", "border": 2, "error_correction": "M"}, "Invalid parameter content"),
+        ({"content": "hello", "border": -1, "error_correction": "M"}, "Invalid parameter border"),
+        ({"content": "hello", "border": 101, "error_correction": "M"}, "Invalid parameter border"),
+        (
+            {"content": "hello", "border": 2, "error_correction": "INVALID"},
+            "Invalid parameter error_correction",
+        ),
+    ],
+)
+def test_invalid_parameters_stop_before_generating_qrcode(
+    tool: Tool, params: dict[str, object], expected_error: str
+) -> None:
+    messages = list(tool.invoke(params))
+    assert len(messages) == 1
+    assert messages[0].type.value == "text"
+    assert messages[0].message.text == expected_error

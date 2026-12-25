@@ -31,12 +31,15 @@ class QRCodeGeneratorTool(Tool):
         content = tool_parameters.get("content", "")
         if not content:
             yield self.create_text_message("Invalid parameter content")
+            return
         border = tool_parameters.get("border", 0)
         if border < 0 or border > 100:
             yield self.create_text_message("Invalid parameter border")
+            return
         error_correction = tool_parameters.get("error_correction", "")
         if error_correction not in self.error_correction_levels:
             yield self.create_text_message("Invalid parameter error_correction")
+            return
 
         embedded_image: Optional[File] = tool_parameters.get("embedded_image")
         embedded_image_path: Optional[str] = None
