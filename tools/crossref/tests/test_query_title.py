@@ -4,7 +4,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from requests import Response
 
-from tools.query_title import CrossRefQueryTitleAPI
+from tools.query_title import CrossRefQueryTitleAPI, CrossRefQueryTitleTool
 
 
 class TitleQueryTests(unittest.TestCase):
@@ -36,3 +36,44 @@ class TitleQueryTests(unittest.TestCase):
                         "mailto": [contact],
                     },
                 )
+
+    @patch.object(CrossRefQueryTitleAPI, "query", return_value=[])
+    def test_tool_uses_configured_limit(self, query):
+        tool = CrossRefQueryTitleTool.from_credentials({"mailto": "reader@example.org"})
+        for params, expected in [({}, 50), ({"limit": 7}, 7), ({"limit": 0}, 0)]:
+            with self.subTest(params=params):
+                list(tool.invoke({"query": "Title", **params}))
+                self.assertEqual(query.call_args.args[1], expected)
+
+    @patch("tools.query_title.time.sleep")
+    def test_fuzzy_pages_stay_within_limit(self, sleep):
+        for limit in (0, 51, 100, 1001):
+            with self.subTest(limit=limit):
+                api = CrossRefQueryTitleAPI("reader@example.org")
+
+                def page(query, rows, offset=0, api=api, **kwargs):
+                    api.rate_limit = 10
+                    return list(range(offset, offset + rows))
+
+                with patch.object(api, "_query", side_effect=page) as fetch:
+                    results = api.query("Title", rows=limit, fuzzy_query=True)
+                expected = min(limit, api.max_limit)
+                self.assertEqual(results, list(range(expected)))
+                self.assertEqual(fetch.call_count, (expected + 49) // 50)
+
+    @patch("tools.query_title.time.sleep")
+    def test_exact_search_stops_at_first_match(self, sleep):
+        api = CrossRefQueryTitleAPI("reader@example.org")
+        match = [{"title": ["Title"]}]
+        with patch.object(api, "_query", side_effect=[[], match]) as fetch:
+            self.assertEqual(api.query("Title", rows=150), match)
+        self.assertEqual(fetch.call_count, 2)
+        sleep.assert_called_once()
+
+    @patch.object(CrossRefQueryTitleAPI, "_query", return_value=[{"DOI": "example"}])
+    def test_short_fuzzy_page_ends_search(self, fetch):
+        api = CrossRefQueryTitleAPI("reader@example.org")
+        self.assertEqual(
+            api.query("Title", rows=51, fuzzy_query=True), fetch.return_value
+        )
+        fetch.assert_called_once()
