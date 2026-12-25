@@ -51,7 +51,7 @@ class BraveSearchWrapper(BaseModel):
             raise ValueError("prepared url is None, this should not happen")
         response = requests.get(req.url, headers=headers, timeout=10)
         if not response.ok:
-            raise Exception(f"HTTP error {response.status_code}")
+            raise requests.exceptions.RequestException(f"HTTP error {response.status_code}")
         return response.json().get("web", {}).get("results", [])
 
 

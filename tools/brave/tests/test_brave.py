@@ -53,6 +53,12 @@ def _ensure_stub_modules() -> None:
                 return ("text", text)
 
         dify_plugin_stub.Tool = _BaseTool
+        dify_plugin_stub.ToolProvider = object
+        errors = types.ModuleType("dify_plugin.errors.tool")
+        errors.ToolProviderCredentialValidationError = type(
+            "ToolProviderCredentialValidationError", (Exception,), {}
+        )
+        sys.modules["dify_plugin.errors.tool"] = errors
         entities = types.ModuleType("dify_plugin.entities")
         tool_mod = types.ModuleType("dify_plugin.entities.tool")
         tool_mod.ToolInvokeMessage = type("ToolInvokeMessage", (), {})
@@ -136,3 +142,36 @@ def test_brave_no_web_results_yields_one_message():
         with mock.patch.object(brave_search.requests, "get", return_value=response):
             msgs = list(tool._invoke({"query": "example"}))
         assert msgs == [("text", "No results found for 'example' in Brave")]
+
+
+def test_brave_http_errors_return_one_message():
+    tool = _make_tool({"brave_search_api_key": "secret"})
+    for status in (401, 429, 503):
+        response = mock.Mock(ok=False, status_code=status)
+        with mock.patch.object(brave_search.requests, "get", return_value=response):
+            messages = list(tool._invoke({"query": "example"}))
+        assert messages == [("text", f"An error occurred while invoking the tool: HTTP error {status}.")]
+        response.json.assert_not_called()
+
+
+def test_provider_rejects_failed_requests_and_accepts_empty_results():
+    import pytest
+    from provider.brave import BraveProvider, ToolProviderCredentialValidationError
+
+    provider = BraveProvider()
+    credentials = {"brave_search_api_key": "secret", "base_url": "https://example.test/search"}
+    with mock.patch.object(brave_search.requests, "get") as get:
+        with pytest.raises(ToolProviderCredentialValidationError):
+            provider._validate_credentials({})
+        get.assert_not_called()
+        get.side_effect = brave_search.requests.exceptions.RequestException("timeout")
+        with pytest.raises(ToolProviderCredentialValidationError, match="timeout"):
+            provider._validate_credentials(credentials)
+        get.side_effect = None
+        get.return_value = mock.Mock(ok=False, status_code=401)
+        with pytest.raises(ToolProviderCredentialValidationError, match="401"):
+            provider._validate_credentials(credentials)
+        get.return_value = mock.Mock(ok=True)
+        get.return_value.json.return_value = {"web": {"results": []}}
+        provider._validate_credentials(credentials)
+        assert get.call_args.args[0].startswith(credentials["base_url"] + "?")
