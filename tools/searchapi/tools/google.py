@@ -64,7 +64,7 @@ class SearchAPI:
                 toret += res["answer_box"]["snippet"] + "\n"
             if "knowledge_graph" in res and "description" in res["knowledge_graph"]:
                 toret += res["knowledge_graph"]["description"] + "\n"
-            if "organic_results" in res and "snippet" in res["organic_results"][0]:
+            if res.get("organic_results") and "snippet" in res["organic_results"][0]:
                 for item in res["organic_results"]:
                     toret += (
                         "content: "
@@ -80,15 +80,15 @@ class SearchAPI:
             if "answer_box" in res and "organic_result" in res["answer_box"]:
                 if "title" in res["answer_box"]["organic_result"]:
                     toret = f"[{res['answer_box']['organic_result']['title']}]({res['answer_box']['organic_result']['link']})\n"
-            elif "organic_results" in res and "link" in res["organic_results"][0]:
+            elif res.get("organic_results") and "link" in res["organic_results"][0]:
                 toret = ""
                 for item in res["organic_results"]:
                     toret += f"[{item['title']}]({item['link']})\n"
-            elif "related_questions" in res and "link" in res["related_questions"][0]:
+            elif res.get("related_questions") and "link" in res["related_questions"][0]:
                 toret = ""
                 for item in res["related_questions"]:
                     toret += f"[{item['title']}]({item['link']})\n"
-            elif "related_searches" in res and "link" in res["related_searches"][0]:
+            elif res.get("related_searches") and "link" in res["related_searches"][0]:
                 toret = ""
                 for item in res["related_searches"]:
                     toret += f"[{item['title']}]({item['link']})\n"
