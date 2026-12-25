@@ -5,6 +5,27 @@ import os
 from dify_plugin import Tool
 from dify_plugin.entities.tool import ToolInvokeMessage
 
+
+def _unique_column_names(columns: list[str]) -> list[str]:
+    """Keep the first occurrence and reserve all explicit names before suffixing."""
+    reserved = set(columns)
+    next_suffix = {}
+    names = []
+    for name in columns:
+        if name not in next_suffix:
+            next_suffix[name] = 2
+            names.append(name)
+            continue
+        suffix = next_suffix[name]
+        while f"{name}_{suffix}" in reserved:
+            suffix += 1
+        next_suffix[name] = suffix + 1
+        alias = f"{name}_{suffix}"
+        reserved.add(alias)
+        names.append(alias)
+    return names
+
+
 class SelectSQLTool(Tool):
     def _invoke(self, tool_parameters: dict[str, Any]) -> Generator[ToolInvokeMessage, None, None]:
         # Get the SQL statement
@@ -36,7 +57,7 @@ class SelectSQLTool(Tool):
             with sqlite3.connect(database_path) as conn:
                 cursor = conn.execute(select_sql)
                 rows = cursor.fetchall()
-                columns = [desc[0] for desc in cursor.description] if cursor.description else []
+                columns = _unique_column_names([desc[0] for desc in cursor.description or []])
                 row_count = len(rows)
                 # Try to extract table name (simple approach)
                 table_name = "unknown"
@@ -46,14 +67,8 @@ class SelectSQLTool(Tool):
                     if len(parts) > idx + 1:
                         table_name = parts[idx + 1]
                 # Format rows as list of dictionaries (standard SQL JSON output)
-                formatted_rows = []
-                for row in rows:
-                    row_dict = {}
-                    for i, value in enumerate(row):
-                        column_name = columns[i] if i < len(columns) else f"column_{i}"
-                        row_dict[column_name] = value
-                    formatted_rows.append(row_dict)
-                
+                formatted_rows = [dict(zip(columns, row)) for row in rows]
+
                 # Standard SQL database JSON output format
                 sql_result = {
                     "query": select_sql,
