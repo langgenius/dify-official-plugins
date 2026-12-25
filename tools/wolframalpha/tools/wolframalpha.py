@@ -15,8 +15,9 @@ class WolframAlphaTool(Tool):
         invoke tools
         """
         query = tool_parameters.get("query", "")
-        if not query:
+        if not isinstance(query, str) or not query.strip():
             yield self.create_text_message("Please input query")
+            return
         appid = self.runtime.credentials.get("appid", "")
         if not appid:
             raise ToolProviderCredentialValidationError("Please input appid")
