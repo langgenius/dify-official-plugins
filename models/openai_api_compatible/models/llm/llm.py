@@ -29,6 +29,7 @@ from dify_plugin.entities.model.message import (
     PromptMessageRole,
     PromptMessageTool,
     SystemPromptMessage,
+    TextPromptMessageContent,
     AssistantPromptMessage,
     ToolPromptMessage,
     UserPromptMessage,
@@ -293,7 +294,7 @@ class OpenAILargeLanguageModel(OAICompatLargeLanguageModel):
         entity = super().get_customizable_model_schema(model, credentials)
 
         structured_output_support = credentials.get("structured_output_support", "not_supported")
-        if structured_output_support in {"supported", "native"}:
+        if structured_output_support in {"supported", "native", "native_with_prompt"}:
             if ModelFeature.STRUCTURED_OUTPUT not in entity.features:
                 entity.features.append(ModelFeature.STRUCTURED_OUTPUT)
 
@@ -528,10 +529,10 @@ class OpenAILargeLanguageModel(OAICompatLargeLanguageModel):
     def _convert_prompt_message_to_dict(
         self, message: PromptMessage, credentials: Optional[dict] = None
     ) -> dict:
-        # The base SDK implementation only handles TEXT and IMAGE content for user
-        # messages, silently dropping VIDEO / AUDIO / DOCUMENT. Extend it so the same
-        # OpenAI-compatible request shape carries the additional modalities. The
-        # encoding follows what each provider accepts:
+        # The base SDK does not convert content lists for system messages. For user
+        # messages it only handles TEXT and IMAGE, silently dropping VIDEO / AUDIO /
+        # DOCUMENT. Extend it so the same OpenAI-compatible request shape carries the
+        # additional modalities. The encoding follows what each provider accepts:
         #   - VIDEO: video_url with a data URI (mime_type carried in the URI).
         #     Providers that define the video_url content part (vLLM, LiteLLM
         #     hosted_vllm, ...) decode the video correctly. #3090 used image_url
@@ -546,7 +547,9 @@ class OpenAILargeLanguageModel(OAICompatLargeLanguageModel):
         #     and others convert to inline_data.
         #   - DOCUMENT: the OpenAI Files-compatible "file" part with file_data set
         #     to the data URI.
-        if isinstance(message, UserPromptMessage) and isinstance(message.content, list):
+        if isinstance(message, (SystemPromptMessage, UserPromptMessage)) and isinstance(
+            message.content, list
+        ):
             sub_messages: list[dict] = []
             for c in message.content:
                 if c.type == PromptMessageContentType.TEXT:
@@ -589,7 +592,7 @@ class OpenAILargeLanguageModel(OAICompatLargeLanguageModel):
                             },
                         }
                     )
-            message_dict: dict = {"role": "user", "content": sub_messages}
+            message_dict: dict = {"role": message.role.value, "content": sub_messages}
             if message.name:
                 message_dict["name"] = message.name
             return message_dict
@@ -668,6 +671,35 @@ class OpenAILargeLanguageModel(OAICompatLargeLanguageModel):
             },
         }
 
+    @staticmethod
+    def _prepend_schema_prompt(
+        prompt_messages: list[PromptMessage],
+        json_schema: str,
+        target: Optional[PromptMessage] = None,
+    ) -> list[PromptMessage]:
+        structured_output_prompt = (
+            "Your response must be a JSON object that validates against the following JSON schema, and nothing else.\n"
+            f"JSON Schema: ```json\n{json_schema}\n```"
+        )
+
+        target = target or next(
+            (p for p in prompt_messages if p.role == PromptMessageRole.SYSTEM), None
+        )
+        if not target:
+            return [SystemPromptMessage(content=structured_output_prompt), *prompt_messages]
+        if isinstance(target.content, list):
+            content = [
+                TextPromptMessageContent(data=structured_output_prompt + "\n\n"),
+                *target.content,
+            ]
+        else:
+            content = structured_output_prompt + "\n\n" + (target.content or "")
+        # Callers can reuse their messages, so replace the target with a copy.
+        return [
+            p.model_copy(update={"content": content}) if p is target else p
+            for p in prompt_messages
+        ]
+
     def _invoke(
         self,
         model: str,
@@ -695,9 +727,10 @@ class OpenAILargeLanguageModel(OAICompatLargeLanguageModel):
             )
         output_mode = credentials.get("structured_output_support")
         wants_schema = model_parameters.get("response_format") == "json_schema"
-        if wants_schema and output_mode == "native" and model_parameters.get("json_schema"):
+        json_schema_str = model_parameters.get("json_schema")
+        if wants_schema and output_mode in {"native", "native_with_prompt"} and json_schema_str:
             # Dify can send a bare schema for Gemini models. Chat Completions needs a name.
-            schema = json.loads(model_parameters["json_schema"])
+            schema = json.loads(json_schema_str)
             if not isinstance(schema, dict):
                 raise ValueError("JSON Schema must be an object")
             if "schema" not in schema:
@@ -705,25 +738,19 @@ class OpenAILargeLanguageModel(OAICompatLargeLanguageModel):
             if "name" not in schema:
                 schema["name"] = "llm_response"
                 model_parameters["json_schema"] = json.dumps(schema, ensure_ascii=False)
+            if output_mode == "native_with_prompt":
+                # The base SDK sends only the first message to /completions.
+                is_completion = credentials.get("mode") == LLMMode.COMPLETION.value
+                prompt_messages = self._prepend_schema_prompt(
+                    prompt_messages,
+                    json.dumps(schema["schema"], ensure_ascii=False),
+                    target=prompt_messages[0] if is_completion else None,
+                )
         elif wants_schema and output_mode == "supported":
             # Preserve prompt guidance and JSON object transport for existing endpoints.
-            json_schema_str = model_parameters.pop("json_schema", None)
-
+            model_parameters.pop("json_schema", None)
             if json_schema_str:
-                structured_output_prompt = (
-                    "Your response must be a JSON object that validates against the following JSON schema, and nothing else.\n"
-                    f"JSON Schema: ```json\n{json_schema_str}\n```"
-                )
-
-                existing_system_prompt = next(
-                    (p for p in prompt_messages if p.role == PromptMessageRole.SYSTEM), None
-                )
-                if existing_system_prompt:
-                    existing_system_prompt.content = (
-                        structured_output_prompt + "\n\n" + existing_system_prompt.content
-                    )
-                else:
-                    prompt_messages.insert(0, SystemPromptMessage(content=structured_output_prompt))
+                prompt_messages = self._prepend_schema_prompt(prompt_messages, json_schema_str)
 
             model_parameters["response_format"] = "json_object"
 
@@ -1485,6 +1512,16 @@ class OpenAILargeLanguageModel(OAICompatLargeLanguageModel):
                     raw_schema = json_schema_data if isinstance(json_schema_data, dict) else {}
 
                 adapted_schema = self._adapt_schema_for_structured_outputs(raw_schema)
+                if (
+                    credentials.get("structured_output_support") == "native_with_prompt"
+                    and adapted_schema
+                ):
+                    prompt_messages = self._prepend_schema_prompt(
+                        prompt_messages, json.dumps(adapted_schema, ensure_ascii=False)
+                    )
+                    responses_params["input"] = self._convert_prompt_messages_to_responses_input(
+                        prompt_messages
+                    )
                 responses_params["text"] = {
                     "format": {
                         "type": "json_schema",
