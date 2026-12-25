@@ -1,7 +1,7 @@
 from typing import Annotated, Generator
 
 import deepl
-from deepl import TextResult
+from deepl import TextResult, WriteResult
 from dify_easy.model import (
     BasePlugin,
     Credential,
@@ -126,11 +126,11 @@ class DeepLPlugin(BasePlugin):
     ) -> Generator:
         client = deepl.DeepLClient(self.credentials.auth_key)
         result = client.rephrase_text(text=text, target_lang=target_lang)
-        assert isinstance(result, TextResult), "Rephrasing failed"
+        assert isinstance(result, WriteResult), "Rephrasing failed"
         yield {
             "text": result.text,
-            "detected_source_lang": result.detected_source_lang,
-            "billed_characters": result.billed_characters,
+            "detected_source_lang": result.detected_source_language,
+            "billed_characters": None,
         }
         yield result.text
 
