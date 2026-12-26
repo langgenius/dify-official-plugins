@@ -23,8 +23,11 @@ parameter_rules:
     help:
       zh_Hans: 停止前生成的最大令牌数。请注意，Anthropic Claude 模型可能会在达到 max_tokens 的值之前停止生成令牌。不同的 Anthropic Claude 模型对此参数具有不同的最大值。
       en_US: The maximum number of tokens to generate before stopping. Note that Anthropic Claude models might stop generating tokens before reaching the value of max_tokens. Different Anthropic Claude models have different maximum values for this parameter.
+# Prices are the >100K-input tier ($0.50 / $2.50 per MTok): Haiku 5.5 has
+# tiered pricing ($0.10 / $0.50 at or below 100K input tokens) and the
+# plugin applies no tiering, so the conservative upper tier is used.
 pricing:
-  input: '0.0001'
-  output: '0.0005'
+  input: '0.0005'
+  output: '0.0025'
   unit: '0.001'
   currency: USD

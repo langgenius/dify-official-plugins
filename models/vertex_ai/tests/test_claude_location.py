@@ -73,12 +73,14 @@ def test_claude_works_when_anthropic_location_is_omitted(monkeypatch):
         "claude-fable-5-2",
     ],
 )
-def test_new_claude_models_default_to_us_east5(monkeypatch, model):
+def test_new_claude_models_default_to_us(monkeypatch, model):
     # No location configured at all: the newer Claude generations are
-    # us-east5-first on Vertex AI (same as the recent models).
+    # online only on the us/eu multi-region and global endpoints
+    # (us-east5 serves batch predictions only), so the default is
+    # the US multi-region endpoint.
     regions = _patch_client(monkeypatch)
     _generate({"vertex_project_id": "proj"}, model=model)
-    assert regions == ["us-east5"]
+    assert regions == ["us"]
 
 
 def test_claude_uses_anthropic_location_when_set(monkeypatch):

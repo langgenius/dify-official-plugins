@@ -443,7 +443,11 @@ class VertexAiLargeLanguageModel(LargeLanguageModel):
                  ["opus", "claude-3-5-sonnet", "claude-3-7-sonnet", "claude-sonnet-4", "claude-haiku-4-5",
                   "claude-sonnet-4-5", "claude-opus-4-5", "claude-sonnet-4-6", "claude-opus-4-6",
                   "claude-opus-4-7", "claude-sonnet-5", "claude-fable", "claude-haiku-5"]):
-            location = "us-east5"
+            # The current Claude generations are online only on the
+            # us/eu multi-region and global endpoints (us-east5 serves
+            # batch predictions only), so the no-location default is
+            # the US multi-region endpoint, not a single region.
+            location = "us"
         else:
             location = "us-central1"
         if token:

@@ -82,20 +82,27 @@ def _mock_client(monkeypatch, final_message=None, events=()):
 
 
 @pytest.mark.parametrize(
-    ("name", "label", "input", "output"),
+    ("name", "label", "input", "output", "tools"),
     [
-        ("opus-5-6", "Claude Opus 5.6", "0.004", "0.020"),
-        ("opus-5-5", "Claude Opus 5.5", "0.004", "0.020"),
-        ("opus-5", "Claude Opus 5", "0.005", "0.025"),
-        ("sonnet-5-6", "Claude Sonnet 5.6", "0.002", "0.010"),
-        ("sonnet-5-5", "Claude Sonnet 5.5", "0.002", "0.010"),
-        ("haiku-5-5", "Claude Haiku 5.5", "0.0001", "0.0005"),
-        ("fable-5-2", "Claude Fable 5.2", "0.008", "0.040"),
-        ("fable-5-1", "Claude Fable 5.1", "0.010", "0.050"),
-        ("fable-5", "Claude Fable 5", "0.010", "0.050"),
+        # (name, label, input, output, declares tool features)
+        # Tool features are only declared where the thinking-history gap
+        # on tool turns is mitigated (thinking can be disabled):
+        # claude-opus-5 and claude-haiku-5-5. The always-on models
+        # (opus-5-5, opus-5-6, sonnet-5-6, fable-*) and claude-sonnet-5-5
+        # (rejects disabled thinking) keep the pre-existing feature set.
+        ("opus-5-6", "Claude Opus 5.6", "0.004", "0.020", False),
+        ("opus-5-5", "Claude Opus 5.5", "0.004", "0.020", False),
+        ("opus-5", "Claude Opus 5", "0.005", "0.025", True),
+        ("sonnet-5-6", "Claude Sonnet 5.6", "0.002", "0.010", False),
+        ("sonnet-5-5", "Claude Sonnet 5.5", "0.002", "0.010", False),
+        # Haiku 5.5 pricing is the conservative >100K-input tier.
+        ("haiku-5-5", "Claude Haiku 5.5", "0.0005", "0.0025", True),
+        ("fable-5-2", "Claude Fable 5.2", "0.008", "0.040", False),
+        ("fable-5-1", "Claude Fable 5.1", "0.010", "0.050", False),
+        ("fable-5", "Claude Fable 5", "0.010", "0.050", False),
     ],
 )
-def test_new_claude_models_catalog(name, label, input, output):
+def test_new_claude_models_catalog(name, label, input, output, tools):
     # New Claude generations on Vertex AI: 1M-token context, 128K max output,
     # global Partner Models pricing (input/output per 1K tokens).
     path = Path(__file__).parents[1] / f"models/llm/anthropic.claude-{name}.yaml"
@@ -103,14 +110,11 @@ def test_new_claude_models_catalog(name, label, input, output):
     assert schema["model"] == f"claude-{name}"
     assert schema["label"]["en_US"] == label
     assert schema["model_type"] == "llm"
-    assert schema["features"] == [
-        "agent-thought",
-        "vision",
-        "tool-call",
-        "multi-tool-call",
-        "stream-tool-call",
-        "document",
-    ]
+    expected_features = ["agent-thought", "vision"]
+    if tools:
+        expected_features += ["tool-call", "multi-tool-call", "stream-tool-call"]
+    expected_features.append("document")
+    assert schema["features"] == expected_features
     assert schema["model_properties"]["context_size"] == 1000000
     rules = {r["name"]: r for r in schema["parameter_rules"]}
     assert rules["max_tokens"]["default"] == 4096
