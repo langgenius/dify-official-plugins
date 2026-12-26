@@ -81,6 +81,40 @@ def _mock_client(monkeypatch, final_message=None, events=()):
     return vertex, messages
 
 
+@pytest.mark.parametrize(
+    ("name", "label", "input", "output"),
+    [
+        ("opus-5-6", "Claude Opus 5.6", "0.004", "0.020"),
+        ("opus-5-5", "Claude Opus 5.5", "0.004", "0.020"),
+        ("opus-5", "Claude Opus 5", "0.005", "0.025"),
+        ("sonnet-5-6", "Claude Sonnet 5.6", "0.002", "0.010"),
+        ("sonnet-5-5", "Claude Sonnet 5.5", "0.002", "0.010"),
+        ("haiku-5-5", "Claude Haiku 5.5", "0.0001", "0.0005"),
+        ("fable-5-2", "Claude Fable 5.2", "0.008", "0.040"),
+        ("fable-5-1", "Claude Fable 5.1", "0.010", "0.050"),
+        ("fable-5", "Claude Fable 5", "0.010", "0.050"),
+    ],
+)
+def test_new_claude_models_catalog(name, label, input, output):
+    # New Claude generations on Vertex AI: 1M-token context, 128K max output,
+    # global Partner Models pricing (input/output per 1K tokens).
+    path = Path(__file__).parents[1] / f"models/llm/anthropic.claude-{name}.yaml"
+    schema = yaml.safe_load(path.read_text())
+    assert schema["model"] == f"claude-{name}"
+    assert schema["label"]["en_US"] == label
+    assert schema["model_type"] == "llm"
+    assert schema["features"] == ["agent-thought", "vision", "document"]
+    assert schema["model_properties"]["context_size"] == 1000000
+    rules = {r["name"]: r for r in schema["parameter_rules"]}
+    assert rules["max_tokens"]["default"] == 4096
+    assert rules["max_tokens"]["max"] == 128000
+    assert not {"temperature", "top_p", "top_k"} & rules.keys()
+    assert schema["pricing"]["input"] == input
+    assert schema["pricing"]["output"] == output
+    assert schema["pricing"]["unit"] == "0.001"
+    assert schema["pricing"]["currency"] == "USD"
+
+
 @pytest.mark.parametrize("name", ["sonnet-5", "opus-4-7", "opus-4-8"])
 def test_no_sampling_parameter_rules(name):
     path = Path(__file__).parents[1] / f"models/llm/anthropic.claude-{name}.yaml"
@@ -597,10 +631,19 @@ def test_plugin_bad_request_errors_stay_bad_requests():
     [
         ("claude-sonnet-5", True),
         ("claude-sonnet-5@20260101", True),
+        ("claude-opus-5", True),
+        ("claude-haiku-5-5", True),
         # Claude Sonnet 5.5 rejects disabled thinking, so the prefix must not match it.
         ("claude-sonnet-5-5", False),
         ("claude-opus-4-8", False),
         ("claude-sonnet-4-6", False),
+        # Adaptive thinking is always on for these, so disabling is not accepted.
+        ("claude-opus-5-5", False),
+        ("claude-opus-5-6", False),
+        ("claude-sonnet-5-6", False),
+        ("claude-fable-5", False),
+        ("claude-fable-5-1", False),
+        ("claude-fable-5-2", False),
     ],
 )
 def test_thinking_disabled_only_for_matching_models(model_name, thinking_disabled):

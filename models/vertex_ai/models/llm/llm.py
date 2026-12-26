@@ -129,11 +129,18 @@ SIGNATURE_SEPARATOR = "::sig::"
 # Regions where Vertex AI Model Garden currently serves Mistral AI models.
 MISTRAL_SUPPORTED_REGIONS = {"europe-west4", "us-central1"}
 
-# Claude models that run adaptive thinking when the `thinking` field is omitted.
+# Claude models that run adaptive thinking when the `thinking` field is omitted
+# and accept `thinking: {type: "disabled"}`.
 # Dify messages cannot carry thinking signatures, so thinking is turned off on
 # requests whose history contains tool results instead of replaying blocks it
-# can't rebuild. Not valid for every model: Claude Sonnet 5.5 rejects disabled thinking.
-CLAUDE_ADAPTIVE_THINKING_DEFAULT_MODELS = ("claude-sonnet-5",)
+# can't rebuild. Not valid for every model: Claude Opus 5.5, Claude Opus 5.6,
+# Claude Sonnet 5.6 and the Claude Fable family run adaptive thinking always
+# on, and Claude Sonnet 5.5 rejects disabled thinking.
+CLAUDE_ADAPTIVE_THINKING_DEFAULT_MODELS = (
+    "claude-sonnet-5",
+    "claude-opus-5",
+    "claude-haiku-5-5",
+)
 
 # Anthropic caps a request at 32 MB and base64 grows data by 4/3, so keep each
 # document well below that to leave room for the rest of the request.
@@ -435,7 +442,7 @@ class VertexAiLargeLanguageModel(LargeLanguageModel):
         elif any(m in model for m in
                  ["opus", "claude-3-5-sonnet", "claude-3-7-sonnet", "claude-sonnet-4", "claude-haiku-4-5",
                   "claude-sonnet-4-5", "claude-opus-4-5", "claude-sonnet-4-6", "claude-opus-4-6",
-                  "claude-opus-4-7", "claude-sonnet-5"]):
+                  "claude-opus-4-7", "claude-sonnet-5", "claude-fable", "claude-haiku-5"]):
             location = "us-east5"
         else:
             location = "us-central1"

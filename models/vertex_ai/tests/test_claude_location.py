@@ -1,6 +1,8 @@
 from contextlib import contextmanager
 from types import SimpleNamespace
 
+import pytest
+
 from anthropic.types import Message, TextBlock, Usage
 from dify_plugin.entities.model.message import UserPromptMessage
 
@@ -39,9 +41,9 @@ def _patch_client(monkeypatch) -> list[str]:
     return regions
 
 
-def _generate(credentials: dict):
+def _generate(credentials: dict, model: str = "claude-sonnet-4-6"):
     return VertexAiLargeLanguageModel([])._generate_anthropic(
-        "claude-sonnet-4-6",
+        model,
         credentials,
         [UserPromptMessage(content="hi")],
         {"max_tokens": 16},
@@ -55,6 +57,28 @@ def test_claude_works_when_anthropic_location_is_omitted(monkeypatch):
     result = _generate({"vertex_project_id": "proj", "vertex_location": "europe-west1"})
     assert result.message.content == "ok"
     assert regions == ["europe-west1"]
+
+
+@pytest.mark.parametrize(
+    "model",
+    [
+        "claude-opus-5",
+        "claude-opus-5-5",
+        "claude-opus-5-6",
+        "claude-sonnet-5-5",
+        "claude-sonnet-5-6",
+        "claude-haiku-5-5",
+        "claude-fable-5",
+        "claude-fable-5-1",
+        "claude-fable-5-2",
+    ],
+)
+def test_new_claude_models_default_to_us_east5(monkeypatch, model):
+    # No location configured at all: the newer Claude generations are
+    # us-east5-first on Vertex AI (same as the recent models).
+    regions = _patch_client(monkeypatch)
+    _generate({"vertex_project_id": "proj"}, model=model)
+    assert regions == ["us-east5"]
 
 
 def test_claude_uses_anthropic_location_when_set(monkeypatch):
