@@ -43,7 +43,8 @@ from dify_plugin.errors.model import InvokeBadRequestError
 from models.llm import llm
 
 MODEL = "claude-sonnet-5"
-CREDENTIALS = {"vertex_project_id": "test-project", "vertex_location": "us-east5"}
+# Sonnet 5 is online only on us/eu/global endpoints (us-east5 is batch-only).
+CREDENTIALS = {"vertex_project_id": "test-project", "vertex_location": "us"}
 TOOL = PromptMessageTool(
     name="get_weather",
     description="Get the weather",
@@ -96,7 +97,7 @@ def _mock_client(monkeypatch, final_message=None, events=()):
         ("sonnet-5-6", "Claude Sonnet 5.6", "0.002", "0.010", False),
         ("sonnet-5-5", "Claude Sonnet 5.5", "0.002", "0.010", False),
         # Haiku 5.5 pricing is the conservative >100K-input tier.
-        ("haiku-5-5", "Claude Haiku 5.5", "0.0005", "0.0025", True),
+        ("haiku-5-5", "Claude Haiku 5.5", "0.00055", "0.00275", True),
         ("fable-5-2", "Claude Fable 5.2", "0.008", "0.040", False),
         ("fable-5-1", "Claude Fable 5.1", "0.010", "0.050", False),
         ("fable-5", "Claude Fable 5", "0.010", "0.050", False),
@@ -152,9 +153,17 @@ def test_document_feature_declared(path):
 
 
 def test_missing_anthropic_location_falls_back(monkeypatch):
+    # Without vertex_anthropic_location, the general vertex_location is
+    # used (legacy models such as Opus 4.6 are online in us-east5).
     vertex, _ = _mock_client(monkeypatch, final_message=_message([TextBlock(type="text", text="hi")]))
     model = llm.VertexAiLargeLanguageModel([])
-    model._generate_anthropic(MODEL, CREDENTIALS, [UserPromptMessage(content="Hi")], {"max_tokens": 10}, stream=False)
+    model._generate_anthropic(
+        "claude-opus-4-6",
+        {"vertex_project_id": "test-project", "vertex_location": "us-east5"},
+        [UserPromptMessage(content="Hi")],
+        {"max_tokens": 10},
+        stream=False,
+    )
     assert vertex.call_args.kwargs["region"] == "us-east5"
 
 
@@ -288,10 +297,12 @@ def test_tool_round_trip_messages():
     assert kwargs["thinking"] == {"type": "disabled"}
 
 
-def test_thinking_left_default_without_tool_results():
+def test_thinking_disabled_from_first_tool_request():
+    # Thinking is disabled from the first request that carries tools so
+    # the mode stays stable across the whole tool loop.
     model = llm.VertexAiLargeLanguageModel([])
     kwargs = model._build_claude_request_kwargs(MODEL, [UserPromptMessage(content="Hi")], {"max_tokens": 10}, [TOOL])
-    assert "thinking" not in kwargs
+    assert kwargs["thinking"] == {"type": "disabled"}
 
 
 def _document(mime_type, data, filename="file"):
@@ -665,6 +676,27 @@ def test_thinking_disabled_only_for_matching_models(model_name, thinking_disable
         ToolPromptMessage(content="Sunny", tool_call_id="toolu_1", name="get_weather"),
     ]
     kwargs = model._build_claude_request_kwargs(model_name, prompt_messages, {"max_tokens": 10}, [TOOL])
+    assert ("thinking" in kwargs) is thinking_disabled
+
+
+@pytest.mark.parametrize(
+    ("model_name", "thinking_disabled"),
+    [
+        ("claude-sonnet-5", True),
+        ("claude-opus-5", True),
+        ("claude-haiku-5-5", True),
+        ("claude-opus-5-6", False),
+        ("claude-fable-5-2", False),
+    ],
+)
+def test_thinking_disabled_from_first_tool_capable_request(model_name, thinking_disabled):
+    # Thinking is disabled from the first request that carries tools, so
+    # the mode stays stable across the whole tool loop (no mid-loop
+    # thinking-type switch).
+    model = llm.VertexAiLargeLanguageModel([])
+    kwargs = model._build_claude_request_kwargs(
+        model_name, [UserPromptMessage(content="Weather?")], {"max_tokens": 10}, [TOOL]
+    )
     assert ("thinking" in kwargs) is thinking_disabled
 
 

@@ -131,15 +131,36 @@ MISTRAL_SUPPORTED_REGIONS = {"europe-west4", "us-central1"}
 
 # Claude models that run adaptive thinking when the `thinking` field is omitted
 # and accept `thinking: {type: "disabled"}`.
-# Dify messages cannot carry thinking signatures, so thinking is turned off on
-# requests whose history contains tool results instead of replaying blocks it
-# can't rebuild. Not valid for every model: Claude Opus 5.5, Claude Opus 5.6,
-# Claude Sonnet 5.6 and the Claude Fable family run adaptive thinking always
-# on, and Claude Sonnet 5.5 rejects disabled thinking.
+# Dify messages cannot carry thinking signatures, so thinking is turned off
+# from the first tool-capable request (including the initial one) instead of
+# replaying blocks it can't rebuild; keeping the mode stable across the
+# whole tool loop avoids a mid-loop thinking-type change. Not valid for
+# every model: Claude Opus 5.5, Claude Opus 5.6, Claude Sonnet 5.6 and the
+# Claude Fable family run adaptive thinking always on, and Claude Sonnet
+# 5.5 rejects disabled thinking.
 CLAUDE_ADAPTIVE_THINKING_DEFAULT_MODELS = (
     "claude-sonnet-5",
     "claude-opus-5",
     "claude-haiku-5-5",
+)
+
+# Claude models whose online availability on Vertex AI is limited to the
+# us/eu multi-region and global endpoints (us-east5 serves batch
+# predictions only). Configured single-region locations are rejected
+# instead of silently routed to an unsupported endpoint.
+CLAUDE_US_ONLY_MODELS = (
+    "claude-opus-4-7",
+    "claude-opus-4-8",
+    "claude-sonnet-5",
+    "claude-opus-5",
+    "claude-opus-5-5",
+    "claude-opus-5-6",
+    "claude-sonnet-5-5",
+    "claude-sonnet-5-6",
+    "claude-haiku-5-5",
+    "claude-fable-5",
+    "claude-fable-5-1",
+    "claude-fable-5-2",
 )
 
 # Anthropic caps a request at 32 MB and base64 grows data by 4/3, so keep each
@@ -435,19 +456,31 @@ class VertexAiLargeLanguageModel(LargeLanguageModel):
             gcp_credentials = service_account.Credentials.from_service_account_info(service_account_info, scopes=SCOPES)
             gcp_credentials.refresh(google.auth.transport.requests.Request())
             token = gcp_credentials.token
-        if vertex_anthropic_location:
+        if _is_claude_model(model, CLAUDE_US_ONLY_MODELS):
+            # Online availability is limited to us/eu/global; a configured
+            # single-region location would fail opaquely upstream, so fail
+            # closed with an explicit, actionable error instead.
+            if vertex_anthropic_location:
+                location = vertex_anthropic_location
+            elif vertex_location:
+                location = vertex_location
+            else:
+                location = "us"
+            if location not in {"us", "eu", "global"}:
+                raise InvokeBadRequestError(
+                    f"{model} is not served online from location '{location}'. "
+                    "It is available only from the us, eu and global endpoints. "
+                    "Set vertex_anthropic_location (or vertex_location) to 'us', "
+                    "'eu' or 'global'."
+                )
+        elif vertex_anthropic_location:
             location = vertex_anthropic_location
         elif vertex_location:
             location = vertex_location
         elif any(m in model for m in
                  ["opus", "claude-3-5-sonnet", "claude-3-7-sonnet", "claude-sonnet-4", "claude-haiku-4-5",
-                  "claude-sonnet-4-5", "claude-opus-4-5", "claude-sonnet-4-6", "claude-opus-4-6",
-                  "claude-opus-4-7", "claude-sonnet-5", "claude-fable", "claude-haiku-5"]):
-            # The current Claude generations are online only on the
-            # us/eu multi-region and global endpoints (us-east5 serves
-            # batch predictions only), so the no-location default is
-            # the US multi-region endpoint, not a single region.
-            location = "us"
+                  "claude-sonnet-4-5", "claude-opus-4-5", "claude-sonnet-4-6", "claude-opus-4-6"]):
+            location = "us-east5"
         else:
             location = "us-central1"
         if token:
@@ -498,9 +531,13 @@ class VertexAiLargeLanguageModel(LargeLanguageModel):
             request_kwargs["stop_sequences"] = stop
         if tools:
             request_kwargs["tools"] = self._convert_claude_tools(tools)
-        if _is_claude_model(model, CLAUDE_ADAPTIVE_THINKING_DEFAULT_MODELS) and any(
-            isinstance(message, ToolPromptMessage) for message in prompt_messages
+        if _is_claude_model(model, CLAUDE_ADAPTIVE_THINKING_DEFAULT_MODELS) and (
+            tools
+            or any(isinstance(message, ToolPromptMessage) for message in prompt_messages)
         ):
+            # Disable thinking from the first tool-capable request so the
+            # mode stays stable across the whole tool loop (changing
+            # thinking.type mid-loop is not supported).
             request_kwargs["thinking"] = {"type": "disabled"}
         return request_kwargs
 
