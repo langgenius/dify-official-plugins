@@ -91,21 +91,22 @@ def _mock_client(monkeypatch, final_message=None, events=()):
         # claude-opus-5 and claude-haiku-5-5. The always-on models
         # (opus-5-5, opus-5-6, sonnet-5-6, fable-*) and claude-sonnet-5-5
         # (rejects disabled thinking) keep the pre-existing feature set.
-        ("opus-5-6", "Claude Opus 5.6", "0.004", "0.020", False),
-        ("opus-5-5", "Claude Opus 5.5", "0.004", "0.020", False),
-        ("opus-5", "Claude Opus 5", "0.005", "0.025", True),
-        ("sonnet-5-6", "Claude Sonnet 5.6", "0.002", "0.010", False),
-        ("sonnet-5-5", "Claude Sonnet 5.5", "0.002", "0.010", False),
-        # Haiku 5.5 pricing is the conservative >100K-input tier.
+        # Pricing is the US multi-region rate (the no-location default
+        # endpoint); Haiku 5.5 uses the >100K-input tier of that rate.
+        ("opus-5-6", "Claude Opus 5.6", "0.0044", "0.0220", False),
+        ("opus-5-5", "Claude Opus 5.5", "0.0044", "0.0220", False),
+        ("opus-5", "Claude Opus 5", "0.0055", "0.0275", True),
+        ("sonnet-5-6", "Claude Sonnet 5.6", "0.0022", "0.0110", False),
+        ("sonnet-5-5", "Claude Sonnet 5.5", "0.0022", "0.0110", False),
         ("haiku-5-5", "Claude Haiku 5.5", "0.00055", "0.00275", True),
-        ("fable-5-2", "Claude Fable 5.2", "0.008", "0.040", False),
-        ("fable-5-1", "Claude Fable 5.1", "0.010", "0.050", False),
-        ("fable-5", "Claude Fable 5", "0.010", "0.050", False),
+        ("fable-5-2", "Claude Fable 5.2", "0.0088", "0.0440", False),
+        ("fable-5-1", "Claude Fable 5.1", "0.0110", "0.0550", False),
+        ("fable-5", "Claude Fable 5", "0.0110", "0.0550", False),
     ],
 )
 def test_new_claude_models_catalog(name, label, input, output, tools):
     # New Claude generations on Vertex AI: 1M-token context, 128K max output,
-    # global Partner Models pricing (input/output per 1K tokens).
+    # US multi-region Partner Models pricing (input/output per 1K tokens).
     path = Path(__file__).parents[1] / f"models/llm/anthropic.claude-{name}.yaml"
     schema = yaml.safe_load(path.read_text())
     assert schema["model"] == f"claude-{name}"
