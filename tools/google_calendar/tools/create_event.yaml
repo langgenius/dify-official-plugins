@@ -52,10 +52,10 @@ parameters:
       zh_Hans: 结束时间
       ja_JP: 終了時間
     human_description:
-      en_US: Event end time (ISO format). If not provided, defaults to 1 hour after start time
-      zh_Hans: 事件结束时间（ISO格式）。如未提供，默认为开始时间后1小时
-      ja_JP: イベント終了時間（ISO形式）。提供されない場合、開始時間の1時間後がデフォルト
-    llm_description: Event end time in ISO format. Defaults to 1 hour after start time if not specified
+      en_US: End time in ISO format. Defaults to one hour after the start. For all-day events, use an exclusive end date (default is the next day).
+      zh_Hans: ISO 格式的结束时间，默认在开始一小时后结束。全天事件的结束日期不计入活动天数，默认为次日。
+      ja_JP: ISO 形式の終了時刻。省略すると開始の 1 時間後になります。終日イベントでは終了日は期間に含まれず、既定値は開始日の翌日です。
+    llm_description: End time in ISO format. Defaults to one hour after the start. For all-day events, the end date is exclusive and defaults to the next day.
 
   - name: calendar_id
     type: string
