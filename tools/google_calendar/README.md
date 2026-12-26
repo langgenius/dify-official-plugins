@@ -141,7 +141,7 @@ Create a new event in the specified calendar.
 **Parameters:**
 - title (string, required): The title/summary of the event
 - start_time (string, required): Event start time (ISO format, e.g., 2024-01-01T10:00:00Z)
-- end_time (string, optional): Event end time (ISO format). If not provided, defaults to 1 hour after start time
+- end_time (string, optional): End time in ISO format. Defaults to one hour after the start. For all-day events, the end date is exclusive and defaults to the next day.
 - calendar_id (string, optional): The calendar ID to create the event in (use 'primary' for main calendar, default: 'primary')
 - all_day (boolean, optional): Whether this is an all-day event (default: false)
 - description (string, optional): Detailed description of the event
