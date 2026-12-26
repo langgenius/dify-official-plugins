@@ -114,13 +114,14 @@ def test_us_only_models_accept_eu_and_global(monkeypatch):
 
 def test_legacy_models_still_accept_single_region_locations(monkeypatch):
     # Opus 4.6 / Sonnet 4.6 are online in us-east5, so the US-only
-    # restriction does not apply to them.
+    # restriction does not apply to them. Legacy locations are passed
+    # through unvalidated (documented in _generate_anthropic).
     regions = _patch_client(monkeypatch)
     _generate(
-        {"vertex_project_id": "proj", "vertex_location": "us-central1"},
+        {"vertex_project_id": "proj", "vertex_location": "us-east5"},
         model="claude-opus-4-6",
     )
-    assert regions == ["us-central1"]
+    assert regions == ["us-east5"]
 
 
 def test_claude_uses_anthropic_location_when_set(monkeypatch):

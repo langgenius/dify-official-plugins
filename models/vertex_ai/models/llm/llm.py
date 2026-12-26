@@ -476,6 +476,9 @@ class VertexAiLargeLanguageModel(LargeLanguageModel):
         elif vertex_anthropic_location:
             location = vertex_anthropic_location
         elif vertex_location:
+            # Legacy models (4.6 and earlier) keep the configured
+            # location unvalidated: their online availability includes
+            # single regions such as us-east5/europe-west1.
             location = vertex_location
         elif any(m in model for m in
                  ["opus", "claude-3-5-sonnet", "claude-3-7-sonnet", "claude-sonnet-4", "claude-haiku-4-5",
