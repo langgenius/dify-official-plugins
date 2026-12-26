@@ -5,6 +5,9 @@ model_type: llm
 features:
   - agent-thought
   - vision
+  - tool-call
+  - multi-tool-call
+  - stream-tool-call
   - document
 model_properties:
   mode: chat

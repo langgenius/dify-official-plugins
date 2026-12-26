@@ -103,7 +103,14 @@ def test_new_claude_models_catalog(name, label, input, output):
     assert schema["model"] == f"claude-{name}"
     assert schema["label"]["en_US"] == label
     assert schema["model_type"] == "llm"
-    assert schema["features"] == ["agent-thought", "vision", "document"]
+    assert schema["features"] == [
+        "agent-thought",
+        "vision",
+        "tool-call",
+        "multi-tool-call",
+        "stream-tool-call",
+        "document",
+    ]
     assert schema["model_properties"]["context_size"] == 1000000
     rules = {r["name"]: r for r in schema["parameter_rules"]}
     assert rules["max_tokens"]["default"] == 4096
