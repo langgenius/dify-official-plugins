@@ -41,3 +41,18 @@ class WikipediaSearchTests(unittest.TestCase):
             text="Page: Paris\nSummary: Une ville.", instruction=""
         )
         self.assertEqual([m.message.text for m in messages], ["Summary"])
+
+    @patch("tools.wikipedia_search.wikipedia")
+    def test_no_usable_pages_skip_summary(self, wiki):
+        wiki.exceptions.PageError = LookupError
+        wiki.exceptions.DisambiguationError = ValueError
+        wiki.page.side_effect = [LookupError(), ValueError()]
+        for titles in ([], ["Missing", "Ambiguous"]):
+            with self.subTest(titles=titles):
+                wiki.search.return_value = titles
+                messages = list(self.tool.invoke({"query": "Example"}))
+                self.assertEqual(
+                    [m.message.text for m in messages],
+                    ["No good Wikipedia Search Result was found"],
+                )
+                self.summarize.assert_not_called()
