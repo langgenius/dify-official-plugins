@@ -232,6 +232,42 @@ def test_xls_extractor_uses_native_xlrd_path():
     assert result.documents[0].page_content == "name: Ada"
 
 
+def test_xls_extractor_distinguishes_booleans_and_errors_from_numbers():
+    workbook = xlwt.Workbook()
+    sheet = workbook.add_sheet("Checks")
+    for col, header in enumerate(["valid", "result", "count"]):
+        sheet.write(0, col, header)
+    sheet.write(1, 0, False)
+    sheet.row(1).set_cell_error(1, "#DIV/0!")
+    sheet.write(1, 2, 7)
+    sheet.write(2, 0, True)
+    sheet.row(2).set_cell_error(1, 42)  # Excel's #N/A error code
+    sheet.write(2, 2, 42)
+
+    result = ExcelExtractor(_context(_save_workbook(workbook), "checks.xls", ".xls")).extract()
+
+    assert "| False | #DIV/0! | 7 |" in result.md_content
+    assert "| True | #N/A | 42 |" in result.md_content
+    assert [doc.page_content for doc in result.documents] == [
+        "valid: False; result: #DIV/0!; count: 7",
+        "valid: True; result: #N/A; count: 42",
+    ]
+
+
+def test_xls_extractor_keeps_cell_types_in_headers():
+    workbook = xlwt.Workbook()
+    sheet = workbook.add_sheet("Checks")
+    sheet.write(0, 0, False)
+    sheet.row(0).set_cell_error(1, "#REF!")
+    sheet.write(1, 0, 0)
+    sheet.write(1, 1, 23)
+
+    result = ExcelExtractor(_context(_save_workbook(workbook), "checks.xls", ".xls")).extract()
+
+    assert "| False | #REF! |" in result.md_content
+    assert result.documents[0].page_content == "False: 0; #REF!: 23"
+
+
 def test_docx_extractor_handles_text_and_escaped_tables():
     document = WordDocument()
     paragraph = document.add_paragraph()
