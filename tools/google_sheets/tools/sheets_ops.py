@@ -279,7 +279,6 @@ def _update(ctx: GoogleContext, p: Mapping[str, Any], upsert: bool) -> Result:
     missing = _check_columns(headers, rows, bool(p.get("add_missing_columns")))
     if missing:
         headers = headers + missing
-        _write_header(ctx, sid, props, _header_row(p), headers)
     update_all = bool(p.get("update_all_matches"))
     data, to_append, not_found, updated_rows = [], [], [], 0
     for row in rows:
@@ -295,6 +294,9 @@ def _update(ctx: GoogleContext, p: Mapping[str, Any], upsert: bool) -> Result:
             for column, cell in row.items():
                 index = _column_index(headers, column)
                 data.append({"range": f"{quote_sheet(props['title'])}!{column_letter(index)}{match['_row']}", "values": [[_cell(cell)]]})
+    # Validate every row before making the first change to the sheet.
+    if missing:
+        _write_header(ctx, sid, props, _header_row(p), headers)
     if data:
         google_request(ctx, "POST", f"{API}/{segment(sid)}/values:batchUpdate",
                        json_body={"valueInputOption": "USER_ENTERED", "data": data})
