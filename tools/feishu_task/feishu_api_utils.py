@@ -763,8 +763,14 @@ class FeishuRequest:
             task["completed_at"] = str(done * 1000)
         return task
 
-    def create_task(self, summary: str, start_time: str, end_time: str, completed_time: str, description: str) -> dict:
-        return self._data("/open-apis/task/v2/tasks", payload=self._task_body(summary, start_time, end_time, completed_time, description))
+    def create_task(
+        self, summary: str, start_time: str, end_time: str, completed_time: str, description: str,
+        *, tasklist: Optional[dict[str, str]] = None,
+    ) -> dict:
+        task = self._task_body(summary, start_time, end_time, completed_time, description)
+        if tasklist:
+            task["tasklists"] = [tasklist]
+        return self._data("/open-apis/task/v2/tasks", payload=task)
 
     def update_task(self, task_guid: str, summary: str, start_time: str, end_time: str, completed_time: str, description: str) -> dict:
         task = self._task_body(summary, start_time, end_time, completed_time, description)

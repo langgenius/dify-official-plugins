@@ -4,7 +4,7 @@ Feishu Task, requires these app (tenant token) permissions: task:task:read, task
 
 ## Features
 - Delete Task.
-- Create Task: Create Feishu Task.
+- Create Task: Optionally place the new task in a tasklist or a section of that list.
 - Update Task: Update Feishu Task.
 - Add Members.
 
@@ -41,6 +41,12 @@ Feishu Task, requires these app (tenant token) permissions: task:task:read, task
 7. In Dify, open the plugin and add a credential as described under *Authorization*.
 
 ## Usage
+
+To place a task in an existing tasklist, set `tasklist_guid` to a list the calling identity can edit.
+To select a custom section, also supply `section_guid` from that same list. Leaving the section empty
+uses the list's default section. Omit both inputs to create a task without adding it to a list.
+See [Create Task](https://open.feishu.cn/document/uAjLw4CM/ukTMukTMukTM/task-v2/task/create).
+
 Add the Feishu Task tools to an agent or workflow, fill in the required inputs, and run the node to call the upstream service.
 
 ## Authorization
