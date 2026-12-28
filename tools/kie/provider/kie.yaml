@@ -1,0 +1,49 @@
+identity:
+  author: "langgenius"
+  name: "kie"
+  label:
+    en_US: "Kie AI"
+    zh_Hans: "Kie AI"
+  description:
+    en_US: "Multimodal image, video, and music generation tools via Kie AI unified task API."
+    zh_Hans: "通过 Kie AI 统一异步任务 API 调用多模态图像、视频与音乐生成模型。"
+  icon: icon.svg
+  icon_dark: icon-dark.svg
+  tags:
+    - image
+    - videos
+    - productivity
+credentials_for_provider:
+  kie_api_key:
+    type: secret-input
+    required: true
+    label:
+      en_US: Kie AI API Key
+      zh_Hans: Kie AI API Key
+    help:
+      en_US: "Generate your Bearer API key at https://kie.ai/api-key"
+      zh_Hans: "前往 https://kie.ai/api-key 创建并复制 API Key"
+    placeholder:
+      en_US: "Enter your Kie AI API Key"
+      zh_Hans: "请输入 Kie AI API Key"
+    url: "https://kie.ai/api-key"
+  kie_api_base:
+    type: text-input
+    required: false
+    default: "https://api.kie.ai"
+    label:
+      en_US: API Base URL (Optional)
+      zh_Hans: API Base URL（可选）
+    help:
+      en_US: "Defaults to https://api.kie.ai"
+      zh_Hans: "默认使用 https://api.kie.ai"
+    placeholder:
+      en_US: "https://api.kie.ai"
+      zh_Hans: "https://api.kie.ai"
+tools:
+  - tools/kie_image.yaml
+  - tools/kie_video.yaml
+  - tools/kie_music.yaml
+extra:
+  python:
+    source: provider/kie.py
