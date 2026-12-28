@@ -25,10 +25,10 @@ parameters:
         titles, authors, ISSNs and publication years
       zh_Hans: 用于搜索文献信息，有助于查找引用。包括标题，作者，ISSN和出版年份
     label:
-      en_US: 标题
-      pt_BR: 标题
+      en_US: Title
+      pt_BR: Título
       zh_Hans: 查询语句
-    llm_description: key words for querying in Web of Science
+    llm_description: Publication title or bibliographic keywords to search in Crossref.
     name: query
     required: true
     type: string
@@ -51,17 +51,14 @@ parameters:
   - default: 50
     form: llm
     human_description:
-      en_US:
-        max query number(fuzzy search returns the maximum number of results or
-        precise search the maximum number of matches)
-      pt_BR:
-        max query number(fuzzy search returns the maximum number of results or
-        precise search the maximum number of matches)
-      zh_Hans: 最大搜索数(模糊搜索返回的最大结果数或精确搜索最大匹配数)
+      en_US: Search up to 1000 records. Fuzzy search returns the records found. Exact search returns only the first matching title.
+      pt_BR: Consulte até 1000 registros. A busca aproximada retorna os registros encontrados. A busca exata retorna apenas o primeiro título correspondente.
+      zh_Hans: 最多可检索 1000 条记录。模糊搜索返回检索到的记录，精确搜索只返回第一条标题匹配的记录。
     label:
-      en_US: max query number
-      pt_BR: max query number
-      zh_Hans: 最大搜索数
+      en_US: Maximum records to search
+      pt_BR: Máximo de registros a consultar
+      zh_Hans: 最大检索数
+    llm_description: Maximum records to search, from 0 to 1000. Defaults to 50.
     name: limit
     required: false
     type: number
