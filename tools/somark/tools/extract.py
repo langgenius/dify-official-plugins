@@ -9,6 +9,7 @@ from dify_plugin.entities.tool import ToolInvokeMessage
 
 from somark_client import (
     TIER_OXR,
+    TIER_PRIVATE,
     ConfigError,
     Endpoint,
     SoMarkError,
@@ -52,6 +53,14 @@ FEATURE_CONFIG_KEYS = (
     "keep_header_footer",
 )
 
+# These two have rules of their own, see _switches.
+PAGE_ROTATE_KEY = "enable_page_rotate"
+WORD_TRACING_KEY = "enable_word_tracing"
+
+# Dify reads every message of a plugin as one line of at most 5 MB (PLUGIN_STDIO_MAX_BUFFER_SIZE).
+# A traced JSON over this size is sent as a file, which the SDK splits into small messages.
+TRACED_JSON_MAX_BYTES = 4 * 1024 * 1024
+
 # ---------- Time budget / retry / polling configuration ----------
 
 # The whole invocation must end within the plugin's MAX_REQUEST_TIMEOUT (600s, see main.py).
@@ -71,6 +80,45 @@ POLL_INTERVAL_MAX_SECONDS = 10.0  # max polling interval for long tasks
 POLL_INTERVAL_GROWTH = 1.5  # interval growth factor after each poll
 POLL_REQUEST_TIMEOUT = 30  # timeout for a single status query request
 POLL_MAX_TRANSIENT_FAILURES = 5  # consecutive temporary failures tolerated while polling
+
+
+def _is_on(value: Any) -> bool:
+    # The API takes only a JSON boolean, and a workflow variable may hold the text "true".
+    return value is True or str(value).strip().lower() == "true"
+
+
+def _switches(page_rotate: bool, word_tracing: bool, tier: str) -> Dict[str, bool]:
+    """
+    The page rotation and word tracing switches of a request.
+
+    Rotation is sent even when off, as the server may rotate by default. A private deployment may be too old to
+    know either key, so it only gets one that is on.
+    """
+    switches = {}
+    if page_rotate or tier != TIER_PRIVATE:
+        switches[PAGE_ROTATE_KEY] = page_rotate
+    if word_tracing:
+        switches[WORD_TRACING_KEY] = True
+    return switches
+
+
+def _split_chars(document: Any) -> tuple[Any, bool]:
+    """The JSON output without the character boxes (`chars`) of its blocks, and whether it had any."""
+    if not isinstance(document, dict) or not isinstance(document.get("pages"), list):
+        return document, False
+    found = False
+    pages = []
+    for page in document["pages"]:
+        if isinstance(page, dict) and isinstance(page.get("blocks"), list):
+            blocks = []
+            for block in page["blocks"]:
+                if isinstance(block, dict) and "chars" in block:
+                    found = True
+                    block = {k: v for k, v in block.items() if k != "chars"}
+                blocks.append(block)
+            page = {**page, "blocks": blocks}
+        pages.append(page)
+    return {**document, "pages": pages}, found
 
 
 class ExtractTool(Tool):
@@ -327,6 +375,12 @@ class ExtractTool(Tool):
         else:
             output_formats = ["markdown", "json"]
 
+        page_rotate = _is_on(tool_parameters.get(f"feature_config_{PAGE_ROTATE_KEY}"))
+        word_tracing = _is_on(tool_parameters.get(f"feature_config_{WORD_TRACING_KEY}"))
+        # The character boxes only exist in the JSON output.
+        if word_tracing and "json" not in output_formats:
+            output_formats.append("json")
+
         # Get the element_formats parameter
         element_formats = {
             "image": tool_parameters.get("element_formats_image")
@@ -372,10 +426,20 @@ class ExtractTool(Tool):
             yield self._create_error_log(stage="resolve_endpoint", message=str(e))
             raise
 
+        feature_config.update(_switches(page_rotate, word_tracing, endpoint.tier))
+        if endpoint.tier == TIER_OXR and (page_rotate or word_tracing):
+            yield self._create_info_log(
+                stage="validate_parameters",
+                message=(
+                    "The OXR Free API ignores page rotation and word tracing. Use the SoMark API for them. "
+                    "/ OXR Free API 会忽略页面方向矫正和字符级回溯，请改用 SoMark API"
+                ),
+            )
+
         filename = file.filename or "upload"
         blob = file.blob
 
-        # The free tier refuses files over its limits before anything is uploaded
+        # The OXR Free API refuses files over its limits before anything is uploaded
         if endpoint.tier == TIER_OXR:
             try:
                 check_oxr_upload(filename, blob, file.extension)
@@ -423,6 +487,7 @@ class ExtractTool(Tool):
         # Parse outputs
         md_content = ""
         json_content = ""
+        json_file = b""
 
         if isinstance(outputs, dict):
             md_value = outputs.get("markdown")
@@ -430,7 +495,27 @@ class ExtractTool(Tool):
                 md_content = md_value
             json_value = outputs.get("json")
             if json_value not in (None, "", [], {}):
-                json_content = json.dumps(json_value, ensure_ascii=False)
+                plain, has_chars = _split_chars(json_value)
+                if has_chars:
+                    # Without the spaces: they would add a quarter to the numbers of every character.
+                    json_content = json.dumps(json_value, ensure_ascii=False, separators=(",", ":"))
+                    if len(json_content.encode("utf-8")) > TRACED_JSON_MAX_BYTES:
+                        json_file = json_content.encode("utf-8")
+                        json_content = json.dumps(plain, ensure_ascii=False)
+                    # The boxes are sent once, in json_str or the file.
+                    outputs = {**outputs, "json": plain}
+                else:
+                    json_content = json.dumps(json_value, ensure_ascii=False)
+                    if word_tracing:
+                        yield self._create_info_log(
+                            stage="parse_response",
+                            message=(
+                                "Word tracing was requested but the result has no character boxes (`chars`). "
+                                "This SoMark service or file may not support it. "
+                                "/ 已开启字符级回溯，但结果里没有逐字坐标（chars），该 SoMark 服务或文件可能不支持"
+                            ),
+                            data={"task_id": task_id},
+                        )
 
         if not md_content and not json_content:
             error_msg = "SoMark response has no outputs"
@@ -443,6 +528,19 @@ class ExtractTool(Tool):
 
         if json_content:
             yield self.create_variable_message("json_str", json_content)
+        if json_file:
+            yield self._create_info_log(
+                stage="parse_response",
+                message=(
+                    "The JSON with character boxes is too large for json_str. It is in the output file, and json_str "
+                    "leaves the boxes out. / 带逐字坐标的 JSON 过大，已放到输出文件（files）里，json_str 不含逐字坐标"
+                ),
+                data={"task_id": task_id, "size_bytes": len(json_file)},
+            )
+            yield self.create_blob_message(
+                json_file,
+                meta={"mime_type": "application/json", "filename": f"{filename.rsplit('.', 1)[0]}.json"},
+            )
         if md_content:
             yield self.create_variable_message("markdown", md_content)
 

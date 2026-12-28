@@ -47,7 +47,7 @@ class SoMarkProvider(ToolProvider):
             raise ToolProviderOAuthError(str(e)) from e
         return ToolOAuthCredentials(credentials=refreshed, expires_at=expires_at)
 
-    # ---------- API Key form: SoMark API, free tier (OXR) or self-hosted ----------
+    # ---------- API Key form: SoMark API, OXR Free API or private deployment ----------
 
     def _validate_credentials(self, credentials: dict[str, Any]) -> None:
         """
@@ -55,8 +55,8 @@ class SoMarkProvider(ToolProvider):
 
         - SoMark API (somark.cn / somark.ai, or any official SoMark address entered as custom):
           https only, API Key required, checked against /usage.
-        - Free tier (OXR): no credential; an API Key entered here is never sent.
-        - Self-hosted: the address is checked; the key, if any, is checked when parsing.
+        - OXR Free API: no credential; an API Key entered here is never sent.
+        - Private deployment: the address is checked; the key, if any, is checked when parsing.
         """
         endpoint = resolve_endpoint(credentials)  # raises ConfigError (a ValueError)
         require_credential(endpoint)

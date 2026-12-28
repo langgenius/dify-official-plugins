@@ -36,7 +36,7 @@ SoMark delivers strong general-purpose recognition capability. A single API call
 - **PDF & Images**: PDF, PNG, JPG/JPEG, BMP, TIFF, JP2, DIB, PPM, PGM, PBM, GIF, HEIC/HEIF, WEBP, XPM, TGA, DDS, XBM
 - **Office Documents**: DOC, DOCX, PPT, PPTX, XLS, XLSX
 
-## Unique Features
+## Features
 
 - **Image Understanding**: Comprehensively understands image content and generates accurate descriptions for pictures within documents.
 - **Embedded Image Restoration**: Recovers images embedded within text paragraphs and table cells, precisely presenting the original, complex information.
@@ -44,6 +44,8 @@ SoMark delivers strong general-purpose recognition capability. A single API call
 - **Heading Hierarchy Recognition**: Recognizes and extracts the hierarchy of headings in a document.
 - **Cross-Page Table Patching**: Merges tables that span multiple pages, preserving the structure of the original document.
 - **Cross-Page Text Patching**: Merges text that spans multiple pages, preserving the original document structure.
+- **Page Rotation**: Turns sideways or upside-down pages upright before parsing. Off by default.
+- **Word Tracing**: Returns the coordinates of every character in the JSON, for locating and highlighting text in the original. Off by default.
 
 ## Next Steps and To-Do List
 
@@ -62,17 +64,17 @@ SoMark delivers strong general-purpose recognition capability. A single API call
 
     *   **Base URL** (required): The address of the SoMark service.
 
-        - For SoMark API, fill in `https://somark.cn/api/v1` (Mainland China) or `https://somark.ai/api/v1` (Taiwan, China; Hong Kong, China; Macau, China; and other overseas regions).
-        - For self-hosted deployment, fill in your SoMark service Base URL (e.g. `https://somark.your-domain.com/api/v1`). The URL must start with `http://` or `https://`.
-        - For the free tier, choose **Free tier OXR** (`https://free-oxr.somark.cn/api/v1`). No API Key is needed. Each file may be up to 10 MB and 20 pages, and only PDF, PNG, JPG, JPEG, BMP, TIF, TIFF and WebP are accepted; a file over these limits is refused before upload, never truncated.
+        - For SoMark API, fill in `https://somark.cn/api/v1` (China site) or `https://somark.ai/api/v1` (international site).
+        - For a private deployment, fill in your SoMark service Base URL (e.g. `https://somark.your-domain.com/api/v1`). The URL must start with `http://` or `https://`.
+        - For the OXR Free API, choose **OXR Free API** (`https://free-oxr.somark.cn/api/v1`). No API Key is needed. Each file may be up to 10 MB and 20 pages, and only PDF, PNG, JPG, JPEG, BMP, TIF, TIFF and WebP are accepted; a file over these limits is refused before upload, never truncated.
         - SoMark official addresses (somark.cn, somark.ai, somark.tech) must use `https://`. An official address entered as a custom URL is treated as the SoMark API.
 
     *   **API Key**:
 
         - **Required** when using **SoMark API**. The plugin will validate your key against the SoMark service when you save.
-        - **Not used** by the free tier: even if filled in, it is never sent there.
-        - **Not required** for self-hosted deployment (leave it blank if your self-hosted instance does not require authentication). When left blank, no `api_key` field is sent at all.
-        - *No API Key?* Get 1000 free pages: [Mainland China](https://somark.cn/workbench/purchase) | [Taiwan, China; Hong Kong, China; Macau, China; and other overseas regions](https://somark.ai/studio/purchase)
+        - **Not used** by the OXR Free API: even if filled in, it is never sent there.
+        - **Optional** for a private deployment (leave it blank if the deployment does not require authentication). When left blank, no `api_key` field is sent at all.
+        - *No API Key?* Get 1000 free pages: [China site](https://somark.cn/workbench/purchase) | [International site](https://somark.ai/studio/purchase)
 
 4.  Save your configuration.
 
@@ -80,9 +82,9 @@ SoMark delivers strong general-purpose recognition capability. A single API call
 
 ### Sign in with SoMark (no API Key to copy)
 
-Instead of an API Key you can authorize the plugin in your browser. This is for the SoMark API only; the free tier and self-hosted deployments keep using the Base URL and API Key form above.
+Instead of an API Key you can authorize the plugin in your browser. This is for the SoMark API only; the OXR Free API and private deployments keep using the Base URL and API Key form above.
 
-1.  In the plugin settings, open **Setup OAuth client** (needed once per workspace), choose your **SoMark site** (`somark.cn` for Mainland China, `somark.ai` for other regions) and click **Save and authorize**.
+1.  In the plugin settings, open **Setup OAuth client** (needed once per workspace), choose your **SoMark site** (China site or International site) and click **Save and authorize**.
 2.  On the SoMark page, sign in, choose a project and confirm. The page sends you back to Dify.
 
 Parsing and usage then count against the project you chose. Finish within 5 minutes, in the same browser. A self-hosted Dify must set `CONSOLE_API_URL` and be reachable over `https://` (`http://` works on `localhost` only). The authorization lasts at most 30 days; you can revoke it in the SoMark workbench under app authorizations.
@@ -107,7 +109,7 @@ For more parameters (such as output format and feature toggles), see **Input Par
 **Note**:
 
 - The API Key and Base URL are automatically injected from the plugin configuration — you do **not** need to enter them manually in the node.
-- In self-hosted deployments, tool nodes run inside the plugin runtime (plugin-daemon). Ensure it can reach the configured Base URL (network egress / proxy / DNS).
+- On a self-hosted Dify, tool nodes run inside the plugin runtime (plugin-daemon). Ensure it can reach the configured Base URL (network egress / proxy / DNS).
 
 ![](./_assets/input-variables-config.png)
 
@@ -128,10 +130,12 @@ After the node executes, its output variables become available for all downstrea
 | `Enable Text Cross Page` | True / False | No | Merge text that spans across pages into a continuous paragraph. Default: `False`. |
 | `Enable Table Cross Page` | True / False | No | Merge tables that span across pages into a continuous table. Default: `False`. |
 | `Enable Title Level Recognition` | True / False | No | Recognize heading hierarchy such as H1/H2/H3. Default: `False`. |
-| `Enable Inline Image` | True / False | No | Return images embedded in text paragraphs. Default: `False`. |
+| `Enable Inline Image` | True / False | No | Return images embedded in text paragraphs. Default: `True`. |
 | `Enable Table Image` | True / False | No | Return images embedded in table cells. Default: `True`. |
 | `Enable Image Understanding` | True / False | No | Perform semantic understanding and structured description for images in the document. Default: `True`. |
 | `Keep Header Footer` | True / False | No | Keep page headers and footers instead of filtering them out. Default: `False`. |
+| `Enable Page Rotation` | True / False | No | Turn sideways or upside-down pages upright before parsing. Turn it on for scans and photos whose pages are not upright. Coordinates still refer to the original page; `orientation` of each page in the JSON has the angle. Default: `False`. |
+| `Enable Word Tracing` | True / False | No | Add the coordinates of every character (`chars`) to the text blocks of `json_str`. Always returns JSON, several times larger. Default: `False`. |
 
 #### Output Variables
 
@@ -140,6 +144,10 @@ The node exposes the following output variables:
 **`markdown`** `string` — The parsed document content in Markdown format, preserving the original layout structure including headings, tables, lists, formulas, and images.
 
 **`json_str`** `string` — The parsed document content in JSON string format, containing structured data for document elements such as text blocks, tables, formulas, images, coordinates, and page information. Suitable for advanced downstream processing in a Code node after JSON parsing.
+
+With `Enable Word Tracing` on, each item of `chars` is `[start, end, x1, y1, x2, y2]`: a UTF-16 half-open range in the `content` of the block, and its box in `page_size` pixels. A block without `chars` has no character boxes; use its `bbox`. Give `markdown`, not `json_str`, to an LLM node, as the boxes use many tokens. When the traced JSON is over 4 MB (roughly 100 dense pages), it is returned as a file in `files`, and `json_str` leaves the boxes out.
+
+The OXR Free API ignores both switches. A private deployment must support them itself.
 
 **`text`** / **`files`** — Dify built-in variables, not populated by this plugin.
 
@@ -159,11 +167,11 @@ Add the **SoMark > SoMark Usage** tool to see the remaining pages of the account
 | Invalid or missing API key (1107) | Check the API Key in the plugin settings. |
 | Insufficient page balance (1108 / 1123) | Top up in the SoMark workbench. |
 | SoMark is busy (rate limit) | Retry later or lower the workflow concurrency. |
-| The free tier (OXR) does not take … | Use a supported file within 10 MB / 20 pages, or switch to the SoMark API. |
+| The OXR Free API does not take … | Use a supported file within 10 MB / 20 pages, or switch to the SoMark API. |
 
 ## Setup
 1. Install this plugin from the Dify Marketplace.
-2. Connect SoMark: either authorize in the browser (see **Sign in with SoMark**), or prepare a Base URL and an API Key (no key needed for the free tier OXR).
+2. Connect SoMark: either authorize in the browser (see **Sign in with SoMark**), or prepare a Base URL and an API Key (no key needed for the OXR Free API).
 3. Add the authorization or the credentials in the plugin settings.
 4. Save the configuration.
 

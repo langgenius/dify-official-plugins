@@ -10,20 +10,20 @@ credentials_for_provider:
     options:
       - value: https://somark.cn/api/v1
         label:
-          en_US: Mainland China (somark.cn)
-          zh_Hans: 中国大陆 (somark.cn)
+          en_US: China site (somark.cn)
+          zh_Hans: 国内站 (somark.cn)
       - value: https://somark.ai/api/v1
         label:
-          en_US: Taiwan (China), Hong Kong (China), Macau (China), and other overseas regions (somark.ai)
-          zh_Hans: 中国台湾、中国香港、中国澳门及其他海外地区 (somark.ai)
+          en_US: International site (somark.ai)
+          zh_Hans: 国外站 (somark.ai)
       - value: https://free-oxr.somark.cn/api/v1
         label:
-          en_US: Free tier OXR (no API Key; up to 10 MB / 20 pages per file; PDF, PNG, JPG, JPEG, BMP, TIF, TIFF, WebP)
-          zh_Hans: 免费档 OXR（无需 API Key；单文件不超过 10 MB / 20 页；仅 PDF、PNG、JPG、JPEG、BMP、TIF、TIFF、WebP）
+          en_US: OXR Free API (no API Key; up to 10 MB / 20 pages per file; PDF, PNG, JPG, JPEG, BMP, TIF, TIFF, WebP)
+          zh_Hans: OXR Free API（无需 API Key；单文件不超过 10 MB / 20 页；仅 PDF、PNG、JPG、JPEG、BMP、TIF、TIFF、WebP）
       - value: custom
         label:
-          en_US: Self-hosted (custom URL)
-          zh_Hans: 自托管（自定义地址）
+          en_US: Private deployment (custom URL)
+          zh_Hans: 私有化部署（自定义地址）
 
   custom_base_url:
     label:
@@ -40,17 +40,17 @@ credentials_for_provider:
       en_US: API Key
       zh_Hans: API Key
     placeholder:
-      en_US: Required for SoMark API; not used by the free tier; optional for self-hosted deployment
-      zh_Hans: 使用 SoMark API 时必填；免费档不使用；私有化部署按需填写
+      en_US: Required for SoMark API; not used by the OXR Free API; optional for a private deployment
+      zh_Hans: 使用 SoMark API 时必填；OXR Free API 不使用；私有化部署按需填写
     help:
-      en_US: The key is sent only to the selected address, and never to the free tier.
-      zh_Hans: Key 只发往所选地址，不会发往免费档。
+      en_US: The key is sent only to the selected address, and never to the OXR Free API.
+      zh_Hans: Key 只发往所选地址，不会发往 OXR Free API。
     required: false
     type: secret-input
     url: https://docs.somark.ai/documentation/api
 
 # Sign in to SoMark in the browser and choose a project: the Authorize button, next to the API Key form above.
-# Only for the SoMark API: the free tier (OXR) and self-hosted deployments keep using the API Key form.
+# Only for the SoMark API: the OXR Free API and private deployments keep using the API Key form.
 # Authorize opens the SoMark approval page of the chosen site, which sends the browser back to Dify's callback
 # once the user approves: see somark_login.py.
 oauth_schema:
@@ -63,17 +63,17 @@ oauth_schema:
         en_US: SoMark site
         zh_Hans: SoMark 站点
       help:
-        en_US: Mainland China opens https://somark.cn. Overseas opens https://somark.ai.
-        zh_Hans: 中国大陆打开 https://somark.cn，海外打开 https://somark.ai。
+        en_US: The China site is https://somark.cn, the international site is https://somark.ai.
+        zh_Hans: 国内站为 https://somark.cn，国外站为 https://somark.ai。
       options:
         - value: cn
           label:
-            en_US: Mainland China (somark.cn)
-            zh_Hans: 中国大陆 (somark.cn)
-        - value: ai
+            en_US: China site (somark.cn)
+            zh_Hans: 国内站 (somark.cn)
+        - value: global
           label:
-            en_US: Taiwan (China), Hong Kong (China), Macau (China), and other overseas regions (somark.ai)
-            zh_Hans: 中国台湾、中国香港、中国澳门及其他海外地区 (somark.ai)
+            en_US: International site (somark.ai)
+            zh_Hans: 国外站 (somark.ai)
   credentials_schema:
     - name: access_token
       type: secret-input
@@ -128,8 +128,8 @@ identity:
     en_US: SoMark
     zh_Hans: SoMark
   description:
-    en_US: SoMark Document Parsing Service
-    zh_Hans: SoMark 文档解析服务
+    en_US: Parse PDF, images, Word and PPT into Markdown or JSON, with cross-page merging, image understanding, page rotation and word tracing. Works with the SoMark API, the OXR Free API or a private deployment.
+    zh_Hans: 将 PDF、图片、Word、PPT 解析为 Markdown 或 JSON，支持跨页拼接、图片理解、页面方向矫正、字符级回溯等。可选 SoMark API、OXR Free API 和私有化部署。
   icon: icon.png
 
 extra:

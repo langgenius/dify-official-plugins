@@ -2,11 +2,11 @@
 
 Kept in line with the SoMark CLI (somark-py, somark-js), the MCP server and the skills:
 
-- Three tiers. "official": somark.cn / somark.ai, with an API key, https only. "oxr": the free tier at
+- Three tiers. "official": somark.cn / somark.ai, with an API key, https only. "oxr": the OXR Free API at
   OXR_BASE_URL, with no credential and client-side limits (10 MB, 20 pages, 8 suffixes); a file over the
-  limits is refused before upload, never truncated. "private": a self-hosted deployment, with its own key
+  limits is refused before upload, never truncated. "private": a private deployment, with its own key
   or none.
-- A request carries at most one credential, and no empty `api_key` field. The free tier gets none.
+- A request carries at most one credential, and no empty `api_key` field. The OXR Free API gets none.
   The credential is the API key (form field `api_key`) or, after the browser sign-in, the access token
   (`Authorization: Bearer`), never both.
 - Every parse submission carries an Idempotency-Key, generated once and reused by its retries, so that
@@ -39,7 +39,7 @@ import requests
 
 OFFICIAL_BASE_URLS = {
     "cn": "https://somark.cn/api/v1",  # Mainland China
-    "ai": "https://somark.ai/api/v1",  # Taiwan (China), Hong Kong (China), Macau (China) and other regions
+    "global": "https://somark.ai/api/v1",  # Outside mainland China, including Hong Kong, Macau and Taiwan (China)
 }
 OFFICIAL_HOSTS = frozenset({
     "somark.cn", "www.somark.cn", "somark.ai", "www.somark.ai", "somark.tech", "www.somark.tech",
@@ -190,7 +190,7 @@ def resolve_endpoint(credentials: Mapping[str, Any]) -> Endpoint:
     """Turn the plugin credentials into an Endpoint. Raises ConfigError when they cannot work.
 
     The address alone decides the tier, whichever option it came from: a custom address that is in
-    fact official is official (https and a key required), and the free tier's address is the free tier.
+    fact official is official (https and a key required), and the OXR Free API's address is the OXR Free API.
     """
     choice = str(credentials.get("base_url") or "").strip()
     url = str(credentials.get("custom_base_url") or "").strip() if choice == CUSTOM_CHOICE else choice
@@ -211,7 +211,7 @@ def resolve_endpoint(credentials: Mapping[str, Any]) -> Endpoint:
 
     host = parts.hostname.lower()
     if host == OXR_HOST:
-        # The free tier takes no credential: a key given here is never sent.
+        # The OXR Free API takes no credential: a key given here is never sent.
         return Endpoint(TIER_OXR, OXR_BASE_URL, None)
     if host in OFFICIAL_HOSTS:
         if parts.scheme != "https" or port not in (None, 443):
@@ -243,11 +243,11 @@ def official_api_override() -> Optional[str]:
 
 
 def require_credential(endpoint: Endpoint) -> None:
-    """The official API needs an API key or the browser sign-in; the free tier and a private deployment may go without."""
+    """The official API needs an API key or the browser sign-in; the OXR Free API and a private deployment may go without."""
     if endpoint.tier == TIER_OFFICIAL and not (endpoint.api_key or endpoint.bearer):
         raise ConfigError(
             "API Key is required when using the SoMark API. Add it in the plugin settings, authorize with the SoMark "
-            "Authorize button, or choose the free tier (OXR). / 使用 SoMark 官方 API 需要填写 API Key 或使用“授权”按钮登录，或改用免费档（OXR）"
+            "Authorize button, or choose the OXR Free API. / 使用 SoMark API 需要填写 API Key 或使用“授权”按钮登录，或改用 OXR Free API"
         )
 
 
@@ -256,7 +256,7 @@ def new_idempotency_key() -> str:
     return uuid.uuid4().hex
 
 
-# ---------------------------------------------------------------- free tier limits
+# ---------------------------------------------------------------- OXR Free API limits
 
 def pdf_page_count(data: bytes) -> Optional[int]:
     """Pages of a PDF, read without a PDF library. None when it cannot be told.
@@ -308,37 +308,37 @@ def _suffix(filename: str, extension: Optional[str] = None) -> str:
 
 
 def check_oxr_upload(filename: str, data: bytes, extension: Optional[str] = None) -> None:
-    """Refuse a file over the free tier's limits before uploading it: the tier would not parse all of it."""
+    """Refuse a file over the OXR Free API's limits before uploading it: that API would not parse all of it."""
     other = (
         "To parse it, choose the SoMark API (with an API key) in the plugin settings. "
-        "/ 如需解析，请在插件配置里改用 SoMark 官方 API（需要 API Key）"
+        "/ 如需解析，请在插件配置中改用 SoMark API（需要 API Key）"
     )
     suffix = _suffix(filename, extension)
     if suffix not in OXR_SUFFIXES:
         raise SoMarkError(
-            f"The free tier (OXR) does not take {suffix or 'files without an extension'}; only PDF, PNG, JPG, JPEG, "
+            f"The OXR Free API does not take {suffix or 'files without an extension'}; only PDF, PNG, JPG, JPEG, "
             f"BMP, TIF, TIFF and WebP. The file was not uploaded. "
-            f"/ 免费档不支持 {suffix or '没有扩展名的'} 文件，只支持 PDF、PNG、JPG、JPEG、BMP、TIF、TIFF、WebP，文件未上传。{other}"
+            f"/ OXR Free API 不支持 {suffix or '没有扩展名的'} 文件，仅支持 PDF、PNG、JPG、JPEG、BMP、TIF、TIFF、WebP，文件未上传。{other}"
         )
     size = len(data)
     if size > OXR_MAX_BYTES:
         mb = size / 1048576
         raise SoMarkError(
-            f"The free tier (OXR) takes files up to 10 MB; this one is {mb:.2f} MB and was not uploaded. "
-            f"/ 免费档每个文件最大 10 MB，这个文件 {mb:.2f} MB，未上传。{other}"
+            f"The OXR Free API takes files up to 10 MB; this one is {mb:.2f} MB and was not uploaded. "
+            f"/ OXR Free API 单个文件不超过 10 MB，当前文件为 {mb:.2f} MB，未上传。{other}"
         )
     if suffix != ".pdf":
         return
     pages = pdf_page_count(data)
     if pages is None:
         raise SoMarkError(
-            "The free tier (OXR) takes up to 20 pages per file, and the page count of this PDF could not be read. "
-            "It was not uploaded. / 免费档每个文件最多 20 页，无法确认这个 PDF 的页数，未上传。" + other
+            "The OXR Free API takes up to 20 pages per file, and the page count of this PDF could not be read. "
+            "It was not uploaded. / OXR Free API 单个文件不超过 20 页，无法确认当前 PDF 的页数，未上传。" + other
         )
     if pages > OXR_MAX_PAGES:
         raise SoMarkError(
-            f"The free tier (OXR) takes up to 20 pages per file; this PDF has {pages}. It was not uploaded. "
-            f"/ 免费档每个文件最多 20 页，这个 PDF 有 {pages} 页，未上传。{other}"
+            f"The OXR Free API takes up to 20 pages per file; this PDF has {pages}. It was not uploaded. "
+            f"/ OXR Free API 单个文件不超过 20 页，当前 PDF 共 {pages} 页，未上传。{other}"
         )
 
 
@@ -465,7 +465,7 @@ def post_once(
 
     Raises SoMarkError; its `retryable` flag tells whether the caller may send the same request again.
     One credential at most: the sign-in access token as `Authorization: Bearer`, or else the API key in the
-    `api_key` form field, only when there is one and the tier takes one. The free tier gets neither.
+    `api_key` form field, only when there is one and the tier takes one. The OXR Free API gets neither.
     """
     form: dict[str, Any] = {key: value for key, value in (data or {}).items() if value is not None}
     form.pop("api_key", None)
@@ -533,11 +533,11 @@ _DATE_TEXT = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
 def require_usage_credential(endpoint: Endpoint) -> None:
-    """/usage needs a credential (API key or sign-in) on every tier. The free tier has no usage query."""
+    """/usage needs a credential (API key or sign-in) on every tier. The OXR Free API has no usage query."""
     if endpoint.tier == TIER_OXR:
         raise ConfigError(
-            "The free tier (OXR) has no usage query. Choose the SoMark API (with an API key) in the plugin settings. "
-            "/ 免费档没有用量查询，请在插件配置里改用 SoMark 官方 API（需要 API Key）"
+            "The OXR Free API has no usage query. Choose the SoMark API (with an API key) in the plugin settings. "
+            "/ OXR Free API 不支持用量查询，请在插件配置中改用 SoMark API（需要 API Key）"
         )
     if not (endpoint.api_key or endpoint.bearer):
         raise ConfigError(

@@ -68,7 +68,8 @@ AUTH_ORIGIN_ENV = "SOMARK_AUTH_ORIGIN"  # testing only, see the module docstring
 DEFAULT_DEVICE_LABEL = "Dify"
 DEVICE_LABEL_MAX = 64
 
-AUTH_ORIGINS = {"cn": "https://somark.cn", "ai": "https://somark.ai"}
+# Site codes, as in the CLI: cn is mainland China, global is everywhere else.
+AUTH_ORIGINS = {"cn": "https://somark.cn", "global": "https://somark.ai"}
 DEFAULT_SITE = "cn"
 REQUESTS_PATH = "/api/v2/integration_auth/requests"
 TOKEN_PATH = "/api/v2/integration_auth/token"
@@ -146,6 +147,8 @@ def checked_origin(origin: str) -> str:
 
 def site_of(value: Any) -> str:
     site = str(value or DEFAULT_SITE).strip().lower()
+    if site == "ai":  # what earlier builds saved for the global site
+        site = "global"
     if site not in AUTH_ORIGINS:
         raise ConfigError(f"Unknown SoMark site in the OAuth client settings: {site} / OAuth 客户端设置里的 SoMark 站点无效")
     return site
