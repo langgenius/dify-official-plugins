@@ -15,6 +15,10 @@ from tools.parent_child_chunk import ParentChildChunkTool
         pytest.param((r"\n", "\n"), id="escaped-newline"),
         pytest.param((r"\u3002", "。"), id="escaped-codepoint"),
         pytest.param((r"。\n", "。\n"), id="unicode-and-escape"),
+        pytest.param((r"\x", r"\x"), id="malformed-hex-escape"),
+        pytest.param((r"\u12", r"\u12"), id="malformed-unicode-escape"),
+        pytest.param((r"\N{invalid}", r"\N{invalid}"), id="malformed-named-escape"),
+        pytest.param(("\\", "\\"), id="trailing-backslash"),
     ]
 )
 def separator_case(request):
