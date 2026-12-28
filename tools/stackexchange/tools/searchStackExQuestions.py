@@ -23,18 +23,20 @@ class SearchStackExQuestionsTool(Tool):
     ) -> Generator[ToolInvokeMessage, None, None]:
         input = SearchStackExQuestionsInput(**tool_parameters)
         params = {
-            "intitle": input.intitle,
+            "title": input.intitle,
             "sort": input.sort,
             "order": input.order,
             "site": input.site,
-            "accepted": input.accepted,
             "pagesize": input.pagesize,
         }
+        # The API treats accepted=false as only questions without an accepted answer.
+        if input.accepted:
+            params["accepted"] = "true"
         if input.tagged:
             params["tagged"] = input.tagged
         if input.nottagged:
             params["nottagged"] = input.nottagged
-        response = requests.get("https://api.stackexchange.com/2.3/search", params=params)
+        response = requests.get("https://api.stackexchange.com/2.3/search/advanced", params=params)
         if response.status_code == 200:
             yield self.create_json_message(json.loads(response.text))
         else:

@@ -327,8 +327,8 @@ model_credential_schema:
         - variable: __model_type
           value: llm
       label:
-        en_US: Web Search Support
-        zh_Hans: 联网搜索支持
+        en_US: Web Search Support (Chat Completions)
+        zh_Hans: 联网搜索支持（Chat Completions）
       type: select
       required: false
       default: not_supported
@@ -404,6 +404,20 @@ model_credential_schema:
       help:
         en_US: Choose Chat Completions API (standard endpoint) or Responses API (required for OpenAI native web search with domain filtering).
         zh_Hans: 选择 Chat Completions API（标准端点）或 Responses API（适用于包含域名过滤的 OpenAI 原生联网搜索）。
+    - variable: web_search_sources
+      show_on:
+        - variable: __model_type
+          value: llm
+        - variable: api_type
+          value: responses
+      label:
+        en_US: Web search sources
+        zh_Hans: 联网搜索来源
+      type: text-input
+      required: false
+      placeholder:
+        en_US: Comma-separated IDs if supported, otherwise leave blank
+        zh_Hans: 仅在供应商支持时填写，多个 ID 用英文逗号分隔
     - variable: token_param_name
       show_on:
         - variable: __model_type

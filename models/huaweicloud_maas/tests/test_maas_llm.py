@@ -113,17 +113,17 @@ class TestMaaS(TestCase):
             with self.subTest(model=model, endpoint=endpoint, enabled=enabled):
                 params = {"enable_thinking": enabled, "max_tokens": 512}
                 result = self.invoke(model, params, endpoint)
+                expected = "enabled" if enabled else "disabled"
                 self.assertEqual(
                     result,
-                    {"chat_template_kwargs": {"thinking": enabled}, "max_tokens": 512},
+                    {"thinking": {"type": expected}, "max_tokens": 512},
                 )
-                self.assertIs(result["chat_template_kwargs"]["thinking"], enabled)
 
     def test_v2_preserves_template_options(self):
         params = {"enable_thinking": False, "chat_template_kwargs": {"other": 1}}
         self.assertEqual(
             self.invoke(PANGU, params),
-            {"chat_template_kwargs": {"other": 1, "thinking": False}},
+            {"chat_template_kwargs": {"other": 1}, "thinking": {"type": "disabled"}},
         )
 
     def test_custom_endpoint(self):

@@ -119,21 +119,28 @@ class YouTubeTranscriptTool(Tool):
         Extract video ID from a URL, or return as-is if already an ID.
         """
         video_input = video_input.strip()
-        if "youtube.com" not in video_input and "youtu.be" not in video_input:
+        url = video_input
+        if not url.startswith("//") and "://" not in url:
+            url = "//" + url
+
+        parsed_url = urlparse(url)
+        host = parsed_url.hostname or ""
+        if host in {"youtu.be", "www.youtu.be"}:
+            return parsed_url.path.strip("/").split("/")[0]
+
+        path_parts = [part for part in parsed_url.path.split("/") if part]
+        if host in {"youtube-nocookie.com", "www.youtube-nocookie.com"}:
+            if len(path_parts) >= 2 and path_parts[0] == "embed":
+                return path_parts[1]
             return video_input
 
-        if not video_input.startswith(("http://", "https://")):
-            video_input = "https://" + video_input
-
-        parsed_url = urlparse(video_input)
-        if "youtu.be" in parsed_url.netloc:
-            return parsed_url.path.strip("/").split("/")[0]
+        if host != "youtube.com" and not host.endswith(".youtube.com"):
+            return video_input
 
         query_video_id = parse_qs(parsed_url.query).get("v")
         if query_video_id:
             return query_video_id[0]
 
-        path_parts = [part for part in parsed_url.path.split("/") if part]
         if len(path_parts) >= 2 and path_parts[0] in {"embed", "live", "shorts", "v"}:
             return path_parts[1]
 

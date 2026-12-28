@@ -75,8 +75,9 @@ class WikiPediaSearchTool(Tool):
         """
         query = tool_parameters.get("query", "")
         lang = tool_parameters.get("language", "")
-        if not query:
+        if not query or not query.strip():
             yield self.create_text_message("Please input query")
+            return
         tool = WikipediaQueryRun(api_wrapper=WikipediaAPIWrapper(doc_content_chars_max=4000))
         result = tool._run(query, lang)
         yield self.create_text_message(self.session.model.summary.invoke(text=result, instruction=""))

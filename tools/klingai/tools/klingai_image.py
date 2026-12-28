@@ -5,7 +5,8 @@ from dify_plugin import Tool
 from dify_plugin.entities.tool import ToolInvokeMessage
 from dify_plugin.errors.model import InvokeError
 
-from tools._client import encode_file_base64, submit_and_poll
+from tools._client import submit_image_and_poll
+from tools.user_auth import SignInRequired
 
 
 class KlingAIImageTool(Tool):
@@ -16,19 +17,19 @@ class KlingAIImageTool(Tool):
         if not prompt:
             raise InvokeError("Prompt is required for image generation.")
 
-        body: dict[str, Any] = {
-            "model_name": str(tool_parameters.get("model") or "kling-v2-1"),
-            "prompt": prompt,
-            "n": 1,
-        }
-        if tool_parameters.get("image"):
-            body["image"] = encode_file_base64(tool_parameters["image"])
-        if tool_parameters.get("aspect_ratio"):
-            body["aspect_ratio"] = str(tool_parameters["aspect_ratio"])
+        try:
+            image_bytes, _url = submit_image_and_poll(
+                self.runtime.credentials,
+                prompt=prompt,
+                model=str(tool_parameters.get("model") or "").strip() or None,
+                image=tool_parameters.get("image"),
+                aspect_ratio=str(tool_parameters.get("aspect_ratio") or "").strip() or None,
+                tool=self,
+            )
+        except SignInRequired as exc:
+            yield self.create_text_message(str(exc))
+            return
 
-        image_bytes, _url = submit_and_poll(
-            self.runtime.credentials, "images/generations", body, result_key="images"
-        )
         yield self.create_blob_message(
             blob=image_bytes,
             meta={"mime_type": "image/png", "filename": "kling_output.png"},

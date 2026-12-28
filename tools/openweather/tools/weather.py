@@ -46,7 +46,7 @@ class OpenweatherTool(Tool):
                     "error": f"failed:{response.status_code}",
                     "data": response.text,
                 }
-                yield json.dumps(error_message)
+                yield self.create_json_message(error_message)
         except Exception as e:
             yield self.create_text_message(
                 "Openweather API Key is invalid. {}".format(e)

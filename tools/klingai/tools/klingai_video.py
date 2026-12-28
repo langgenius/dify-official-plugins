@@ -5,7 +5,8 @@ from dify_plugin import Tool
 from dify_plugin.entities.tool import ToolInvokeMessage
 from dify_plugin.errors.model import InvokeError
 
-from tools._client import encode_file_base64, submit_and_poll
+from tools._client import submit_video_and_poll
+from tools.user_auth import SignInRequired
 
 
 class KlingAIVideoTool(Tool):
@@ -20,27 +21,23 @@ class KlingAIVideoTool(Tool):
         if not image and not prompt:
             raise InvokeError("Prompt is required for Text-to-Video generation.")
 
-        body: dict[str, Any] = {
-            "model_name": str(tool_parameters.get("model") or "kling-v2-6"),
-            "mode": str(tool_parameters.get("mode") or "std"),
-            "duration": str(tool_parameters.get("duration") or "5"),
-        }
-        if prompt:
-            body["prompt"] = prompt
-        if tool_parameters.get("negative_prompt"):
-            body["negative_prompt"] = str(tool_parameters["negative_prompt"]).strip()
+        try:
+            video_bytes, _url = submit_video_and_poll(
+                self.runtime.credentials,
+                prompt=prompt,
+                model=str(tool_parameters.get("model") or "").strip() or None,
+                image=image,
+                last_frame=last_frame,
+                negative_prompt=str(tool_parameters.get("negative_prompt") or "").strip() or None,
+                mode=str(tool_parameters.get("mode") or "std"),
+                duration=str(tool_parameters.get("duration") or "5"),
+                aspect_ratio=str(tool_parameters.get("aspect_ratio") or "").strip() or None,
+                tool=self,
+            )
+        except SignInRequired as exc:
+            yield self.create_text_message(str(exc))
+            return
 
-        if image:
-            endpoint = "videos/image2video"
-            body["image"] = encode_file_base64(image)
-            if last_frame:
-                body["image_tail"] = encode_file_base64(last_frame)
-        else:
-            endpoint = "videos/text2video"
-            if tool_parameters.get("aspect_ratio"):
-                body["aspect_ratio"] = str(tool_parameters["aspect_ratio"])
-
-        video_bytes, _url = submit_and_poll(self.runtime.credentials, endpoint, body, result_key="videos")
         yield self.create_blob_message(
             blob=video_bytes,
             meta={"mime_type": "video/mp4", "filename": "kling_output.mp4"},

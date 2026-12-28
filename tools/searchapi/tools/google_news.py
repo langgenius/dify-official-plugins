@@ -58,7 +58,7 @@ class SearchAPI:
             return res["error"]
         toret = ""
         if type == "text":
-            if "organic_results" in res and "snippet" in res["organic_results"][0]:
+            if res.get("organic_results") and "snippet" in res["organic_results"][0]:
                 for item in res["organic_results"]:
                     toret += (
                         "content: "
@@ -68,7 +68,7 @@ class SearchAPI:
                         + item["link"]
                         + "\n"
                     )
-            if "top_stories" in res and "title" in res["top_stories"][0]:
+            if res.get("top_stories") and "title" in res["top_stories"][0]:
                 for item in res["top_stories"]:
                     toret += (
                         "title: "
@@ -81,10 +81,10 @@ class SearchAPI:
             if toret == "":
                 toret = "No good search result found"
         elif type == "link":
-            if "organic_results" in res and "title" in res["organic_results"][0]:
+            if res.get("organic_results") and "title" in res["organic_results"][0]:
                 for item in res["organic_results"]:
                     toret += f"[{item['title']}]({item['link']})\n"
-            elif "top_stories" in res and "title" in res["top_stories"][0]:
+            elif res.get("top_stories") and "title" in res["top_stories"][0]:
                 for item in res["top_stories"]:
                     toret += f"[{item['title']}]({item['link']})\n"
             else:

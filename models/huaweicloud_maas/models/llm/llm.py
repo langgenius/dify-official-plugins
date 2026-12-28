@@ -19,11 +19,6 @@ class HuaweiCloudMaasLargeLanguageModel(OAICompatLargeLanguageModel):
     _THINKING_PATH_VLLM = "chat_template_kwargs.enable_thinking.true"
     _THINK_PATTERN = re.compile(r"<think>(.*?)</think>", re.DOTALL | re.IGNORECASE)
 
-    # The public v2 Chat API uses a boolean inside chat_template_kwargs.
-    _V2_THINKING_MODELS = frozenset(
-        {"openpangu-2.1-pro", "glm-5.2", "glm.5.2-arkts-spark", "deepseek-v4.1-flash-1017"}
-    )
-
     # Custom deployments can still use IDs retired from the public preset catalog.
     thinking_mapping = {
         "qwen3-32b": _THINKING_PATH_VLLM,
@@ -62,15 +57,8 @@ class HuaweiCloudMaasLargeLanguageModel(OAICompatLargeLanguageModel):
         enable_thinking = model_parameters.pop("enable_thinking", None)
         if model in self._ALWAYS_THINKING_MODELS:
             self._apply_reasoning_effort(model_parameters)
-        elif (
-            enable_thinking is not None
-            and model in self._V2_THINKING_MODELS
-            and credentials["endpoint_url"].rstrip("/") == self._BASE_URL_V2
-        ):
-            model_parameters.setdefault("chat_template_kwargs", {})["thinking"] = bool(
-                enable_thinking
-            )
         elif enable_thinking is not None:
+            # MaaS Standard API V2 uses thinking.type for all switchable presets.
             path = HuaweiCloudMaasLargeLanguageModel.thinking_mapping.get(
                 model, HuaweiCloudMaasLargeLanguageModel._THINKING_PATH_XDS
             ).split(".")

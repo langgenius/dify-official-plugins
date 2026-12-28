@@ -136,10 +136,11 @@ def test_introductory_flash_models_share_one_rate_card():
 
 def test_latest_models_are_first_in_display_order():
     position = yaml.safe_load((LLM_SCHEMA_DIR / "_position.yaml").read_text())
-    assert position[:6] == [
+    assert position[:7] == [
         "gemini-4-carbon",
         "gemini-4-neon",
         "gemini-4-hydrogen",
+        "gemini-helium",
         "gemini-3.8-flash",
         "gemini-3.6-flash",
         "gemini-3.5-flash-lite",
@@ -156,6 +157,7 @@ def test_latest_models_are_first_in_display_order():
         ("gemini-4-carbon", "Medium", "4.00", "20.00"),
         ("gemini-4-hydrogen", "High", "1.50", "7.50"),
         ("gemini-4-neon", "High", "3.00", "15.00"),
+        ("gemini-helium", "High", "1.50", "7.50"),
     ],
 )
 def test_gemini4_context_output_limits_and_pricing(
@@ -169,9 +171,13 @@ def test_gemini4_context_output_limits_and_pricing(
     assert rules["max_output_tokens"].default == 65_536
     assert rules["max_output_tokens"].max == 1_048_576
     assert rules["thinking_level"].default == thinking
-    assert rules["thinking_level"].options == ["Low", "Medium", "High"] + (
+    expected_options = ["Low", "Medium", "High"] + (
         ["Xhigh"] if thinking == "High" else []
     )
+    if model == "gemini-helium":
+        # Helium adds a Minimal level (hydrogen/carbon/neon do not offer it).
+        expected_options = ["Minimal", *expected_options]
+    assert rules["thinking_level"].options == expected_options
     assert (
         not {"temperature", "top_p", "top_k", "thinking_budget", "thinking_mode"}
         & rules.keys()

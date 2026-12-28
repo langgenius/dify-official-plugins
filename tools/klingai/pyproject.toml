@@ -1,7 +1,7 @@
 [project]
 name = "klingai"
-version = "0.0.1"
-description = "Kling AI video and image generation plugin for Dify"
+version = "0.0.2"
+description = "Kling AI video and image generation plugin for Dify (OAuth 2.1 PKCE MCP + OpenAPI Key)"
 readme = "README.md"
 authors = [
     { name = "Kling AI", email = "chenweibiao@kling.ai" }
@@ -22,4 +22,4 @@ requires = ["hatchling>=1.27,<2"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-only-include = ["main.py", "manifest.yaml", "_assets", "provider", "tools"]
+only-include = ["main.py", "manifest.yaml", "_assets", "endpoints", "group", "provider", "tools"]

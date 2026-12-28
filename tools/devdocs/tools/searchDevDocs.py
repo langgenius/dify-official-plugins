@@ -32,7 +32,7 @@ class SearchDevDocsTool(Tool):
              which can be a single message or a list of messages.
         """
         doc = tool_parameters.get("doc", "")
-        topic = tool_parameters.get("topic", "")
+        topic = (tool_parameters.get("topic") or "").partition("#")[0]
         if not doc:
             yield self.create_text_message("Please provide the documentation name.")
             return

@@ -31,11 +31,11 @@ class GeocoderTool(Tool):
         params = {"keyWord": keyword}
         try:
             response = requests.get(
-                base_url
-                + "?ds="
-                + json.dumps(params, ensure_ascii=False)
-                + "&tk="
-                + tk,
+                base_url,
+                params={
+                    "ds": json.dumps(params, ensure_ascii=False),
+                    "tk": tk,
+                },
                 timeout=10,
             )
             response.raise_for_status()

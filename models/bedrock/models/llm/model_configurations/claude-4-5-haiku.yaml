@@ -1,0 +1,19 @@
+model: claude-4-5-haiku
+label:
+  en_US: Claude 4.5 Haiku
+icon: icon.svg
+model_type: llm
+features:
+  - agent-thought
+  - vision
+  - tool-call
+  - stream-tool-call
+  - document
+model_properties:
+  mode: chat
+  context_size: 200000
+pricing:
+  input: '0.001'
+  output: '0.005'
+  unit: '0.001'
+  currency: USD
