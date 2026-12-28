@@ -1,6 +1,6 @@
 # Kie AI Plugin for Dify
 
-Official [Kie AI](https://kie.ai/) multimodal generation tools for Dify workflows and agents, powered by Kie AI's unified asynchronous task API (`POST /api/v1/jobs/createTask` and `GET /api/v1/jobs/recordInfo`).
+[Kie AI](https://kie.ai/) multimodal generation tools for Dify workflows and agents, powered by Kie AI's unified asynchronous task API (`POST /api/v1/jobs/createTask` and `GET /api/v1/jobs/recordInfo`).
 
 ## Tools Included
 
