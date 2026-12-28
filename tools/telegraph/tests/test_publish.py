@@ -26,6 +26,13 @@ class TelegraphPublishTests(unittest.TestCase):
         self.assertEqual(messages[0].message.text, url)
 
     @patch("tools.telegraph.TelegraphAPI")
+    def test_blank_token_never_creates_an_account(self, client):
+        tool = TelegraphTool.from_credentials({"telegraph_access_token": " "})
+        (message,) = tool.invoke(self.params)
+        client.assert_not_called()
+        self.assertEqual(message.type, ToolInvokeMessage.MessageType.TEXT)
+
+    @patch("tools.telegraph.TelegraphAPI")
     def test_publish_failure_returns_one_error_without_retry(self, client):
         publish = client.return_value.create_page_md
         publish.side_effect = RuntimeError("Service unavailable")
