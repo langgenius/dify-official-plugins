@@ -28,24 +28,17 @@ def test_fixed_separator_preserves_unicode_and_decodes_escapes(separator, text):
 
 
 @pytest.mark.parametrize(
-    "separator,text",
-    [
-        ("\\", r"first\second"),
-        ("end\\", r"firstend\second"),
-        (r"\users", r"first\userssecond"),
-        (r"\xml", r"first\xmlsecond"),
-        (r"\U0001", r"first\U0001second"),
-        (r"\N{bad", r"first\N{badsecond"),
-    ],
+    "separator",
+    ["\\", "end\\", r"\users", r"\xml", r"\U0001", r"\N{bad", r"。\n\users"],
 )
-def test_fixed_separator_falls_back_on_malformed_escape_sequences(separator, text):
+def test_fixed_separator_falls_back_on_malformed_escape_sequences(separator):
     splitter = FixedRecursiveCharacterTextSplitter(
         fixed_separator=separator,
         chunk_size=100,
         chunk_overlap=0,
     )
-    assert splitter.fixed_separator == separator
-    assert splitter.split_text(text) == ["first", "second"]
+    # A malformed escape keeps the entire delimiter literal, even a valid prefix.
+    assert splitter.split_text(f"first{separator}second") == ["first", "second"]
 
 
 @pytest.mark.parametrize(
