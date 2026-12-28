@@ -87,6 +87,16 @@ class ExecuteCodeTool(Tool):
                 )
                 return
             time.sleep(POLL_INTERVAL_SECONDS)
+        elapsed = f"{result['time']} seconds" if result.get("time") is not None else "N/A"
+        memory = f"{result['memory']} KB" if result.get("memory") is not None else "N/A"
         yield self.create_text_message(
-            text=f"stdout: {result.get('stdout', '')}\nstderr: {result.get('stderr', '')}\ncompile_output: {result.get('compile_output', '')}\nmessage: {result.get('message', '')}\nstatus: {result['status']['description']}\ntime: {result.get('time', '')} seconds\nmemory: {result.get('memory', '')} bytes"
+            text=(
+                f"stdout: {result.get('stdout', '')}\n"
+                f"stderr: {result.get('stderr', '')}\n"
+                f"compile_output: {result.get('compile_output', '')}\n"
+                f"message: {result.get('message', '')}\n"
+                f"status: {result['status']['description']}\n"
+                f"time: {elapsed}\n"
+                f"memory: {memory}"
+            )
         )
