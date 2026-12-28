@@ -1,7 +1,9 @@
-from collections.abc import Generator
-from typing import Any
-import sqlite3
 import os
+import sqlite3
+from collections.abc import Generator
+from contextlib import closing
+from typing import Any
+
 from dify_plugin import Tool
 from dify_plugin.entities.tool import ToolInvokeMessage
 
@@ -54,36 +56,35 @@ class SelectSQLTool(Tool):
             yield self.create_json_message({"status": "error", "error": msg})
             return
         try:
-            with sqlite3.connect(database_path) as conn:
-                cursor = conn.execute(select_sql)
-                rows = cursor.fetchall()
+            with (
+                closing(sqlite3.connect(database_path)) as conn,
+                closing(conn.execute(select_sql)) as cursor,
+            ):
                 columns = _unique_column_names([desc[0] for desc in cursor.description or []])
-                row_count = len(rows)
-                # Try to extract table name (simple approach)
-                table_name = "unknown"
-                parts = select_sql.split()
-                if "from" in [p.lower() for p in parts]:
-                    idx = [p.lower() for p in parts].index("from")
-                    if len(parts) > idx + 1:
-                        table_name = parts[idx + 1]
-                # Format rows as list of dictionaries (standard SQL JSON output)
-                formatted_rows = [dict(zip(columns, row)) for row in rows]
+                rows = [dict(zip(columns, row, strict=True)) for row in cursor]
 
-                # Standard SQL database JSON output format
-                sql_result = {
-                    "query": select_sql,
-                    "table": table_name,
-                    "columns": columns,
-                    "data": formatted_rows,
-                    "row_count": row_count,
-                    "status": "success"
-                }
-                
-                # Text message with standard SQL output format
-                text_output = f"Table: {table_name}\nColumns: {', '.join(columns)}\nRows: {row_count}\nData: {formatted_rows}"
-                
-                yield self.create_text_message(text_output)
-                yield self.create_json_message(sql_result)
+            # Keep the existing best-effort table label for the summary.
+            table_name = "unknown"
+            parts = select_sql.split()
+            for index, word in enumerate(parts[:-1]):
+                if word.lower() == "from":
+                    table_name = parts[index + 1]
+                    break
+
+            sql_result = {
+                "query": select_sql,
+                "table": table_name,
+                "columns": columns,
+                "data": rows,
+                "row_count": len(rows),
+                "status": "success",
+            }
+            text_output = (
+                f"Table: {table_name}\nColumns: {', '.join(columns)}\n"
+                f"Rows: {len(rows)}\nData: {rows}"
+            )
+            yield self.create_text_message(text_output)
+            yield self.create_json_message(sql_result)
         except sqlite3.OperationalError as e:
             msg = f"SQL error: {e}"
             yield self.create_text_message(msg)
@@ -91,4 +92,4 @@ class SelectSQLTool(Tool):
         except Exception as e:
             msg = f"Failed to execute select operation: {e}"
             yield self.create_text_message(msg)
-            yield self.create_json_message({"status": "error", "error": str(e)}) 
+            yield self.create_json_message({"status": "error", "error": str(e)})
