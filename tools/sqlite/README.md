@@ -54,6 +54,11 @@ SELECT * FROM users WHERE name = 'Alice'
 SELECT name, COUNT(*) as count FROM users GROUP BY name
 ```
 
+The first occurrence of a column name keeps its original key.
+For example, selecting `users.id, orders.id` returns `id` and `id_2` in both the column list and row data.
+Numeric suffixes skip names already used by the query.
+If a workflow previously read the order ID from `id`, use an explicit alias such as `orders.id AS order_id` and read `order_id`.
+
 ### 3. Insert Rows (SQL)
 Inserts data using SQL INSERT statements.
 
