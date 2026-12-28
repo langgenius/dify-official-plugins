@@ -285,6 +285,12 @@ Add the **SoMark > SoMark Usage** tool to see the remaining pages and the pages 
 | SoMark is busy (rate limit) / SoMark 当前繁忙 | Retry later or lower the workflow concurrency. / 稍后重试或降低工作流并发。 |
 | The OXR Free API does not take … / OXR Free API 不支持… | Use a supported file within 10 MB / 20 pages, or switch to the SoMark API. / 换用限制内的文件，或改用 SoMark API。 |
 
+## Privacy / 隐私
+
+This plugin sends the file you parse, the options you choose and your credential to the SoMark service selected in the plugin settings, and to no one else. See the plugin's [privacy policy](https://github.com/langgenius/dify-official-plugins/blob/main/tools/somark/PRIVACY.md), and the SoMark policy of the site you use: [China site](https://docs.somark.cn/privacy-policy) | [International site](https://somark.ai/privacy-policy).
+
+本插件只把待解析的文件、所选参数和凭据发送到你在插件配置里选择的 SoMark 服务，不会发给其他任何一方。详见插件的[隐私政策](https://github.com/langgenius/dify-official-plugins/blob/main/tools/somark/PRIVACY.md)，以及所用站点的 SoMark 隐私政策：[国内站](https://docs.somark.cn/privacy-policy) | [国外站](https://somark.ai/privacy-policy)。
+
 ## Credits / 致谢
 
 This plugin interacts with the [SoMark](https://somark.ai).

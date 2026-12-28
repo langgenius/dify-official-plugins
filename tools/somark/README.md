@@ -179,4 +179,4 @@ Add the **SoMark > SoMark Usage** tool to see the remaining pages of the account
 Add the SoMark tools to an agent or workflow, fill in the required inputs, and run the node to call the upstream service.
 
 ## Privacy
-This plugin sends the inputs required by the selected operation to the upstream service. Review the upstream service's privacy policy before use.
+This plugin sends the file you parse, the options you choose and your credential to the SoMark service selected in the plugin settings, and to no one else. See the plugin's [privacy policy](https://github.com/langgenius/dify-official-plugins/blob/main/tools/somark/PRIVACY.md), and the SoMark policy of the site you use: [China site](https://docs.somark.cn/privacy-policy) | [International site](https://somark.ai/privacy-policy).
