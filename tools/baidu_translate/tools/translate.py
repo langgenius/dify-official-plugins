@@ -49,12 +49,9 @@ class BaiduTranslateTool(Tool, BaiduTranslateToolBase):
                 BAIDU_TRANSLATE_URL, params=params, headers=headers
             )
             result = response.json()
-            if "trans_result" in result:
-                result_text = result["trans_result"][0]["dst"]
-            else:
-                result_text = f"{result['error_code']}: {result['error_msg']}"
-            yield self.create_text_message(str(result_text))
         except requests.RequestException as e:
             raise ValueError(f"Translation service error: {e}")
         except Exception:
             raise ValueError("Translation service error, please check the network")
+
+        yield self.create_text_message(self._translation_text(result))
