@@ -31,6 +31,7 @@ class HuaweiCloudMaasLargeLanguageModel(OAICompatLargeLanguageModel):
         "deepseek-v4-flash": _THINKING_PATH_XDS,
         "deepseek-v4.1-flash": _THINKING_PATH_XDS,
         "deepseek-v4.1-flash-1017": _THINKING_PATH_XDS,
+        "deepseek-v4.1-flash-1214": _THINKING_PATH_XDS,
         "openpangu-2.0-flash": _THINKING_PATH_XDS,
         "openpangu-2.0-pro": _THINKING_PATH_XDS,
     }

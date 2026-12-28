@@ -19,6 +19,7 @@ from provider.maas import HuaweiCloudMaasProvider
 LLM_DIR = Path(__file__).resolve().parents[1] / "models" / "llm"
 PANGU = "openpangu-2.1-pro"
 DEEPSEEK = "deepseek-v4.1-flash-1017"
+DEEPSEEK_1214 = "deepseek-v4.1-flash-1214"
 RETIRED_PRESETS = (
     "openpangu-2.0-flash",
     "openpangu-2.0-pro",
@@ -26,7 +27,7 @@ RETIRED_PRESETS = (
     "deepseek-v4-flash",
     "glm-5.1",
 )
-SWITCHABLE = (PANGU, DEEPSEEK, "glm-5.2", "glm.5.2-arkts-spark")
+SWITCHABLE = (PANGU, DEEPSEEK, DEEPSEEK_1214, "glm-5.2", "glm.5.2-arkts-spark")
 PUBLIC_V2 = "https://api.modelarts-maas.com/v2"
 CUSTOM = "https://example.invalid/v2"
 
@@ -159,7 +160,7 @@ class TestMaaS(TestCase):
                     self.invoke(model, {"reasoning_effort": "none"})
 
     def test_documented_token_limits(self):
-        for model, limit in ((DEEPSEEK, 393216), ("glm-5.3", 131072)):
+        for model, limit in ((DEEPSEEK, 393216), (DEEPSEEK_1214, 393216), ("glm-5.3", 131072)):
             with self.subTest(model=model):
                 schema = yaml.safe_load((LLM_DIR / f"{model}.yaml").read_text())
                 self.assertEqual(schema["model_properties"]["context_size"], 1000000)
