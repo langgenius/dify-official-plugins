@@ -6,6 +6,18 @@ After installation, you need to get API keys from [Alibaba Cloud](https://bailia
 
 ![](_assets/tongyi_latest.png)
 
+## Adding a custom model
+
+In **Model Provider → Tongyi → Add Model**, choose the model type and enter the exact model ID.
+Use the API key and API Host for the same Model Studio workspace.
+After saving, choose the model in **Default Model Settings**.
+For text embedding and rerank, enter the context size as a positive integer.
+
+- **Text-to-speech** supports Qwen-Audio 3.0 and 3.1 Plus and Flash, such as `qwen-audio-3.1-tts-plus`. Choose a [voice supported by the model](https://help.aliyun.com/zh/model-studio/qwen-audio-tts-voice-list).
+- **Speech-to-text** uses [synchronous recognition](https://help.aliyun.com/zh/model-studio/qwen-audio-asr-http-api) for `qwen-audio-3.0-asr-flash` and `qwen-audio-3.1-asr-flash`. The plugin limits these recordings to 7 MiB before Base64 encoding. The corresponding [`-filetrans` models](https://help.aliyun.com/zh/model-studio/qwen-audio-asr-filetrans-http-api) upload the recording to temporary DashScope storage and wait for transcription.
+
+Saving a speech model makes a short synthesis or recognition request that may incur charges.
+
 ## Structured output
 
 JSON Schema is available in the model settings for Qwen3.7 Max/Plus/Flash (including the registered snapshots), Qwen3.8 Max/Flash, DeepSeek V4.1 Flash/1017, and DeepSeek V4 Pro.

@@ -1,18 +1,39 @@
 import base64
 import logging
-from decimal import Decimal
-import time
 import os
-import yaml
+import time
+from decimal import Decimal
 from typing import Optional
+
 import dashscope
 import numpy as np
 import requests
-from dify_plugin.entities.model import EmbeddingInputType, PriceType
-from dify_plugin.entities.model.text_embedding import EmbeddingUsage, MultiModalContent, MultiModalContentType, MultiModalEmbeddingResult, TextEmbeddingResult
+import yaml
+from dify_plugin.entities.model import (
+    AIModelEntity,
+    EmbeddingInputType,
+    ModelPropertyKey,
+    ModelType,
+    PriceType,
+)
+from dify_plugin.entities.model.text_embedding import (
+    EmbeddingUsage,
+    MultiModalContent,
+    MultiModalContentType,
+    MultiModalEmbeddingResult,
+    TextEmbeddingResult,
+)
 from dify_plugin.errors.model import CredentialsValidateFailedError
 from dify_plugin.interfaces.model.text_embedding_model import TextEmbeddingModel
-from models._common import _CommonTongyi, get_http_base_address
+
+from models._common import (
+    _CommonTongyi,
+    custom_context_size,
+    custom_model_schema,
+    get_http_base_address,
+    raise_for_dashscope_error,
+)
+
 from ..constant import BURY_POINT_HEADER
 
 vision_models = dict()
@@ -61,10 +82,30 @@ def _call_with_retry(call, payload):
             time.sleep(backoff)
 
 
+def _request_embedding(call, payload):
+    response = _call_with_retry(call, payload)
+    if response.status_code == 429:
+        logger.warning("Tongyi embedding rate limit reached, retrying in 10s")
+        time.sleep(10)
+        response = _call_with_retry(call, payload)
+    raise_for_dashscope_error(response)
+    return response
+
+
 class TongyiTextEmbeddingModel(_CommonTongyi, TextEmbeddingModel):
     """
     Model class for Tongyi text embedding model.
     """
+
+    def get_customizable_model_schema(self, model: str, credentials: dict) -> AIModelEntity:
+        return custom_model_schema(
+            model,
+            ModelType.TEXT_EMBEDDING,
+            {
+                ModelPropertyKey.CONTEXT_SIZE: custom_context_size(credentials, 8192),
+                ModelPropertyKey.MAX_CHUNKS: 10,
+            },
+        )
 
     def _invoke(
         self,
@@ -151,6 +192,7 @@ class TongyiTextEmbeddingModel(_CommonTongyi, TextEmbeddingModel):
         :param credentials: model credentials
         :return:
         """
+        custom_context_size(credentials, 8192, validate=True)
         try:
             credentials_kwargs = self._to_credential_kwargs(credentials)
             http_base_address = get_http_base_address(credentials)
@@ -218,14 +260,7 @@ class TongyiTextEmbeddingModel(_CommonTongyi, TextEmbeddingModel):
                 )
 
         for text in texts:
-            # First attempt
-            response = _call_with_retry(call_embedding_api, text)
-            # Handle rate limit error (429), which arrives as a response object
-            if hasattr(response, 'status_code') and response.status_code == 429:
-                logger.warning("Rate limit exceeded (429). Response: %s", response)
-                time.sleep(10)
-                # Retry once after sleeping
-                response = _call_with_retry(call_embedding_api, text)
+            response = _request_embedding(call_embedding_api, text)
             
             # Process response
             if hasattr(response, 'output') and response.output and "embeddings" in response.output and response.output["embeddings"]:
@@ -420,14 +455,7 @@ class TongyiTextEmbeddingModel(_CommonTongyi, TextEmbeddingModel):
                 }
             else:
                 raise ValueError(f"Unsupported content type: {document.content_type}")
-            response = _call_with_retry(call_embedding_api, input)
-
-            # Handle rate limit error (429), which arrives as a response object
-            if hasattr(response, 'status_code') and response.status_code == 429:
-                logger.warning("Rate limit exceeded (429). Response: %s", response)
-                time.sleep(10)
-                # Retry once after sleeping
-                response = _call_with_retry(call_embedding_api, input)
+            response = _request_embedding(call_embedding_api, input)
             
             # Process response
             if hasattr(response, 'output') and response.output and "embeddings" in response.output and response.output["embeddings"]:
