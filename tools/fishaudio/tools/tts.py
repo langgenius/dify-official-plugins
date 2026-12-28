@@ -18,7 +18,7 @@ class Fishaudio(Tool):
 
         audio_format = tool_parameters.get("format", "wav")
         latency = tool_parameters.get("latency", "normal")
-        model = tool_parameters.get("model", "speech-1.5")
+        model = tool_parameters.get("model", "s3-pro")
         speed = tool_parameters.get("speed", 1.0)
         volume = tool_parameters.get("volume", 0)
         try:

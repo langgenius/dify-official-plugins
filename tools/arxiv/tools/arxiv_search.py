@@ -80,7 +80,7 @@ class ArxivAPIWrapper(BaseModel):
         except self.arxiv_http_error as ex:
             return f"Arxiv exception: {ex}"
         docs = [
-            f"Published: {result.updated.date()}\n"
+            f"Published: {result.published.date()}\n"
             f"Title: {result.title}\n"
             f"Authors: {', '.join(a.name for a in result.authors)}\n"
             f"Summary: {result.summary}"

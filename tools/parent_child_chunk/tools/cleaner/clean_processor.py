@@ -2,6 +2,16 @@ import re
 
 from tools.entities.entities import Rule
 
+# As in General Chunker, allow a bracketed label, parentheses in the URL and a title.
+_MARKDOWN_IMAGE = (
+    r"!\[(?:[^\[\]\\\r\n]++|\\.|\[[^\[\]\r\n]*\])*+\]"
+    r"\(https?://(?:[^\s()\\]++|\\\S|\([^\s()]*\))++"
+    r"""(?:[ \t]+(?:"[^"\n]*"|'[^'\n]*'))?\)"""
+)
+# Stop a plain URL before an adjacent image.
+_PLAIN_URL = r"https?://(?:[^\s)!]++|!(?!\[))++"
+_LINKS = re.compile(rf"(?P<image>{_MARKDOWN_IMAGE})|{_PLAIN_URL}")
+
 
 class CleanProcessor:
     @classmethod
@@ -26,26 +36,8 @@ class CleanProcessor:
             # Match once per run of local-part characters and keep an opening ¿.
             text = re.sub(rf"(?<!{local})(¿?)(?:{local}+{domain})+", r"\1", text)
 
-            # Remove URL but keep Markdown image URLs
-            # First, temporarily replace Markdown image URLs with a placeholder
-            markdown_image_pattern = r"!\[.*?\]\((https?://[^\s)]+)\)"
-            placeholders: list[str] = []
-
-            def replace_with_placeholder(match, placeholders=placeholders):
-                url = match.group(1)
-                placeholder = f"__MARKDOWN_IMAGE_URL_{len(placeholders)}__"
-                placeholders.append(url)
-                return f"![image]({placeholder})"
-
-            text = re.sub(markdown_image_pattern, replace_with_placeholder, text)
-
-            # Now remove all remaining URLs
-            url_pattern = r"https?://[^\s)]+"
-            text = re.sub(url_pattern, "", text)
-
-            # Finally, restore the Markdown image URLs
-            for i, url in enumerate(placeholders):
-                text = text.replace(f"__MARKDOWN_IMAGE_URL_{i}__", url)
+            # Keep the entire image after email cleanup. Plain URLs have no image group.
+            text = _LINKS.sub(r"\g<image>", text)
 
         if rules.remove_extra_spaces:
             # Also collapse whitespace left by removed URLs and emails.

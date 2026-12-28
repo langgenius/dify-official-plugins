@@ -156,7 +156,7 @@ parameter_rules:
     use_template: json_schema
 # https://ai.google.dev/gemini-api/docs/pricing#gemini-3.6-flash
 pricing:
-  input: '0.75'
-  output: '3.75'
+  input: '0.825'
+  output: '4.125'
   unit: '0.000001'
   currency: USD

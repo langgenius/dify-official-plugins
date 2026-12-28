@@ -31,11 +31,11 @@ class PoiSearchTool(Tool):
 
         try:
             geo_response = requests.get(
-                geocoder_base_url
-                + "?ds="
-                + json.dumps({"keyWord": keyword}, ensure_ascii=False)
-                + "&tk="
-                + tk,
+                geocoder_base_url,
+                params={
+                    "ds": json.dumps({"keyWord": keyword}, ensure_ascii=False),
+                    "tk": tk,
+                },
                 timeout=10,
             )
             geo_response.raise_for_status()

@@ -33,33 +33,29 @@ class SerplyApi:
 
     @staticmethod
     def parse_results(res: dict) -> str:
-        """Process response from Serply News Search."""
+        """Process response from Serply Scholar Search."""
         articles = res.get("articles", [])
         if not articles:
             raise ValueError(f"Got error from Serply: {res}")
-        string = []
+        records = []
         for article in articles:
-            try:
-                if "doc" in article:
-                    link = article["doc"]["link"]
-                else:
-                    link = article["link"]
-                authors = [author["name"] for author in article["author"]["authors"]]
-                string.append(
-                    "\n".join(
-                        [
-                            f"Title: {article['title']}",
-                            f"Link: {link}",
-                            f"Description: {article['description']}",
-                            f"Cite: {article['cite']}",
-                            f"Authors: {', '.join(authors)}",
-                            "---",
-                        ]
-                    )
-                )
-            except KeyError:
+            title = article.get("title")
+            link = (article.get("doc") or {}).get("link") or article.get("link")
+            if not title or not link:
                 continue
-        content = "\n".join(string)
+
+            lines = [f"Title: {title}", f"Link: {link}"]
+            if article.get("description"):
+                lines.append(f"Description: {article['description']}")
+            if article.get("cite") is not None:
+                lines.append(f"Cite: {article['cite']}")
+            authors = (article.get("author") or {}).get("authors") or []
+            names = [a["name"] for a in authors if isinstance(a, dict) and a.get("name")]
+            if names:
+                lines.append(f"Authors: {', '.join(names)}")
+            lines.append("---")
+            records.append("\n".join(lines))
+        content = "\n".join(records)
         return f"\nScholar results:\n {content}\n"
 
 

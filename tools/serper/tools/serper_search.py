@@ -31,11 +31,16 @@ class SerperSearchTool(Tool):
             yield self.create_text_message("Serper.dev API key is required.")
             return
 
+        query = tool_parameters.get("query")
+        if not isinstance(query, str) or not query.strip():
+            yield self.create_text_message("Please input a search query")
+            return
+
         base_url = self.runtime.credentials.get("base_url")
         if not base_url:
             base_url = SERPER_API_URL
 
-        params = {"q": tool_parameters["query"], "gl": "us", "hl": "en"}
+        params = {"q": query, "gl": "us", "hl": "en"}
         headers = {"X-API-KEY": serperapi_api_key, "Content-Type": "application/json"}
         try:
             response = requests.get(

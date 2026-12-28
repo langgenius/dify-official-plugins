@@ -13,7 +13,7 @@ from tools.splitter.fixed_text_splitter import FixedRecursiveCharacterTextSplitt
     ],
 )
 def test_fixed_separator_preserves_unicode_and_decodes_escapes(separator, text):
-    splitter = FixedRecursiveCharacterTextSplitter.from_encoder(
+    splitter = FixedRecursiveCharacterTextSplitter(
         fixed_separator=separator,
         chunk_size=100,
         chunk_overlap=0,
@@ -31,7 +31,7 @@ def test_fixed_separator_preserves_unicode_and_decodes_escapes(separator, text):
     ],
 )
 def test_consecutive_separators_do_not_produce_empty_chunks(separator, text, expected):
-    splitter = FixedRecursiveCharacterTextSplitter.from_encoder(
+    splitter = FixedRecursiveCharacterTextSplitter(
         fixed_separator=separator,
         chunk_size=100,
         chunk_overlap=0,

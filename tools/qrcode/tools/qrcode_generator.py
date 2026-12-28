@@ -47,7 +47,7 @@ class QRCodeGeneratorTool(Tool):
 
         output_filename: Optional[str] = tool_parameters.get("output_filename")
         if output_filename and not output_filename.lower().endswith(".png"):
-            final_output_filename = f"output_filename.png"
+            final_output_filename = f"{output_filename}.png"
         else:
             final_output_filename = output_filename
 

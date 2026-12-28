@@ -25,12 +25,6 @@ class YahooFinanceNewsTool(Tool):
 
     def run(self, ticker: str) -> Generator[ToolInvokeMessage, None, None]:
         company = yfinance.Ticker(ticker)
-        try:
-            if company.isin is None:
-                yield self.create_text_message(f"Company ticker {ticker} not found.")
-        except (HTTPError, ReadTimeout, ConnectionError):
-            yield self.create_text_message(f"Company ticker {ticker} not found.")
-        
         news_items = []
         try:
             # Extract news items that are STORY type

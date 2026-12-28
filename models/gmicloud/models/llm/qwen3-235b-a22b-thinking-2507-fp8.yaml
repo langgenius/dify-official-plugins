@@ -31,7 +31,7 @@ parameter_rules:
   - name: response_format
     use_template: response_format
 pricing:
-  input: '0.6'
-  output: '3.0'
+  input: '0.35'
+  output: '4.20'
   unit: '0.000001'
   currency: USD
