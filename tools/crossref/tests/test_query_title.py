@@ -1,3 +1,4 @@
+import json
 import unittest
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
@@ -7,16 +8,18 @@ from requests import Response
 from tools.query_title import CrossRefQueryTitleAPI, CrossRefQueryTitleTool
 
 
+def page(items, interval="1s"):
+    response = Response()
+    response.status_code = 200
+    response.headers.update({"x-rate-limit-limit": "1", "x-rate-limit-interval": interval})
+    response._content = json.dumps({"status": "ok", "message": {"items": items}}).encode()
+    return response
+
+
 class TitleQueryTests(unittest.TestCase):
     @patch("requests.Session.send")
     def test_title_and_contact_round_trip_as_separate_parameters(self, send):
-        response = Response()
-        response.status_code = 200
-        response.headers.update(
-            {"x-ratelimit-limit": "50", "x-ratelimit-interval": "1s"}
-        )
-        response._content = b'{"status":"ok","message":{"items":[]}}'
-        send.return_value = response
+        send.return_value = page([])
         contact = "reader+papers@example.org"
         api = CrossRefQueryTitleAPI(contact)
 
@@ -37,43 +40,59 @@ class TitleQueryTests(unittest.TestCase):
                     },
                 )
 
-    @patch.object(CrossRefQueryTitleAPI, "query", return_value=[])
-    def test_tool_uses_configured_limit(self, query):
+    @patch("tools.query_title.time.sleep")
+    @patch("requests.Session.send")
+    def test_sdk_fuzzy_search_honors_the_limit(self, send, sleep):
         tool = CrossRefQueryTitleTool.from_credentials({"mailto": "reader@example.org"})
-        for params, expected in [({}, 50), ({"limit": 7}, 7), ({"limit": 0}, 0)]:
-            with self.subTest(params=params):
-                list(tool.invoke({"query": "Title", **params}))
-                self.assertEqual(query.call_args.args[1], expected)
+
+        def get_page(request, **kwargs):
+            params = parse_qs(urlsplit(request.url).query)
+            start, size = int(params["offset"][0]), int(params["rows"][0])
+            return page([{"index": i} for i in range(start, start + size)])
+
+        send.side_effect = get_page
+        for options, expected in [
+            ({}, 50),
+            ({"limit": None}, 50),
+            ({"limit": ""}, 50),
+            ({"limit": 0}, 0),
+            ({"limit": 7}, 7),
+            ({"limit": 51}, 51),
+            ({"limit": 100}, 100),
+            ({"limit": 1001}, 1000),
+        ]:
+            with self.subTest(options=options):
+                send.reset_mock()
+                params = {"query": "Title", "fuzzy_query": True, **options}
+                messages = list(tool.invoke(params))
+                self.assertEqual(
+                    [m.message.json_object["index"] for m in messages], list(range(expected))
+                )
+                self.assertEqual(send.call_count, (expected + 49) // 50)
 
     @patch("tools.query_title.time.sleep")
-    def test_fuzzy_pages_stay_within_limit(self, sleep):
-        for limit in (0, 51, 100, 1001):
-            with self.subTest(limit=limit):
-                api = CrossRefQueryTitleAPI("reader@example.org")
-
-                def page(query, rows, offset=0, api=api, **kwargs):
-                    api.rate_limit = 10
-                    return list(range(offset, offset + rows))
-
-                with patch.object(api, "_query", side_effect=page) as fetch:
-                    results = api.query("Title", rows=limit, fuzzy_query=True)
-                expected = min(limit, api.max_limit)
-                self.assertEqual(results, list(range(expected)))
-                self.assertEqual(fetch.call_count, (expected + 49) // 50)
+    @patch("requests.Session.send")
+    def test_exact_search_stops_at_first_match(self, send, sleep):
+        api = CrossRefQueryTitleAPI("reader@example.org")
+        match = {"title": ["TITLE"], "DOI": "first"}
+        send.side_effect = [
+            page([{"title": ["Other"]}] * 50, interval="2s"),
+            page([{}, {"title": []}, match, {"title": ["Title"], "DOI": "second"}]),
+        ]
+        self.assertEqual(api.query("Title", rows=150), [match])
+        self.assertEqual(send.call_count, 2)
+        sleep.assert_called_once_with(2)
 
     @patch("tools.query_title.time.sleep")
-    def test_exact_search_stops_at_first_match(self, sleep):
+    @patch("requests.Session.send")
+    def test_short_page_ends_both_search_modes_without_sleep(self, send, sleep):
         api = CrossRefQueryTitleAPI("reader@example.org")
-        match = [{"title": ["Title"]}]
-        with patch.object(api, "_query", side_effect=[[], match]) as fetch:
-            self.assertEqual(api.query("Title", rows=150), match)
-        self.assertEqual(fetch.call_count, 2)
-        sleep.assert_called_once()
-
-    @patch.object(CrossRefQueryTitleAPI, "_query", return_value=[{"DOI": "example"}])
-    def test_short_fuzzy_page_ends_search(self, fetch):
-        api = CrossRefQueryTitleAPI("reader@example.org")
-        self.assertEqual(
-            api.query("Title", rows=51, fuzzy_query=True), fetch.return_value
-        )
-        fetch.assert_called_once()
+        items = [{"title": ["Other"]}]
+        send.return_value = page(items)
+        for fuzzy in (False, True):
+            with self.subTest(fuzzy=fuzzy):
+                send.reset_mock()
+                result = api.query("Title", rows=1000, fuzzy_query=fuzzy)
+                self.assertEqual(result, items if fuzzy else [])
+                send.assert_called_once()
+                sleep.assert_not_called()

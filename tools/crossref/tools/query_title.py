@@ -32,7 +32,7 @@ class CrossRefQueryTitleAPI:
     """
 
     query_url: str = "https://api.crossref.org/works"
-    rate_limit: int = 50
+    page_size: int = 50
     rate_interval: float = 1
     max_limit: int = 1000
 
@@ -46,16 +46,8 @@ class CrossRefQueryTitleAPI:
         offset: int = 0,
         sort: str = "relevance",
         order: str = "desc",
-        fuzzy_query: bool = False,
     ) -> list[dict]:
-        """
-        Query the metadata of a publication using its title.
-        :param query: the title of the publication
-        :param rows: the number of results to return
-        :param sort: the sort field
-        :param order: the sort order
-        :param fuzzy_query: whether to return all items that match the query
-        """
+        """Fetch a raw page so exact and fuzzy searches can detect the last page."""
         response = requests.get(
             self.query_url,
             params={
@@ -68,25 +60,11 @@ class CrossRefQueryTitleAPI:
             },
         )
         response.raise_for_status()
-        rate_limit = int(response.headers["x-ratelimit-limit"])
-        rate_interval = convert_time_str_to_seconds(
-            response.headers["x-ratelimit-interval"]
-        )
-        self.rate_limit = rate_limit
-        self.rate_interval = rate_interval
-        response = response.json()
-        if response["status"] != "ok":
-            return []
-        message = response["message"]
-        if fuzzy_query:
-            return message["items"]
-        else:
-            for paper in message["items"]:
-                title = paper["title"][0]
-                if title.lower() != query.lower():
-                    continue
-                return [paper]
-        return []
+        # The limit header counts requests per interval, not records per page.
+        interval = response.headers.get("x-rate-limit-interval", "1s")
+        self.rate_interval = convert_time_str_to_seconds(interval)
+        data = response.json()
+        return data["message"]["items"] if data["status"] == "ok" else []
 
     def query(
         self,
@@ -105,27 +83,21 @@ class CrossRefQueryTitleAPI:
         :param fuzzy_query: whether to return all items that match the query
         """
         rows = min(int(rows), self.max_limit)
-        # Response headers can change rate_limit between requests. Keep offsets stable.
-        page_size = self.rate_limit
         results = []
-        for offset in range(0, rows, page_size):
+        for offset in range(0, rows, self.page_size):
             if offset:
                 time.sleep(self.rate_interval)
-            size = min(page_size, rows - offset)
-            result = self._query(
-                query,
-                rows=size,
-                offset=offset,
-                sort=sort,
-                order=order,
-                fuzzy_query=fuzzy_query,
-            )
+            size = min(self.page_size, rows - offset)
+            items = self._query(query, rows=size, offset=offset, sort=sort, order=order)
             if fuzzy_query:
-                results.extend(result)
-                if len(result) < size:
-                    break
-            elif result:
-                return result
+                results.extend(items)
+            else:
+                for paper in items:
+                    titles = paper.get("title")
+                    if titles and titles[0].lower() == query.lower():
+                        return [paper]
+            if len(items) < size:
+                break
         return results
 
 
@@ -139,7 +111,9 @@ class CrossRefQueryTitleTool(Tool):
     ) -> Generator[ToolInvokeMessage, None, None]:
         query = tool_parameters.get("query")
         fuzzy_query = tool_parameters.get("fuzzy_query", False)
-        rows = tool_parameters.get("limit", 50)
+        rows = tool_parameters.get("limit")
+        if rows is None or rows == "":
+            rows = 50
         sort = tool_parameters.get("sort", "relevance")
         order = tool_parameters.get("order", "desc")
         mailto = self.runtime.credentials["mailto"]
