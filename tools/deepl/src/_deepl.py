@@ -85,7 +85,7 @@ class DeepLPlugin(BasePlugin):
     ) -> Generator:
         client = deepl.DeepLClient(self.credentials.auth_key)
         result = client.translate_text(
-            text=text, source_lang=source_lang, target_lang=target_lang
+            text=text, source_lang=source_lang or None, target_lang=target_lang
         )
         assert isinstance(result, TextResult), "Translation failed"
         yield {
