@@ -11,13 +11,15 @@ import requests
 from dashscope.api_entities import dashscope_response
 from dify_plugin.errors.model import (
     CredentialsValidateFailedError,
+    InvokeAuthorizationError,
     InvokeConnectionError,
+    InvokeRateLimitError,
     InvokeServerUnavailableError,
 )
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from models.speech2text.speech2text import TongyiSpeech2TextModel
+from models.speech2text.speech2text import TongyiSpeech2TextModel, _mono_silence_wav
 
 
 def _model() -> TongyiSpeech2TextModel:
@@ -259,6 +261,15 @@ def test_silent_audio_is_valid_but_does_not_mask_authentication_errors() -> None
         pytest.raises(CredentialsValidateFailedError, match="InvalidApiKey"),
     ):
         model.validate_credentials(name, credentials)
+
+
+def test_public_asr_reports_rate_limits():
+    response = _http_response({"request_id": "asr-id"}, status_code=429)
+    with (
+        patch("models.speech2text.speech2text.requests.post", return_value=response),
+        pytest.raises(InvokeRateLimitError, match="asr-id"),
+    ):
+        _model().invoke("qwen-audio-3.1-asr-flash", {"dashscope_api_key": "k"}, _wav_file())
 
 
 def test_invoke_fun_asr_flash_preserves_http_error() -> None:
@@ -681,7 +692,7 @@ def test_realtime_validation_distinguishes_silence_from_auth_errors(monkeypatch,
                 status_code=WEBSOCKET_ERROR_CODE, code=code, message="Task failed", request_id="req"
             )
         )
-        for code in ["NO_INPUT_AUDIO_ERROR", "InvalidApiKey"]
+        for code in ["NO_INPUT_AUDIO_ERROR", "InvalidApiKey", "InvalidApiKey", "Throttling.RateQuota"]
     ]
     name = "paraformer-realtime-8k-v2"
     creds = {"dashscope_api_key": "test-key"}
@@ -695,6 +706,10 @@ def test_realtime_validation_distinguishes_silence_from_auth_errors(monkeypatch,
         _model().validate_credentials(name, creds)
         with pytest.raises(CredentialsValidateFailedError, match="InvalidApiKey"):
             _model().validate_credentials(name, creds)
+        with pytest.raises(InvokeAuthorizationError, match="InvalidApiKey"):
+            _model().invoke(name, creds, BytesIO(_mono_silence_wav(8000)))
+        with pytest.raises(InvokeRateLimitError, match="Throttling"):
+            _model().invoke(name, creds, BytesIO(_mono_silence_wav(8000)))
 
 
 @pytest.mark.parametrize(

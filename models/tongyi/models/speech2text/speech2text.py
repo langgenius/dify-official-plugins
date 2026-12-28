@@ -28,6 +28,7 @@ from pydub import AudioSegment
 
 from models._common import (
     DashScopeError,
+    DashScopeErrorMixin,
     custom_model_schema,
     download_dashscope_result,
     get_http_base_address,
@@ -323,7 +324,7 @@ def _mono_silence_wav(sample_rate: int) -> bytes:
     return output.getvalue()
 
 
-class TongyiSpeech2TextModel(OAICompatSpeech2TextModel):
+class TongyiSpeech2TextModel(DashScopeErrorMixin, OAICompatSpeech2TextModel):
     """
     Model class for Tongyi Speech to text model.
     """

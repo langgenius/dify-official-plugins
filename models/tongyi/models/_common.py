@@ -205,7 +205,31 @@ def download_dashscope_result(
     raise error
 
 
-class _CommonTongyi:
+class DashScopeErrorMixin:
+    """Classify service errors after the model has handled cases such as silent audio."""
+
+    def _transform_invoke_error(self, error: Exception) -> InvokeError:
+        if isinstance(error, InvokeError):
+            return error
+        if isinstance(error, DashScopeError):
+            status = error.status
+            if status == 429:
+                return InvokeRateLimitError(str(error))
+            if status in (401, 403):
+                return InvokeAuthorizationError(str(error))
+            if isinstance(status, int) and 400 <= status < 500:
+                return InvokeBadRequestError(str(error))
+            if isinstance(status, int) and 500 <= status < 600:
+                return InvokeServerUnavailableError(str(error))
+            # WebSocket and asynchronous tasks can fail without an HTTP status.
+            if error.code in ("InvalidApiKey", "AccessDenied"):
+                return InvokeAuthorizationError(str(error))
+            if str(error.code).split(".", 1)[0] == "Throttling":
+                return InvokeRateLimitError(str(error))
+        return super()._transform_invoke_error(error)
+
+
+class _CommonTongyi(DashScopeErrorMixin):
     @staticmethod
     def _to_credential_kwargs(credentials: dict) -> dict:
         credentials_kwargs = {

@@ -12,7 +12,10 @@ from dashscope.api_entities.dashscope_response import (
     ReRankResponse,
 )
 from dify_plugin.entities.model import FetchFrom, ModelPropertyKey, ModelType
-from dify_plugin.errors.model import CredentialsValidateFailedError, InvokeError
+from dify_plugin.errors.model import (
+    CredentialsValidateFailedError,
+    InvokeAuthorizationError,
+)
 
 from models.rerank.rerank import GTERerankModel
 from models.speech2text.speech2text import TongyiSpeech2TextModel
@@ -126,7 +129,7 @@ def test_rerank_does_not_treat_an_invalid_key_as_an_empty_result():
     with patch.object(dashscope.TextReRank, "call", return_value=response):
         with pytest.raises(CredentialsValidateFailedError, match="InvalidApiKey"):
             model.validate_credentials("custom", credentials)
-        with pytest.raises(InvokeError, match="InvalidApiKey"):
+        with pytest.raises(InvokeAuthorizationError, match="InvalidApiKey"):
             model.invoke("custom", credentials, "query", ["doc"])
 
 

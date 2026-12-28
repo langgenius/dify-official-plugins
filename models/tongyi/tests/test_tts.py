@@ -11,7 +11,11 @@ import pytest
 import requests
 from dify_plugin.errors.model import (
     CredentialsValidateFailedError,
+    InvokeAuthorizationError,
     InvokeBadRequestError,
+    InvokeConnectionError,
+    InvokeRateLimitError,
+    InvokeServerUnavailableError,
 )
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -261,9 +265,28 @@ def test_validation_does_not_expose_signed_audio_url_on_download_failure():
     assert "Signature" not in str(exc.value)
 
 
-def test_public_tts_reports_transport_timeouts_as_connection_errors():
-    from dify_plugin.errors.model import InvokeConnectionError
+@pytest.mark.parametrize(
+    ("status", "code", "expected"),
+    [
+        (400, "InvalidParameter", InvokeBadRequestError),
+        (403, "AccessDenied", InvokeAuthorizationError),
+        (429, "Throttling.RateQuota", InvokeRateLimitError),
+        (503, "ServiceUnavailable", InvokeServerUnavailableError),
+    ],
+)
+def test_public_tts_preserves_service_errors(status, code, expected):
+    model = TongyiText2SpeechModel(model_schemas=[])
+    response = _http_response(status, {"code": code, "request_id": "tts-request"})
+    with (
+        patch("models.tts.tts.requests.post", return_value=response),
+        pytest.raises(expected, match="tts-request"),
+    ):
+        list(
+            model.invoke("qwen-audio-3.1-tts-flash", "tenant", {"dashscope_api_key": "k"}, "hi", "")
+        )
 
+
+def test_public_tts_reports_transport_timeouts_as_connection_errors():
     model = TongyiText2SpeechModel(model_schemas=[])
     with (
         patch("models.tts.tts.requests.post", side_effect=requests.Timeout("timed out")),

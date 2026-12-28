@@ -31,6 +31,7 @@ from models._common import (
     custom_context_size,
     custom_model_schema,
     get_http_base_address,
+    raise_for_dashscope_error,
 )
 
 from ..constant import BURY_POINT_HEADER
@@ -79,6 +80,16 @@ def _call_with_retry(call, payload):
                 e,
             )
             time.sleep(backoff)
+
+
+def _request_embedding(call, payload):
+    response = _call_with_retry(call, payload)
+    if response.status_code == 429:
+        logger.warning("Tongyi embedding rate limit reached, retrying in 10s")
+        time.sleep(10)
+        response = _call_with_retry(call, payload)
+    raise_for_dashscope_error(response)
+    return response
 
 
 class TongyiTextEmbeddingModel(_CommonTongyi, TextEmbeddingModel):
@@ -249,14 +260,7 @@ class TongyiTextEmbeddingModel(_CommonTongyi, TextEmbeddingModel):
                 )
 
         for text in texts:
-            # First attempt
-            response = _call_with_retry(call_embedding_api, text)
-            # Handle rate limit error (429), which arrives as a response object
-            if hasattr(response, 'status_code') and response.status_code == 429:
-                logger.warning("Rate limit exceeded (429). Response: %s", response)
-                time.sleep(10)
-                # Retry once after sleeping
-                response = _call_with_retry(call_embedding_api, text)
+            response = _request_embedding(call_embedding_api, text)
             
             # Process response
             if hasattr(response, 'output') and response.output and "embeddings" in response.output and response.output["embeddings"]:
@@ -451,14 +455,7 @@ class TongyiTextEmbeddingModel(_CommonTongyi, TextEmbeddingModel):
                 }
             else:
                 raise ValueError(f"Unsupported content type: {document.content_type}")
-            response = _call_with_retry(call_embedding_api, input)
-
-            # Handle rate limit error (429), which arrives as a response object
-            if hasattr(response, 'status_code') and response.status_code == 429:
-                logger.warning("Rate limit exceeded (429). Response: %s", response)
-                time.sleep(10)
-                # Retry once after sleeping
-                response = _call_with_retry(call_embedding_api, input)
+            response = _request_embedding(call_embedding_api, input)
             
             # Process response
             if hasattr(response, 'output') and response.output and "embeddings" in response.output and response.output["embeddings"]:

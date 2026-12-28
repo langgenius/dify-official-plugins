@@ -13,7 +13,7 @@ CREDENTIALS = {"dashscope_api_key": "test-key"}
 @pytest.fixture
 def embedding_call():
     response = SimpleNamespace(
-        output={"embeddings": [{"embedding": [0.1]}]}, usage={"total_tokens": 7}
+        status_code=200, output={"embeddings": [{"embedding": [0.1]}]}, usage={"total_tokens": 7}
     )
     with patch.object(dashscope.TextEmbedding, "call", return_value=response) as call:
         yield call
