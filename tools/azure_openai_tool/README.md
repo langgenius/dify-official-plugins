@@ -42,6 +42,8 @@ You can use the Azure OpenAI Image tools in the following application types:
 
 Both Chatflow and Workflow applications support nodes for the installed Azure OpenAI Image tools (for example, `Azure OpenAI Image Generate` and `Azure OpenAI Image Edit`). After adding a node, you need to fill in the necessary inputs (like "Prompt") with variables referencing user input or previous node outputs. Finally, use the variable to reference the image output by the tool in the "End" node or subsequent nodes. If your deployment supports custom GPT-image sizes, set `Image size` to `Custom`, then provide `custom_size` with a value like `1024x1024`.
 
+For a transparent PNG, set **Background** to `transparent` and **Output Format** to `png`. JPEG cannot store alpha, so the tool rejects `transparent` with JPEG. Prompt for an isolated subject on a fully transparent background. A drawn checkerboard is not transparency. Dify chat preview sits on a solid background, so download the file and open it in an editor that shows the alpha channel.
+
 #### Agent applications
 
 Add the desired Azure OpenAI Image tools in the Agent application settings. Then, send a relevant prompt (for example, an image description for generation, or an image plus an edit instruction) in the dialog box to call the appropriate tool. If your provider configuration points to a `gpt-image-2` deployment, you can keep using the same tools and set `Image size` to `Custom` when you need a resolution that is not covered by the preset selector, then fill in `custom_size`. Azure documentation describes variation-style workflows through image editing and inpainting, so this plugin exposes generation and editing tools rather than a separate variation endpoint tool.

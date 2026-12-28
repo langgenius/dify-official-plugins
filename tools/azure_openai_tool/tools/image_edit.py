@@ -109,6 +109,27 @@ class ImageEditTool(Tool):
             return
         edit_args["quality"] = quality
 
+        # Output format is already exposed by the tool form. Send it so a
+        # transparent request can require PNG, which is the format Azure uses
+        # for alpha.
+        output_format = tool_parameters.get("output_format", "png")
+        if output_format not in {"png", "jpeg"}:
+            yield self.create_text_message("Invalid output_format. Choose png or jpeg.")
+            return
+        edit_args["output_format"] = output_format
+        if output_format == "jpeg":
+            edit_args["output_compression"] = tool_parameters.get("output_compression", 100)
+
+        background = tool_parameters.get("background", "auto")
+        if background not in {"auto", "opaque", "transparent"}:
+            yield self.create_text_message("Invalid background. Choose auto, opaque, or transparent.")
+            return
+        if background == "transparent" and output_format != "png":
+            yield self.create_text_message("Transparent background requires png output format.")
+            return
+        if background != "auto":
+            edit_args["background"] = background
+
         # Number of images to generate (optional, defaults to 1)
         n = tool_parameters.get("n", 1)
         try:
@@ -153,11 +174,12 @@ class ImageEditTool(Tool):
                 if not image_data.b64_json:
                     continue
 
-                # For edits, the output format isn't configurable via API for gpt-image-1,
-                # it seems to follow input or defaults (likely PNG).
-                # Let's assume PNG or decode if possible.
+                # Azure returns base64 without a MIME prefix. Use the requested
+                # output format so a transparent PNG is labeled image/png.
                 try:
                     mime_type, blob_image = self._decode_image(image_data.b64_json)
+                    if self._is_plain_base64(image_data.b64_json):
+                        mime_type = f"image/{output_format}"
 
                     # Create metadata dictionary
                     metadata = {"mime_type": mime_type}
