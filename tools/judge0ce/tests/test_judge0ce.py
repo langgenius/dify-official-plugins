@@ -254,3 +254,31 @@ def test_judge0ce_sends_expected_output_and_files_only_when_given():
             list(tool._invoke({**_params(), "expected_output": "hi\n"}))
             sent = json.loads(fake_post.call_args.kwargs["data"])
             assert sent["expected_output"] == "hi\n"
+
+
+def test_judge0ce_resource_units_and_zero_values():
+    tool = _make_tool({"X-RapidAPI-Key": "secret"})
+    for time, memory in (("0.01", 1024), (0, 0)):
+        response = _StatusResponse(3, "Accepted", stdout="hi")
+        response.json().update(time=time, memory=memory)
+        with (
+            mock.patch.object(executeCode, "post", return_value=_SubmitResponse()),
+            mock.patch.object(executeCode.requests, "get", return_value=response),
+        ):
+            msgs = list(tool._invoke(_params()))
+        assert msgs[0][1].endswith(f"time: {time} seconds\nmemory: {memory} KB")
+
+
+def test_judge0ce_unavailable_metrics_have_no_units():
+    tool = _make_tool({"X-RapidAPI-Key": "secret"})
+    for metrics in ({"time": None, "memory": None}, {}):
+        response = _StatusResponse(6, "Compilation Error")
+        response.json().pop("time")
+        response.json().pop("memory")
+        response.json().update(metrics)
+        with (
+            mock.patch.object(executeCode, "post", return_value=_SubmitResponse()),
+            mock.patch.object(executeCode.requests, "get", return_value=response),
+        ):
+            msgs = list(tool._invoke(_params()))
+        assert msgs[0][1].endswith("time: N/A\nmemory: N/A")

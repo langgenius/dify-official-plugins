@@ -4,12 +4,15 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
+import pytest
 import yaml
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from dify_plugin.entities.model import AIModelEntity, ModelFeature
 from dify_plugin.entities.model.message import UserPromptMessage
+
+from dify_plugin.errors.model import InvokeBadRequestError
 
 from models.llm.llm import TongyiLargeLanguageModel
 
@@ -25,11 +28,11 @@ def _model() -> TongyiLargeLanguageModel:
     return model
 
 
-def _invoke(model_parameters: dict, stream: bool = False):
+def _invoke(model_parameters: dict, stream: bool = False, name: str = "qwen4-max"):
     model = _model()
     with patch("models.llm.llm.MultiModalConversation.call", return_value=MagicMock()) as call:
         model._generate(
-            model="qwen4-max",
+            model=name,
             credentials={"dashscope_api_key": "test-key"},
             prompt_messages=[UserPromptMessage(content="hello")],
             model_parameters=model_parameters,
@@ -82,3 +85,22 @@ def test_qwen4_max_keeps_reasoning_effort_when_thinking_enabled() -> None:
 def test_qwen4_max_does_not_apply_qwen38_temperature_floor() -> None:
     kwargs = _invoke({"temperature": 0.2})
     assert kwargs["temperature"] == 0.2
+
+
+def test_qwen4_35b_thinks_by_default_but_allows_disabling_it() -> None:
+    name = "qwen4-35b-a3b"
+    kwargs = _invoke({}, name=name)
+    assert kwargs["model"] == name
+    assert kwargs["enable_thinking"] and kwargs["stream"]
+    assert "reasoning_effort" not in kwargs
+    assert not _invoke({"enable_thinking": False}, name=name)["enable_thinking"]
+
+
+@pytest.mark.parametrize("name", ["qwen4-max", "qwen4-35b-a3b"])
+def test_qwen4_completion_limit_depends_on_thinking(name: str) -> None:
+    params = {"enable_thinking": False, "max_completion_tokens": 131072}
+    assert _invoke(params, name=name)["max_completion_tokens"] == 131072
+    params["max_completion_tokens"] += 1
+    with pytest.raises(InvokeBadRequestError, match="131072"):
+        _invoke(params, name=name)
+    assert _invoke({"max_completion_tokens": 262144}, name=name)["max_completion_tokens"] == 262144

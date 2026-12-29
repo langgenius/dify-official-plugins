@@ -4,8 +4,9 @@ from pathlib import Path
 
 import pytest
 import yaml
-from dify_plugin.entities.model import AIModelEntity
+from dify_plugin.entities.model import AIModelEntity, ModelFeature
 from dify_plugin.entities.model.message import (
+    AudioPromptMessageContent,
     DocumentPromptMessageContent,
     UserPromptMessage,
 )
@@ -18,6 +19,8 @@ MODELS = ROOT / "models"
 LLM = MODELS / "llm"
 
 ADDED_MODELS = {
+    "gpt-6.3-astra",
+    "gpt-transcribe",
     "gpt-6-astra",
     "gpt-6.1-sol",
     "gpt-6.1-terra",
@@ -133,6 +136,7 @@ def test_llm_parameters_and_prices_are_well_formed() -> None:
 @pytest.mark.parametrize(
     ("model", "supports_none", "input_price", "output_price"),
     [
+        ("gpt-6.3-astra", False, "8.00", "40.00"),
         ("gpt-6.2-astra", False, "8.00", "40.00"),
         ("gpt-6.2-sol", False, "2.00", "10.00"),
         ("gpt-6-astra", False, "10.00", "50.00"),
@@ -182,7 +186,7 @@ def test_gpt_6_catalog_matches_the_api_contract(
     }
 
 
-@pytest.mark.parametrize("model", ["gpt-6.2-astra", "gpt-6.2-sol"])
+@pytest.mark.parametrize("model", ["gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.3-astra"])
 def test_gpt62_protocol_output_limits(model):
     llm = OpenAILargeLanguageModel(
         [AIModelEntity.model_validate(_load(LLM / f"{model}.yaml"))]
@@ -199,6 +203,35 @@ def test_gpt62_protocol_output_limits(model):
         ]
         == 16
     )
+
+
+def test_astra_audio_is_only_available_through_responses():
+    model = "gpt-6.3-astra"
+    llm = OpenAILargeLanguageModel(
+        [AIModelEntity.model_validate(_load(LLM / f"{model}.yaml"))]
+    )
+    assert (
+        ModelFeature.AUDIO
+        not in llm.get_model_schema(model, {"api_protocol": "chat"}).features
+    )
+    assert ModelFeature.AUDIO in llm.get_model_schema(model, {}).features
+    audio = AudioPromptMessageContent(
+        format="mp3", mime_type="audio/mpeg", base64_data="SUQz"
+    )
+    messages = [UserPromptMessage(content=[audio])]
+    assert responses.input_items(messages, model)[0]["content"] == [
+        {"type": "input_audio", "audio_url": "data:audio/mpeg;base64,SUQz"}
+    ]
+    with pytest.raises(InvokeBadRequestError):
+        responses.input_items(messages, "gpt-6.2-astra")
+
+
+@pytest.mark.parametrize(
+    "params", [{"reasoning_mode": "pro"}, {"service_tier": "ultrafast"}]
+)
+def test_astra_rejects_incompatible_settings_from_62(params):
+    with pytest.raises(InvokeBadRequestError, match="does not support"):
+        responses.parameters("gpt-6.3-astra", params, None, None)
 
 
 def test_document_formats_for_gpt62_protocols():

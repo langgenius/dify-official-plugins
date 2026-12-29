@@ -1,6 +1,6 @@
 import base64
 import time
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from typing import Union
 
 import numpy as np
@@ -12,7 +12,6 @@ from dify_plugin.entities.model.text_embedding import (
 from dify_plugin.errors.model import CredentialsValidateFailedError
 from dify_plugin.interfaces.model.text_embedding_model import TextEmbeddingModel
 from openai import OpenAI
-from tokenizers import Tokenizer
 
 from .._common import _CommonUpstage
 
@@ -22,8 +21,18 @@ class UpstageTextEmbeddingModel(_CommonUpstage, TextEmbeddingModel):
     Model class for Upstage text embedding model.
     """
 
-    def _get_tokenizer(self) -> Tokenizer:
-        return Tokenizer.from_pretrained("upstage/solar-1-mini-tokenizer")
+    def _chunks(self, text: str, limit: int) -> Iterator[tuple[str, int]]:
+        # Upstage accepts a batch of strings. Split on character boundaries
+        # so a multibyte character never spans two chunks.
+        count = len(self._tokenizer.encode(text, add_special_tokens=False))
+        if count <= limit:
+            yield text, count
+            return
+        if len(text) <= 1:
+            raise ValueError("A single character exceeds the embedding context limit")
+        middle = len(text) // 2
+        yield from self._chunks(text[:middle], limit)
+        yield from self._chunks(text[middle:], limit)
 
     def _invoke(
         self,
@@ -55,57 +64,36 @@ class UpstageTextEmbeddingModel(_CommonUpstage, TextEmbeddingModel):
         context_size = self._get_context_size(model, credentials)
         max_chunks = self._get_max_chunks(model, credentials)
 
-        embeddings: list[list[float]] = [[] for _ in range(len(texts))]
-        tokens = []
-        indices = []
-        used_tokens = 0
-
-        tokenizer = self._get_tokenizer()
-
+        chunks = []
+        weights: list[list[int]] = [[] for _ in texts]
         for i, text in enumerate(texts):
-            token = tokenizer.encode(text, add_special_tokens=False).tokens
-            for j in range(0, len(token), context_size):
-                tokens += [token[j : j + context_size]]
-                indices += [i]
+            for chunk, count in self._chunks(text, context_size):
+                chunks.append(chunk)
+                weights[i].append(count)
 
+        used_tokens = 0
         batched_embeddings = []
-        _iter = range(0, len(tokens), max_chunks)
-
-        for i in _iter:
-            embeddings_batch, embedding_used_tokens = self._embedding_invoke(
+        for i in range(0, len(chunks), max_chunks):
+            batch, tokens = self._embedding_invoke(
                 model=model,
                 client=client,
-                texts=tokens[i : i + max_chunks],
+                texts=chunks[i : i + max_chunks],
                 extra_model_kwargs=extra_model_kwargs,
             )
+            used_tokens += tokens
+            batched_embeddings.extend(batch)
 
-            used_tokens += embedding_used_tokens
-            batched_embeddings += embeddings_batch
-
-        results: list[list[list[float]]] = [[] for _ in range(len(texts))]
-        num_tokens_in_batch: list[list[int]] = [[] for _ in range(len(texts))]
-
-        for i in range(len(indices)):
-            results[indices[i]].append(batched_embeddings[i])
-            num_tokens_in_batch[indices[i]].append(len(tokens[i]))
-
-        for i in range(len(texts)):
-            _result = results[i]
-            if len(_result) == 0:
-                embeddings_batch, embedding_used_tokens = self._embedding_invoke(
-                    model=model,
-                    client=client,
-                    texts=[texts[i]],
-                    extra_model_kwargs=extra_model_kwargs,
-                )
-                used_tokens += embedding_used_tokens
-                average = embeddings_batch[0]
-            else:
-                average = np.average(_result, axis=0, weights=num_tokens_in_batch[i])
-            embedding = (average / np.linalg.norm(average)).tolist()
-            if np.isnan(embedding).any():
-                raise ValueError("Normalized embedding is nan please try again")
-            embeddings[i] = embedding
+        embeddings = []
+        start = 0
+        for counts in weights:
+            end = start + len(counts)
+            vectors = batched_embeddings[start:end]
+            average = np.average(vectors, axis=0, weights=counts if sum(counts) else None)
+            norm = np.linalg.norm(average)
+            if not norm or not np.isfinite(norm):
+                raise ValueError("Cannot normalize an invalid Upstage embedding")
+            embeddings.append((average / norm).tolist())
+            start = end
 
         usage = self._calc_response_usage(
             model=model, credentials=credentials, tokens=used_tokens
@@ -116,27 +104,7 @@ class UpstageTextEmbeddingModel(_CommonUpstage, TextEmbeddingModel):
     def get_num_tokens(
         self, model: str, credentials: dict, texts: list[str]
     ) -> list[int]:
-        tokenizer = self._get_tokenizer()
-        """
-        Get number of tokens for given prompt messages
-
-        :param model: model name
-        :param credentials: model credentials
-        :param texts: texts to embed
-        :return:
-        """
-        if len(texts) == 0:
-            return []
-
-        tokenizer = self._get_tokenizer()
-
-        tokens = []
-        for text in texts:
-            # calculate the number of tokens in the encoded text
-            tokenized_text = tokenizer.encode(text)
-            tokens.append(len(tokenized_text))
-
-        return tokens
+        return [len(self._tokenizer.encode(text)) for text in texts]
 
     def validate_credentials(self, model: str, credentials: Mapping) -> None:
         """

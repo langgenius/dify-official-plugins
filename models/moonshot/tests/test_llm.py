@@ -265,7 +265,7 @@ def test_new_model_schema_and_token_limits(
     [("kimi-k2.7-code", None)]
     + [
         (model, effort)
-        for model in ("kimi-k3.1-pro", "kimi-k3.1-pro-highspeed")
+        for model in ("kimi-k3", "kimi-k3.1-pro", "kimi-k3.1-pro-highspeed")
         for effort in (None, "low", "high", "max")
     ],
 )
@@ -330,7 +330,7 @@ def test_json_schema_is_sent_to_api(model, reasoning_effort):
         "json_schema": output_schema,
     }
     assert "json_schema" not in request
-    if model in ("kimi-k3.1-pro", "kimi-k3.1-pro-highspeed"):
+    if model in ("kimi-k3", "kimi-k3.1-pro", "kimi-k3.1-pro-highspeed"):
         if reasoning_effort is None:
             # Optional parameters are omitted so the API applies its default.
             assert "reasoning_effort" not in request

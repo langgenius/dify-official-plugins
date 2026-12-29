@@ -548,11 +548,11 @@ def _vertex_status_error(status, error_type):
         (200, "rate_limit_error", llm.InvokeRateLimitError),
         (200, "invalid_request_error", llm.InvokeBadRequestError),
         (413, None, llm.InvokeBadRequestError),
+        (413, "request_too_large", llm.InvokeBadRequestError),
     ],
 )
-def test_plain_vertex_status_errors_are_classified(status, error_type, invoke_error):
+def test_vertex_status_errors_are_classified(status, error_type, invoke_error):
     error = _vertex_status_error(status, error_type)
-    assert type(error) is anthropic.APIStatusError
     assert type(llm.VertexAiLargeLanguageModel([])._transform_invoke_error(error)) is invoke_error
 
 

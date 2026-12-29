@@ -3,9 +3,8 @@ configurate_methods:
 - predefined-model
 - customizable-model
 description:
-  en_US: Models provided by Moonshot, such as moonshot-v1-8k, moonshot-v1-32k, and
-    moonshot-v1-128k.
-  zh_Hans: Moonshot 提供的模型，例如 moonshot-v1-8k、moonshot-v1-32k 和 moonshot-v1-128k。
+  en_US: Moonshot AI's Kimi K3.1 Pro, K3.1 Pro Highspeed and K3.
+  zh_Hans: 月之暗面提供的 Kimi K3.1 Pro、K3.1 Pro 高速版和 K3。
 extra:
   python:
     model_sources:

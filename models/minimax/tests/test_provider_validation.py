@@ -15,4 +15,4 @@ def test_provider_validation_pings_a_listed_model() -> None:
         provider.validate_provider_credentials({"minimax_api_key": "test-key"})
 
     request = client.return_value.messages.create.call_args.kwargs
-    assert request["model"] == "MiniMax-M3.1-Flash"
+    assert request["model"] == "DeepSeek-Flash"

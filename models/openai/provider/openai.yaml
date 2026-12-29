@@ -136,8 +136,8 @@ provider_credential_schema:
       type: text-input
       required: false
       placeholder:
-        zh_Hans: 用于验证凭据的模型名称，如：gpt-4o-mini
-        en_US: Model name used to validate credentials, e.g. gpt-4o-mini
+        zh_Hans: 用于验证凭据的模型名称，如：gpt-6-luna
+        en_US: Model name used to validate credentials, e.g. gpt-6-luna
     - variable: api_protocol
       label:
         zh_Hans: API 协议

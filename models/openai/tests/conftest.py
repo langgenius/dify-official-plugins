@@ -18,8 +18,15 @@ if str(ROOT) not in sys.path:
 
 from models.llm import stream as response_stream  # noqa: E402
 from models.llm.llm import OpenAILargeLanguageModel  # noqa: E402
+from models.llm import llm as llm_module  # noqa: E402
+from models.llm._client_cache import ClientCache  # noqa: E402
 
 _DEFAULT_USAGE = object()
+
+
+@pytest.fixture(autouse=True)
+def isolate_client_cache(monkeypatch):
+    monkeypatch.setattr(llm_module, "_CLIENT_CACHE", ClientCache())
 
 
 def _load_live_environment() -> None:

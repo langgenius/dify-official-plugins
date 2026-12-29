@@ -58,7 +58,7 @@ DeepL is a powerful text translation and rephrasing tool based on DeepL's advanc
 **Returns**:
 - Rephrased text
 - Detected source language
-- Billed characters count
+- `billed_characters` is `null` because the DeepL SDK does not report it for rephrasing.
 
 ### Configuration Requirements
 

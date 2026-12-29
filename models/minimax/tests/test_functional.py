@@ -33,7 +33,8 @@ def test_generation_options_are_immutable_and_data_driven() -> None:
     assert options.max_tokens == 2048
     assert options.thinking == "adaptive"
     assert options.exclude_reasoning_tokens is False
-    assert options.sampling == (("temperature", 0),)
+    assert options.sampling == ()
+    assert generation_options(parameters, "MiniMax-M2.7").sampling == (("temperature", 0),)
 
 
 def test_generation_options_follow_alias_precedence_and_m3_defaults() -> None:

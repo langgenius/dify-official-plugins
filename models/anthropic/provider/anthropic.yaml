@@ -3,8 +3,8 @@ configurate_methods:
 - predefined-model
 - customizable-model
 description:
-  en_US: Anthropic’s powerful models, such as Claude 3.
-  zh_Hans: Anthropic 的强大模型，例如 Claude 3。
+  en_US: Claude models from Anthropic, including Opus, Sonnet and Haiku.
+  zh_Hans: Anthropic 提供的 Claude 模型，包括 Opus、Sonnet 和 Haiku。
 extra:
   python:
     model_sources:

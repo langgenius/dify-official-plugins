@@ -1,7 +1,7 @@
 ## Oracle AI Database Plugin
 
 **Author:** langgenius
-**Version:** 0.0.3
+**Version:** 0.0.11
 **Type:** tool
 **Repo:** [https://github.com/WilburOracle/dify-oracle-db-plugin](https://github.com/WilburOracle/dify-oracle-db-plugin)
 
@@ -171,6 +171,9 @@ In case of an error, the response will be:
 ```
 
 ### Version History
+
+#### 0.0.11
+- Change Python runner version to 3.12.
 
 #### 0.0.3
 - Renamed plugin to Oracle AI Database

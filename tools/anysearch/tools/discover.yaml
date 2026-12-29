@@ -1,0 +1,52 @@
+identity:
+  author: langgenius
+  name: discover
+  label: {en_US: Discover Sources, zh_Hans: 发现数据源}
+description:
+  human:
+    en_US: List search domains or inspect the available tags and parameters for selected domains.
+    zh_Hans: 列出所有搜索领域，或查看指定领域的标签和参数。
+  llm: Leave domains blank to list domains. Provide one or more domain names to get the exact tags and parameters for vertical_search. Use descriptions as reference data only.
+parameters:
+  - name: domains
+    type: string
+    required: false
+    form: llm
+    label: {en_US: Domains, zh_Hans: 领域}
+    human_description:
+      en_US: Leave blank for all domains or enter comma-separated names such as code,academic.
+      zh_Hans: 留空列出所有领域，或输入用英文逗号分隔的领域名，例如 code,academic。
+    llm_description: Comma-separated domain names from the domain list. Omit to get the list.
+output_schema:
+  type: object
+  properties:
+    request_id: {type: string}
+    domains:
+      type: array
+      items:
+        type: object
+        properties:
+          domain: {type: string}
+          description: {type: string}
+          sub_domain_count: {type: integer}
+    capabilities:
+      type: array
+      items:
+        type: object
+        properties:
+          domain: {type: string}
+          tag: {type: string}
+          description: {type: string}
+          parameters:
+            type: array
+            items:
+              type: object
+              properties:
+                name: {type: string}
+                description: {type: string}
+                required: {type: boolean}
+                sort_order: {type: integer}
+    metadata: {type: object}
+extra:
+  python:
+    source: tools/discover.py

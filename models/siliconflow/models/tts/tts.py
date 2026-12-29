@@ -1,13 +1,12 @@
 import concurrent.futures
 from typing import Any, Mapping, Optional
 from dify_plugin.interfaces.model.openai_compatible.common import _CommonOaiApiCompat
-from httpx import Timeout
 from dify_plugin.errors.model import (
     CredentialsValidateFailedError,
     InvokeBadRequestError,
 )
 from dify_plugin.interfaces.model.tts_model import TTSModel
-from openai import OpenAI
+from openai import OpenAI, Timeout
 
 
 class SiliconFlowText2SpeechModel(_CommonOaiApiCompat, TTSModel):

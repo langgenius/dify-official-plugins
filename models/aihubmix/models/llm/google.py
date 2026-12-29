@@ -55,6 +55,11 @@ IMAGE_GENERATION_MODELS = {
 }
 NO_SAMPLING_OR_PREFILL_MODELS = {"gemini-3.6-flash", "gemini-3.8-flash"}
 
+# google-genai 3.x defaults to the v1 API path, but AIHubMix only exposes the
+# Gemini proxy under /gemini/v1beta. Pin the version so SDK upgrades do not
+# silently move requests to an endpoint the gateway returns 404 for.
+GEMINI_API_VERSION = "v1beta"
+
 DEFAULT_THOUGHT_SIGNATURE: bytes = b"skip_thought_signature_validator"
 _SERVICE_TIER_PRICE_MULTIPLIERS = {
     "flex": Decimal("0.5"),
@@ -463,13 +468,14 @@ class GoogleLargeLanguageModel(LargeLanguageModel):
 
         if isinstance(thinking_level, str):
             level_map = {
-                "Minimal": types.ThinkingLevel.MINIMAL,
-                "Low": types.ThinkingLevel.LOW,
-                "Medium": types.ThinkingLevel.MEDIUM,
-                "High": types.ThinkingLevel.HIGH,
+                "minimal": types.ThinkingLevel.MINIMAL,
+                "low": types.ThinkingLevel.LOW,
+                "medium": types.ThinkingLevel.MEDIUM,
+                "high": types.ThinkingLevel.HIGH,
+                "xhigh": types.ThinkingLevel.XHIGH,
             }
             thinking_level = level_map.get(
-                thinking_level, types.ThinkingLevel.THINKING_LEVEL_UNSPECIFIED
+                thinking_level.lower(), types.ThinkingLevel.THINKING_LEVEL_UNSPECIFIED
             )
         if not isinstance(thinking_level, types.ThinkingLevel):
             thinking_level = None
@@ -1084,6 +1090,7 @@ class GoogleLargeLanguageModel(LargeLanguageModel):
         api_url = ((credentials.get("api_url_custom") if credentials.get("api_url") == "__custom__" else credentials.get("api_url")) or "https://aihubmix.com").rstrip("/")
         genai_client = genai.Client(api_key=credentials["api_key"], http_options={
             "base_url": f"{api_url}/gemini",
+            "api_version": GEMINI_API_VERSION,
             "headers": {
                 "APP-Code": "Dify2025"
             }
@@ -1200,7 +1207,10 @@ class GoogleLargeLanguageModel(LargeLanguageModel):
         try:
             genai_client = genai.Client(
                 api_key=credentials["google_api_key"],
-                http_options=types.HttpOptions(base_url=credentials.get("google_base_url", None)),
+                http_options=types.HttpOptions(
+                    base_url=credentials.get("google_base_url", None),
+                    api_version=GEMINI_API_VERSION,
+                ),
             )
             genai_client.models.count_tokens(model=model, contents="ping")
         except Exception as ex:

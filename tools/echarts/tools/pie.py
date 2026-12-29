@@ -14,12 +14,18 @@ class PieChartTool(Tool):
         categories = tool_parameters.get("categories", "")
         if not categories:
             yield self.create_text_message("Please input categories")
+            return
         categories = categories.split(";")
 
         data = tool_parameters.get("data", "")
         if not data:
             yield self.create_text_message("Please input data")
+            return
         data = data.split(";")
+
+        if len(categories) != len(data):
+            yield self.create_text_message("Please provide one category for each data value")
+            return
 
         # if all data is int, convert to int
         if all(i.isdigit() for i in data):

@@ -1,6 +1,6 @@
 [project]
 name = "feishu_task"
-version = "1.0.0"
+version = "1.0.1"
 description = "Create, update and delete Feishu tasks and add task members. Works as the app, as each chat user (per-user sign-in) or via OAuth."
 readme = "README.md"
 requires-python = ">=3.12"

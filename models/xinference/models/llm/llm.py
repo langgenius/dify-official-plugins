@@ -1,5 +1,7 @@
 from collections.abc import Generator, Iterator
 from typing import Optional, cast
+
+import tiktoken
 from dify_plugin.entities.model import (
     AIModelEntity,
     DefaultParameterName,
@@ -16,6 +18,7 @@ from dify_plugin.entities.model.llm import (
     LLMResult,
     LLMResultChunk,
     LLMResultChunkDelta,
+    LLMUsage,
 )
 from dify_plugin.entities.model.message import (
     AssistantPromptMessage,
@@ -37,6 +40,7 @@ from dify_plugin.errors.model import (
     InvokeRateLimitError,
     InvokeServerUnavailableError,
 )
+from dify_plugin.interfaces.model.ai_model import TOKEN_ESTIMATION_TEXT_LIMIT
 from dify_plugin.interfaces.model.large_language_model import LargeLanguageModel
 from openai import (
     APIConnectionError,
@@ -53,19 +57,16 @@ from openai import (
 from openai.types.chat import (
     ChatCompletion,
     ChatCompletionChunk,
-    ChatCompletionMessageToolCall,
+    ChatCompletionMessage,
 )
-from openai.types.chat.chat_completion_chunk import (
-    ChoiceDeltaFunctionCall,
-    ChoiceDeltaToolCall,
-)
-from openai.types.chat.chat_completion_message import FunctionCall
+from openai.types.chat.chat_completion_chunk import ChoiceDelta
 from openai.types.completion import Completion
 from xinference_client.client.restful.restful_client import (
     Client,
     RESTfulChatModelHandle,
     RESTfulGenerateModelHandle,
 )
+
 from models.xinference_helper import (
     XinferenceHelper,
     XinferenceModelExtraParameter,
@@ -74,6 +75,38 @@ from models.xinference_helper import (
 
 DEFAULT_MAX_RETRIES = 3
 DEFAULT_INVOKE_TIMEOUT = 60
+
+
+class _ToolCallAccumulator:
+    """Group argument fragments by index while keeping calls in encounter order."""
+
+    def __init__(self) -> None:
+        self.calls: list[AssistantPromptMessage.ToolCall] = []
+        self._active: dict[int, AssistantPromptMessage.ToolCall] = {}
+
+    def add(self, message: ChatCompletionMessage | ChoiceDelta) -> None:
+        for position, part in enumerate(message.tool_calls or []):
+            index = getattr(part, "index", None)
+            self._merge(position if index is None else index, part.id, part.function)
+        if not message.tool_calls and message.function_call:
+            self._merge(0, message.function_call.name, message.function_call)
+
+    def _merge(self, index: int, call_id: str | None, function) -> None:
+        call = self._active.get(index)
+        # Older Xinference versions reuse index 0 for distinct calls.
+        if call is None or (call_id and call.id and call_id != call.id):
+            call = AssistantPromptMessage.ToolCall(
+                id=call_id or "",
+                type="function",
+                function=AssistantPromptMessage.ToolCall.ToolCallFunction(name="", arguments=""),
+            )
+            self._active[index] = call
+            self.calls.append(call)
+        elif call_id:
+            call.id = call_id
+        if function:
+            call.function.name = function.name or call.function.name
+            call.function.arguments += function.arguments or ""
 
 
 class XinferenceAILargeLanguageModel(LargeLanguageModel):
@@ -176,51 +209,43 @@ class XinferenceAILargeLanguageModel(LargeLanguageModel):
         """
         return self._num_tokens_from_messages(prompt_messages, tools or [])
 
+    def _count_text_tokens(self, text: str) -> int:
+        # Literal GPT-2 markers in tool arguments and descriptions are ordinary text.
+        if len(text) < TOKEN_ESTIMATION_TEXT_LIMIT and "<|endoftext|>" in text:
+            return len(tiktoken.encoding_for_model("gpt2").encode_ordinary(text))
+        return self._get_num_tokens_by_gpt2(text)
+
     def _num_tokens_from_messages(
         self,
         messages: list[PromptMessage],
         tools: list[PromptMessageTool],
         is_completion_model: bool = False,
     ) -> int:
-        def tokens(text: str):
-            return self._get_num_tokens_by_gpt2(text)
-
+        tokens = self._count_text_tokens
         if is_completion_model:
-            return sum((tokens(str(message.content)) for message in messages))
+            return sum(tokens(str(message.content)) for message in messages)
         tokens_per_message = 3
         tokens_per_name = 1
         num_tokens = 0
-        messages_dict = [self._convert_prompt_message_to_dict(m) for m in messages]
-        for message in messages_dict:
+        for message in messages:
             num_tokens += tokens_per_message
-            for key, value in message.items():
-                if isinstance(value, list):
-                    text = ""
-                    for item in value:
-                        if isinstance(item, dict) and item["type"] == "text":
-                            text += item["text"]
-                    value = text
+            for key, value in self._convert_prompt_message_to_dict(message).items():
+                if value is None:
+                    continue
                 if key == "tool_calls":
-                    for tool_call in value:
-                        for t_key, t_value in tool_call.items():
-                            num_tokens += tokens(t_key)
-                            if t_key == "function":
-                                for f_key, f_value in t_value.items():
-                                    num_tokens += tokens(f_key)
-                                    num_tokens += tokens(f_value)
-                            else:
-                                num_tokens += tokens(t_key)
-                                num_tokens += tokens(t_value)
-                if key == "function_call":
-                    for t_key, t_value in value.items():
-                        num_tokens += tokens(t_key)
-                        if t_key == "function":
-                            for f_key, f_value in t_value.items():
-                                num_tokens += tokens(f_key)
-                                num_tokens += tokens(f_value)
-                        else:
-                            num_tokens += tokens(t_key)
-                            num_tokens += tokens(t_value)
+                    for call in value:
+                        num_tokens += tokens("id") + tokens(call["id"])
+                        num_tokens += tokens("type") + tokens(call["type"])
+                        num_tokens += tokens("function")
+                        for field, text in call["function"].items():
+                            num_tokens += tokens(field) + tokens(text)
+                elif key == "content" and isinstance(value, list):
+                    text = "".join(
+                        item["text"]
+                        for item in value
+                        if isinstance(item, dict) and item["type"] == "text"
+                    )
+                    num_tokens += tokens(text)
                 else:
                     num_tokens += tokens(str(value))
                 if key == "name":
@@ -239,8 +264,7 @@ class XinferenceAILargeLanguageModel(LargeLanguageModel):
         :return: number of tokens
         """
 
-        def tokens(text: str):
-            return self._get_num_tokens_by_gpt2(text)
+        tokens = self._count_text_tokens
 
         num_tokens = 0
         for tool in tools:
@@ -320,13 +344,16 @@ class XinferenceAILargeLanguageModel(LargeLanguageModel):
                         sub_messages.append(sub_message_dict)
                 message_dict = {"role": "user", "content": sub_messages}
         elif isinstance(message, AssistantPromptMessage):
-            message = cast(AssistantPromptMessage, message)
             message_dict = {"role": "assistant", "content": message.content}
-            if message.tool_calls and len(message.tool_calls) > 0:
-                message_dict["function_call"] = {
-                    "name": message.tool_calls[0].function.name,
-                    "arguments": message.tool_calls[0].function.arguments,
-                }
+            if message.tool_calls:
+                message_dict["tool_calls"] = [
+                    {
+                        "id": tool_call.id,
+                        "type": tool_call.type or "function",
+                        "function": tool_call.function.model_dump(),
+                    }
+                    for tool_call in message.tool_calls
+                ]
         elif isinstance(message, SystemPromptMessage):
             message = cast(SystemPromptMessage, message)
             message_dict = {"role": "system", "content": message.content}
@@ -604,50 +631,27 @@ class XinferenceAILargeLanguageModel(LargeLanguageModel):
                 f"xinference model handle type {type(xinference_model)} is not supported"
             )
 
-    def _extract_response_tool_calls(
+    def _chat_reply(
         self,
-        response_tool_calls: list[ChatCompletionMessageToolCall | ChoiceDeltaToolCall],
-    ) -> list[AssistantPromptMessage.ToolCall]:
-        """
-        Extract tool calls from response
-
-        :param response_tool_calls: response tool calls
-        :return: list of tool calls
-        """
-        tool_calls = []
-        if response_tool_calls:
-            for response_tool_call in response_tool_calls:
-                function = AssistantPromptMessage.ToolCall.ToolCallFunction(
-                    name=response_tool_call.function.name,
-                    arguments=response_tool_call.function.arguments,
-                )
-                tool_call = AssistantPromptMessage.ToolCall(
-                    id=response_tool_call.id,
-                    type=response_tool_call.type,
-                    function=function,
-                )
-                tool_calls.append(tool_call)
-        return tool_calls
-
-    def _extract_response_function_call(
-        self, response_function_call: FunctionCall | ChoiceDeltaFunctionCall
-    ) -> AssistantPromptMessage.ToolCall:
-        """
-        Extract function call from response
-
-        :param response_function_call: response function call
-        :return: tool call
-        """
-        tool_call = None
-        if response_function_call:
-            function = AssistantPromptMessage.ToolCall.ToolCallFunction(
-                name=response_function_call.name,
-                arguments=response_function_call.arguments,
-            )
-            tool_call = AssistantPromptMessage.ToolCall(
-                id=response_function_call.name, type="function", function=function
-            )
-        return tool_call
+        model: str,
+        credentials: dict,
+        prompt_messages: list[PromptMessage],
+        tools: list[PromptMessageTool],
+        content: str | None,
+        tool_calls: list[AssistantPromptMessage.ToolCall],
+        finish_reason: str | None,
+    ) -> tuple[AssistantPromptMessage, LLMUsage]:
+        reply = AssistantPromptMessage(content=content, tool_calls=tool_calls)
+        usage = self._calc_response_usage(
+            model=model,
+            credentials=credentials,
+            prompt_tokens=self._num_tokens_from_messages(prompt_messages, tools),
+            completion_tokens=self._num_tokens_from_messages([reply], tools=[]),
+        )
+        # Count truncated output without handing incomplete arguments to the agent.
+        if finish_reason in ("length", "content_filter"):
+            reply.tool_calls = []
+        return reply, usage
 
     def _handle_chat_generate_response(
         self,
@@ -660,42 +664,27 @@ class XinferenceAILargeLanguageModel(LargeLanguageModel):
         """
         handle normal chat generate response
         """
-        if len(resp.choices) == 0:
+        if not resp.choices:
             raise InvokeServerUnavailableError("Empty response")
-        assistant_message = resp.choices[0].message
-        tool_calls = assistant_message.tool_calls
-        assistant_prompt_message_tool_calls = self._extract_response_tool_calls(
-            tool_calls or []
+        choice = resp.choices[0]
+        accumulator = _ToolCallAccumulator()
+        accumulator.add(choice.message)
+        reply, usage = self._chat_reply(
+            model,
+            credentials,
+            prompt_messages,
+            tools,
+            choice.message.content,
+            accumulator.calls,
+            choice.finish_reason,
         )
-        function_call = assistant_message.function_call
-        if function_call:
-            assistant_prompt_message_tool_calls += [
-                self._extract_response_function_call(function_call)
-            ]
-        assistant_prompt_message = AssistantPromptMessage(
-            content=assistant_message.content,
-            tool_calls=assistant_prompt_message_tool_calls,
-        )
-        prompt_tokens = self._num_tokens_from_messages(
-            messages=prompt_messages, tools=tools
-        )
-        completion_tokens = self._num_tokens_from_messages(
-            messages=[assistant_prompt_message], tools=tools
-        )
-        usage = self._calc_response_usage(
-            model=model,
-            credentials=credentials,
-            prompt_tokens=prompt_tokens,
-            completion_tokens=completion_tokens,
-        )
-        response = LLMResult(
+        return LLMResult(
             model=model,
             prompt_messages=prompt_messages,
             system_fingerprint=resp.system_fingerprint,
             usage=usage,
-            message=assistant_prompt_message,
+            message=reply,
         )
-        return response
 
     def _handle_chat_stream_response(
         self,
@@ -705,70 +694,59 @@ class XinferenceAILargeLanguageModel(LargeLanguageModel):
         tools: list[PromptMessageTool],
         resp: Iterator[ChatCompletionChunk],
     ) -> Generator:
-        """
-        handle stream chat generate response
-        """
         full_response = ""
+        accumulator = _ToolCallAccumulator()
+        finish_reason = None
+        fingerprint = None
         for chunk in resp:
-            if len(chunk.choices) == 0:
+            if not chunk.choices:
                 continue
-            delta = chunk.choices[0]
-            if delta.finish_reason is None and (
-                delta.delta.content is None or delta.delta.content == ""
-            ):
-                continue
-            function_call = None
-            tool_calls = []
-            if delta.delta.tool_calls:
-                tool_calls += delta.delta.tool_calls
-            if delta.delta.function_call:
-                function_call = delta.delta.function_call
-            assistant_message_tool_calls = self._extract_response_tool_calls(tool_calls)
-            if function_call:
-                assistant_message_tool_calls += [
-                    self._extract_response_function_call(function_call)
-                ]
-            assistant_prompt_message = AssistantPromptMessage(
-                content=delta.delta.content or "",
-                tool_calls=assistant_message_tool_calls,
-            )
-            if delta.finish_reason is not None:
-                temp_assistant_prompt_message = AssistantPromptMessage(
-                    content=full_response, tool_calls=assistant_message_tool_calls
-                )
-                prompt_tokens = self._num_tokens_from_messages(
-                    messages=prompt_messages, tools=tools
-                )
-                completion_tokens = self._num_tokens_from_messages(
-                    messages=[temp_assistant_prompt_message], tools=[]
-                )
-                usage = self._calc_response_usage(
-                    model=model,
-                    credentials=credentials,
-                    prompt_tokens=prompt_tokens,
-                    completion_tokens=completion_tokens,
-                )
+            choice = chunk.choices[0]
+            fingerprint = chunk.system_fingerprint or fingerprint
+            # Older servers can send a "tool_calls" marker per call, then "stop".
+            # A previous marker cannot finish the next call.
+            if choice.delta.tool_calls or choice.delta.function_call:
+                accumulator.add(choice.delta)
+                finish_reason = choice.finish_reason
+            elif choice.finish_reason and (not finish_reason or choice.finish_reason != "stop"):
+                finish_reason = choice.finish_reason
+            if content := choice.delta.content:
+                full_response += content
                 yield LLMResultChunk(
                     model=model,
                     prompt_messages=prompt_messages,
-                    system_fingerprint=chunk.system_fingerprint,
+                    system_fingerprint=fingerprint,
                     delta=LLMResultChunkDelta(
-                        index=0,
-                        message=assistant_prompt_message,
-                        finish_reason=delta.finish_reason,
-                        usage=usage,
+                        index=0, message=AssistantPromptMessage(content=content)
                     ),
                 )
-            else:
-                yield LLMResultChunk(
-                    model=model,
-                    prompt_messages=prompt_messages,
-                    system_fingerprint=chunk.system_fingerprint,
-                    delta=LLMResultChunkDelta(
-                        index=0, message=assistant_prompt_message
-                    ),
+
+        if finish_reason is None:
+            if accumulator.calls:
+                raise InvokeConnectionError(
+                    "Xinference tool call stream ended without a finish reason"
                 )
-                full_response += delta.delta.content
+            return
+        reply, usage = self._chat_reply(
+            model,
+            credentials,
+            prompt_messages,
+            tools,
+            full_response,
+            accumulator.calls,
+            finish_reason,
+        )
+        yield LLMResultChunk(
+            model=model,
+            prompt_messages=prompt_messages,
+            system_fingerprint=fingerprint,
+            delta=LLMResultChunkDelta(
+                index=0,
+                message=AssistantPromptMessage(content="", tool_calls=reply.tool_calls),
+                finish_reason=finish_reason,
+                usage=usage,
+            ),
+        )
 
     def _handle_completion_generate_response(
         self,

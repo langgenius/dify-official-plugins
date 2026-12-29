@@ -81,6 +81,7 @@ provider_credential_schema:
             zh_Hans: 标准
 models:
   tts:
+    position: "models/tts/_position.yaml"
     predefined:
       - "models/tts/*.yaml"
   speech2text:

@@ -10,8 +10,10 @@ import json
 import logging
 import re
 import uuid
+from pathlib import Path
 from typing import Any, Optional
 
+from dify_plugin.core.utils.yaml_loader import load_yaml_file
 from dify_plugin.entities.model import I18nObject, ParameterRule, ParameterType
 from dify_plugin.errors.model import InvokeError
 
@@ -31,7 +33,8 @@ def _get_current_session():
     return _default()
 
 DEFAULT_ENDPOINT_URL = "https://opencode.ai/zen/go/v1"
-DEFAULT_USER_AGENT = "dify-opencode-go-plugin/0.5.1"
+_PLUGIN_VERSION = load_yaml_file(str(Path(__file__).resolve().parents[2] / "manifest.yaml"))["version"]
+DEFAULT_USER_AGENT = f"dify-opencode-go-plugin/{_PLUGIN_VERSION}"
 # Internal only — consumed by the plugin, never sent upstream.
 _RUN_ID_HEADER = "x-dify-run-id"
 ANTHROPIC_VERSION = "2023-06-01"

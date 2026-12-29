@@ -31,6 +31,8 @@
 
 **3.添加自定义模型服务（可选）**
 
+供应商和模型凭据均通过 `GET /models` 校验，默认地址为 `https://api.modelarts-maas.com/v2/models`。自定义 Base URL 必须支持该接口。校验通过仅表示可以查询模型列表，具体模型仍需单独开通。
+
 - 点击华为云MaaS平台供应商卡片中的添加模型
 
 - 在弹窗中，填入MaaS对应的模型名称、API Key、API Endpoint URL等信息后保存配置

@@ -1,0 +1,37 @@
+identity:
+  author: langgenius
+  name: exa
+  label:
+    en_US: Exa
+    zh_Hans: Exa
+    ja_JP: Exa
+    pt_BR: Exa
+  description:
+    en_US: Search the web, extract page content, and get answers with citations from Exa.
+    zh_Hans: 使用 Exa 搜索网页、提取页面内容并获取带引用的回答。
+    ja_JP: Exa でウェブを検索し、ページの内容を抽出して、出典付きの回答を取得します。
+    pt_BR: Pesquise na web, extraia conteúdo de páginas e obtenha respostas com fontes usando a Exa.
+  icon: exa.jpg
+  tags: [search, productivity]
+credentials_for_provider:
+  exa_api_key:
+    type: secret-input
+    required: true
+    label:
+      en_US: Exa API key
+      zh_Hans: Exa API 密钥
+      ja_JP: Exa API キー
+      pt_BR: Chave de API da Exa
+    help:
+      en_US: Create a key in your Exa dashboard.
+      zh_Hans: 在 Exa 控制台中创建密钥。
+      ja_JP: Exa ダッシュボードでキーを作成してください。
+      pt_BR: Crie uma chave no painel da Exa.
+    url: https://dashboard.exa.ai/api-keys
+tools:
+  - tools/exa_search.yaml
+  - tools/exa_contents.yaml
+  - tools/exa_answer.yaml
+extra:
+  python:
+    source: provider/exa.py

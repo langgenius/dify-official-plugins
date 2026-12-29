@@ -1,3 +1,4 @@
+# https://platform.claude.com/docs/en/models/sonnet-4-6/overview
 model: claude-sonnet-4-6
 label:
   en_US: claude-sonnet-4-6
@@ -52,7 +53,7 @@ parameter_rules:
     required: true
     default: 64000
     min: 1
-    max: 64000
+    max: 128000
   - name: response_format
     use_template: response_format
   - name: prompt_caching_message_flow

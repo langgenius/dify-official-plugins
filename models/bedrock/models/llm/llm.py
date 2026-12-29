@@ -242,6 +242,16 @@ class BedrockLargeLanguageModel(LargeLanguageModel):
                 saw_content = True
             yield chunk
 
+    @classmethod
+    def _raise_if_claude5_refused(cls, response: dict) -> None:
+        reason = response.get("stopReason")
+        if cls._is_claude5_refusal(reason, response.get("additionalModelResponseFields")):
+            raise InvokeError(f"Claude 5 refused this request (stop reason: {reason}).")
+
+    # Match only the leading blocks emitted by our two Converse handlers.
+    # The optional newline is added by the non-streaming handler.
+    _REASONING_PREFIX = re.compile(r"\A(?:<think>\n.*?\n</think>\n?)+", re.DOTALL)
+
     @staticmethod
     def _fold_reasoning_content(content: list) -> tuple[list, str]:
         """
@@ -263,8 +273,8 @@ class BedrockLargeLanguageModel(LargeLanguageModel):
             and isinstance(block["reasoningContent"]["reasoningText"].get("text"), str)
         ]
         filtered = [b for b in content if not isinstance(b, dict) or "reasoningContent" not in b]
-        reasoning_prefix = f"<think>\n{''.join(reasoning_texts)}\n</think>\n" if reasoning_texts else ""
-        return filtered, reasoning_prefix
+        reasoning = "".join(reasoning_texts)
+        return filtered, f"<think>\n{reasoning}\n</think>\n" if reasoning.strip() else ""
 
     @staticmethod
     def _claude5_fallback_call_inputs(parameters: dict, credentials: dict) -> tuple[dict, dict, str]:
@@ -280,48 +290,64 @@ class BedrockLargeLanguageModel(LargeLanguageModel):
         }
         return fb_params, fb_credentials, fallback_model_id
 
+    @staticmethod
+    def _supports_assistant_prefill(model_id: str, model_parameters: dict) -> bool:
+        if "anthropic.claude" not in model_id:
+            return True
+        # Extended thinking forbids prefill, including on older Claude models.
+        if model_parameters.get("reasoning_type"):
+            return False
+        # Claude 4.6+ rejects prefill. A release date (e.g. sonnet-4-20250514)
+        # is not a minor version.
+        version = re.search(r"claude-(?:[a-z]+-)?(\d+)(?:-(\d{1,2})(?!\d))?", model_id)
+        return not version or (int(version[1]), int(version[2] or 0)) < (4, 6)
+
+    def _apply_code_block_mode(
+        self,
+        model_id: str,
+        prompt_messages: list[PromptMessage],
+        model_parameters: dict,
+        stop: Optional[list[str]],
+    ) -> tuple[list[PromptMessage], Optional[list[str]]]:
+        response_format = model_parameters.pop("response_format", None)
+        # Explicit schemas use Converse outputConfig instead of prompt-based formatting.
+        if not response_format or model_parameters.get("json_schema"):
+            return prompt_messages, stop
+
+        messages = prompt_messages.copy()
+        instructions = ""
+        if messages and isinstance(messages[0], SystemPromptMessage):
+            instructions = messages.pop(0).get_text_content()
+        prompt = ANTHROPIC_BLOCK_MODE_PROMPT.replace("{{block}}", response_format).replace(
+            "{{instructions}}", instructions
+        )
+        if self._supports_assistant_prefill(model_id, model_parameters):
+            messages.append(AssistantPromptMessage(content=f"\n```{response_format}"))
+            stop = list(stop or [])
+            for fence in ("```\n", "\n```"):
+                if fence not in stop:
+                    stop.append(fence)
+        else:
+            # Without an opening fence, a fence stop could truncate the first token.
+            prompt += f"Return only the {response_format} without Markdown code fences."
+        return [SystemPromptMessage(content=prompt), *messages], stop
+
     def _code_block_mode_wrapper(
-            self,
-            model: str,
-            credentials: dict,
-            prompt_messages: list[PromptMessage],
-            model_parameters: dict,
-            tools: Optional[list[PromptMessageTool]] = None,
-            stop: Optional[list[str]] = None,
-            stream: bool = True,
-            user: Optional[str] = None,
+        self,
+        model: str,
+        credentials: dict,
+        prompt_messages: list[PromptMessage],
+        model_parameters: dict,
+        tools: Optional[list[PromptMessageTool]] = None,
+        stop: Optional[list[str]] = None,
+        stream: bool = True,
+        user: Optional[str] = None,
     ) -> Union[LLMResult, Generator]:
-        """
-        Code block mode wrapper for invoking large language model
-        """
-        # When Dify's structured output is enabled, the Dify backend detects the "json_schema"
-        # parameter in the model YAML and passes the user-defined schema via model_parameters.
-        # We intercept it here and forward it to Bedrock's native outputConfig (Converse API),
-        # which uses constrained decoding to guarantee schema-compliant JSON output.
-        if model_parameters.get("json_schema"):
-            model_parameters.pop("response_format", None)
-            model_parameters["_structured_output_schema"] = model_parameters.pop("json_schema")
-        elif model_parameters.get("response_format") and credentials.get("inference_profile_id"):
-            # Resolve profile capabilities before consuming response_format.
-            return self._invoke(model, credentials, prompt_messages, model_parameters, tools, stop, stream, user)
-        elif model_parameters.get("response_format"):
-            stop = stop or []
-            if "```\n" not in stop:
-                stop.append("```\n")
-            if "\n```" not in stop:
-                stop.append("\n```")
-            response_format = model_parameters.pop("response_format")
-            format_prompt = SystemPromptMessage(
-                content=ANTHROPIC_BLOCK_MODE_PROMPT.replace("{{instructions}}", prompt_messages[0].content).replace(
-                    "{{block}}", response_format
-                )
-            )
-            if len(prompt_messages) > 0 and isinstance(prompt_messages[0], SystemPromptMessage):
-                prompt_messages[0] = format_prompt
-            else:
-                prompt_messages.insert(0, format_prompt)
-            prompt_messages.append(AssistantPromptMessage(content=f"\n```{response_format}"))
-        return self._invoke(model, credentials, prompt_messages, model_parameters, tools, stop, stream, user)
+        # The SDK calls this before Bedrock has resolved the underlying model.
+        # Let _invoke decide whether that model accepts an assistant prefill.
+        return self._invoke(
+            model, credentials, prompt_messages, model_parameters, tools, stop, stream, user
+        )
 
     def _invoke(
         self,
@@ -353,94 +379,45 @@ class BedrockLargeLanguageModel(LargeLanguageModel):
             # For inference profiles, we must use the converse API
             try:
                 model_info = self._get_model_info(model, credentials, model_parameters)
-                if model_info:
-                    # Native Bedrock Structured Outputs: json_schema takes priority.
-                    # Same logic as _code_block_mode_wrapper — intercept the schema before
-                    # the legacy response_format handling runs.
-                    if model_parameters.get("json_schema"):
-                        model_parameters.pop("response_format", None)
-                        model_parameters["_structured_output_schema"] = model_parameters.pop("json_schema")
-                    # Handle response_format for inference profiles only if underlying model is Anthropic
-                    elif model_parameters.get("response_format"):
-                        # Check if the underlying model is Anthropic based
-                        profile_info = get_inference_profile_info(inference_profile_id, credentials)
-                        underlying_models = profile_info.get("models", [])
-                        is_anthropic = False
-
-                        if underlying_models:
-                            first_model_arn = underlying_models[0].get("modelArn", "")
-                            if "foundation-model/" in first_model_arn:
-                                underlying_model_id = first_model_arn.split("foundation-model/")[1]
-                                is_anthropic = "anthropic.claude" in underlying_model_id
-
-                        if is_anthropic:
-                            stop = stop or []
-                            if "```\n" not in stop:
-                                stop.append("```\n")
-                            if "\n```" not in stop:
-                                stop.append("\n```")
-                            response_format = model_parameters.pop("response_format")
-                            instructions = (
-                                prompt_messages[0].content
-                                if prompt_messages and isinstance(prompt_messages[0], SystemPromptMessage)
-                                else ""
-                            )
-                            format_prompt = SystemPromptMessage(
-                                content=ANTHROPIC_BLOCK_MODE_PROMPT.replace("{{instructions}}", instructions).replace(
-                                    "{{block}}", response_format
-                                )
-                            )
-                            if prompt_messages and isinstance(prompt_messages[0], SystemPromptMessage):
-                                prompt_messages[0] = format_prompt
-                            else:
-                                prompt_messages.insert(0, format_prompt)
-                            # Claude 4.6+ rejects assistant prefill.
-                            version = re.search(r"claude-(?:(?:opus|sonnet|haiku|fable|mythos)-)?(\d+)(?:-(\d+))?", underlying_model_id)
-                            supports_prefill = True
-                            if version:
-                                major, minor = int(version[1]), int(version[2] or 0)
-                                supports_prefill = (major, minor) < (4, 6)
-                            if supports_prefill:
-                                prompt_messages.append(AssistantPromptMessage(content=f"\n```{response_format}"))
-                        else:
-                            # For non-Anthropic models, just remove response_format parameter
-                            model_parameters.pop("response_format", None)
-
-                    return self._generate_with_converse(
-                        model_info, credentials, prompt_messages, model_parameters, stop, stream, user, tools, model
-                    )
-                else:
+                if not model_info:
                     raise InvokeError(f"Could not get model information for inference profile {inference_profile_id}")
-            except Exception as e:
-                logger.error(f"Failed to invoke inference profile: {str(e)}")
-                raise InvokeError(f"Failed to invoke inference profile {inference_profile_id}: {str(e)}")
-        else:
-            # Check for bedrock-mantle models (GPT-5.5, GPT-5.4) before attempting Converse API.
-            # These models use a different endpoint and the OpenAI Responses API.
-            _model_name = model_parameters.get('model_name')
-            if _model_name:
-                _candidate_id = model_ids.get_model_id(model, _model_name)
-                if _candidate_id and self._is_bedrock_mantle_model(_candidate_id):
-                    return self._generate_with_responses_api(
-                        _candidate_id, credentials, prompt_messages, model_parameters, stop, stream, user, tools
-                    )
 
-            # Traditional model - try converse API first, then fall back if needed
-            model_info = self._get_model_info(model, credentials, model_parameters)
-            if model_info:
+                underlying_id = model_info.get("underlying_model_id", "")
+                if "anthropic.claude" in underlying_id:
+                    prompt_messages, stop = self._apply_code_block_mode(
+                        underlying_id, prompt_messages, model_parameters, stop
+                    )
                 return self._generate_with_converse(
                     model_info, credentials, prompt_messages, model_parameters, stop, stream, user, tools, model
                 )
+            except InvokeError:
+                raise
+            except Exception as e:
+                logger.error(f"Failed to invoke inference profile: {str(e)}")
+                raise InvokeError(f"Failed to invoke inference profile {inference_profile_id}: {str(e)}") from e
 
-            # Fallback to traditional model ID for non-converse API models
-            model_name = model_parameters.get('model_name')
-            if not model_name:
-                raise InvokeError("Model name is required for non-converse API models")
-
+        model_name = model_parameters.get("model_name")
         model_id = model_ids.get_model_id(model, model_name)
-        # Store model_name in credentials for pricing calculation
-        credentials_with_model = credentials.copy()
-        credentials_with_model['model_parameters'] = {'model_name': model_name}
+        if model_id:
+            prompt_messages, stop = self._apply_code_block_mode(
+                model_id, prompt_messages, model_parameters, stop
+            )
+            if self._is_bedrock_mantle_model(model_id):
+                return self._generate_with_responses_api(
+                    model_id, credentials, prompt_messages, model_parameters, stop, stream, user, tools
+                )
+
+        model_info = self._get_model_info(model, credentials, model_parameters)
+        if model_info:
+            return self._generate_with_converse(
+                model_info, credentials, prompt_messages, model_parameters, stop, stream, user, tools, model
+            )
+
+        # Fallback to traditional model ID for non-converse API models
+        if not model_name:
+            raise InvokeError("Model name is required for non-converse API models")
+
+        credentials_with_model = {**credentials, "model_parameters": {"model_name": model_name}}
         return self._generate(model_id, credentials_with_model, prompt_messages, model_parameters, stop, stream, user)
 
     def _get_model_info(self, model: str, credentials: dict, model_parameters: dict) -> dict:
@@ -539,8 +516,7 @@ class BedrockLargeLanguageModel(LargeLanguageModel):
 
             model_info = BedrockLargeLanguageModel._find_model_info(model_id)
             if model_info:
-                model_info["model"] = model_id
-                return model_info
+                return {**model_info, "model": model_id}
 
             return None
 
@@ -580,32 +556,27 @@ class BedrockLargeLanguageModel(LargeLanguageModel):
 
         # Claude 5 refusal fallback (pop BEFORE parameter conversion)
         refusal_fallback = model_parameters.pop("refusal_fallback", True)
-        is_claude5 = model_ids.is_claude5_profile_id(model_info["model"])
-
         model_id = model_info["model"]
-        logger.debug(f"Model: {model_id}, Cache checkpoints - System: {system_cache_checkpoint}, Penultimate: {latest_two_messages_cache_checkpoint}")
+        underlying_id = model_info.get("underlying_model_id", model_id)
+        is_claude5 = model_ids.is_claude5_profile_id(model_id)
+        # Custom profiles must stay on the configured ARN, even on refusal.
+        custom_claude5 = not is_claude5 and model_ids.is_claude5_profile_id(underlying_id)
 
-        # Enable cache if either checkpoint is enabled
-        # For inference profiles, use underlying model ID for cache support check
-        cache_check_model_id = model_info.get("underlying_model_id", model_id)
-        cache_supported = is_cache_supported(cache_check_model_id)
-        logger.debug(f"Model: {model_id}, Underlying: {cache_check_model_id}, Cache supported: {cache_supported}")
-        if cache_supported == False:
+        cache_supported = is_cache_supported(underlying_id)
+        logger.debug(f"Model: {model_id}, Underlying: {underlying_id}, Cache supported: {cache_supported}")
+        if not cache_supported:
             system_cache_checkpoint = False
             latest_two_messages_cache_checkpoint = False
 
         # Convert messages with cache points if enabled
-        # For inference profiles, use underlying model ID for cache configuration
-        cache_config_model_id = model_info.get("underlying_model_id", model_id)
         system, prompt_message_dicts = self._convert_converse_prompt_messages(
             prompt_messages,
-            model_id=cache_config_model_id,
+            model_id=underlying_id,
             system_cache_checkpoint=system_cache_checkpoint,
             latest_two_messages_cache_checkpoint=latest_two_messages_cache_checkpoint
         )
         # Haiku 5.5 uses adaptive thinking by default. Saved legacy
         # sampling and token-budget controls must not reach Converse.
-        underlying_id = model_info.get("underlying_model_id", model_id)
         if model_ids.strip_profile_prefix(underlying_id) == "anthropic.claude-haiku-5-5":
             model_parameters = {
                 key: value for key, value in model_parameters.items()
@@ -624,12 +595,9 @@ class BedrockLargeLanguageModel(LargeLanguageModel):
             parameters["additionalModelResponseFieldPaths"] = self.CLAUDE5_RESPONSE_FIELD_PATHS
 
         # Bedrock native Structured Outputs via Converse API outputConfig.
-        # When a user-defined JSON schema is provided (from Dify's structured output UI),
-        # we inject it into the Converse API's outputConfig.textFormat parameter.
-        # Bedrock uses constrained decoding to guarantee the response conforms to the schema.
-        # Requires boto3 >= 1.42.42.
+        # A JSON Schema model parameter can reach _invoke without a response_format.
         # See: https://docs.aws.amazon.com/bedrock/latest/userguide/structured-output.html
-        structured_schema = model_parameters.pop("_structured_output_schema", None)
+        structured_schema = model_parameters.get("json_schema")
         if structured_schema:
             if isinstance(structured_schema, str):
                 schema_dict = json.loads(structured_schema)
@@ -705,7 +673,7 @@ class BedrockLargeLanguageModel(LargeLanguageModel):
             if stream:
                 response = bedrock_client.converse_stream(**parameters)
                 stream_gen = self._handle_converse_stream_response(
-                    model_info["model"], credentials, response, prompt_messages
+                    model_id, credentials, response, prompt_messages, custom_claude5=custom_claude5
                 )
                 if is_claude5:
                     fallback_factory = None
@@ -740,6 +708,8 @@ class BedrockLargeLanguageModel(LargeLanguageModel):
             else:
                 logger.info(f"converse: {parameters}")
                 response = bedrock_client.converse(**parameters)
+                if custom_claude5:
+                    self._raise_if_claude5_refused(response)
 
                 # Claude 5: safety-classifier block (content_filtered / stop_details)
                 if is_claude5 and self._is_claude5_refusal(
@@ -919,6 +889,8 @@ class BedrockLargeLanguageModel(LargeLanguageModel):
         credentials: dict,
         response: dict,
         prompt_messages: list[PromptMessage],
+        *,
+        custom_claude5: bool = False,
     ) -> Generator:
         """
         Handle llm chat stream response
@@ -931,22 +903,25 @@ class BedrockLargeLanguageModel(LargeLanguageModel):
         """
 
         try:
-            full_assistant_content = ""
-            return_model = None
+            return_model = model
             input_tokens = 0
             output_tokens = 0
             finish_reason = None
             index = 0
             tool_calls: list[AssistantPromptMessage.ToolCall] = []
             tool_use = {}
-            reasoning_header_added = False
-            reasoning_tailer_added = False
+            reasoning_open = False
+            saw_reasoning_text = False
 
             for chunk in response["stream"]:
                 if "messageStart" in chunk:
                     return_model = model
                 elif "messageStop" in chunk:
                     finish_reason = chunk["messageStop"]["stopReason"]
+                    # Suppressing a formerly visible empty block must not trigger
+                    # a new fallback. Profiles never switch models.
+                    if custom_claude5 or (saw_reasoning_text and model_ids.is_claude5_profile_id(model)):
+                        self._raise_if_claude5_refused(chunk["messageStop"])
                 elif "contentBlockStart" in chunk:
                     tool = chunk["contentBlockStart"]["start"]["toolUse"]
                     tool_use["toolUseId"] = tool["toolUseId"]
@@ -990,72 +965,47 @@ class BedrockLargeLanguageModel(LargeLanguageModel):
                         ),
                     )
                 elif "contentBlockDelta" in chunk:
-                    delta = chunk["contentBlockDelta"]["delta"]
+                    block = chunk["contentBlockDelta"]
+                    delta = block["delta"]
+                    if "toolUse" in delta:
+                        tool_use["input"] = tool_use.get("input", "") + delta["toolUse"]["input"]
+                        continue
+
                     if "reasoningContent" in delta:
-                        formatted_reasoning = ''
-                        if "text" in delta["reasoningContent"]:
-                            # Get reasoning content text
-                            reasoning_text = delta["reasoningContent"]["text"] or ""
+                        reasoning = delta["reasoningContent"]
+                        if "text" not in reasoning:
+                            continue
+                        saw_reasoning_text = True
+                        text = reasoning["text"]
+                        if not text or (not reasoning_open and not text.strip()):
+                            continue
+                        if not reasoning_open:
+                            text = "<think>\n" + text
+                            reasoning_open = True
+                    else:
+                        text = delta.get("text")
+                        if not text:
+                            continue
 
-                            # start point of reasoningContent
-                            if not reasoning_header_added:
-                                formatted_reasoning = "<think>\n" + reasoning_text
-                                reasoning_header_added = True
-                            else:
-                                formatted_reasoning = reasoning_text
-
-                        # Update complete content, although it may not be needed here, but maintains code consistency
-                        full_assistant_content += formatted_reasoning
-
-                        assistant_prompt_message = AssistantPromptMessage(
-                            content=formatted_reasoning
-                        )
-                        index = chunk["contentBlockDelta"]["contentBlockIndex"]
-                        yield LLMResultChunk(
-                            model=model,
-                            prompt_messages=prompt_messages,
-                            delta=LLMResultChunkDelta(
-                                index=index + 1,
-                                message=assistant_prompt_message,
-                            ),
-                        )
-                    elif "text" in delta and delta["text"]:
-                        text = delta["text"]
-
-                        full_assistant_content += text
-
-                        assistant_prompt_message = AssistantPromptMessage(
-                            content=text or "",
-                        )
-                        index = chunk["contentBlockDelta"]["contentBlockIndex"]
-                        yield LLMResultChunk(
-                            model=model,
-                            prompt_messages=prompt_messages,
-                            delta=LLMResultChunkDelta(
-                                index=index + 1,
-                                message=assistant_prompt_message,
-                            ),
-                        )
-                    elif "toolUse" in delta:
-                        if "input" not in tool_use:
-                            tool_use["input"] = ""
-                        tool_use["input"] += delta["toolUse"]["input"]
+                    index = block["contentBlockIndex"]
+                    yield LLMResultChunk(
+                        model=model,
+                        prompt_messages=prompt_messages,
+                        delta=LLMResultChunkDelta(
+                            index=index + 1,
+                            message=AssistantPromptMessage(content=text),
+                        ),
+                    )
                 elif "contentBlockStop" in chunk:
-                    # If reasoning was started but never completed (no text content followed)
-                    # we need to close the thinking tag
-                    if reasoning_tailer_added is False and full_assistant_content.startswith("<think>"):
-                        assistant_prompt_message = AssistantPromptMessage(
-                            content="\n</think>"
-                        )
-                        full_assistant_content += "\n</think>"
-                        reasoning_tailer_added = True
+                    if reasoning_open:
+                        reasoning_open = False
                         index += 1
                         yield LLMResultChunk(
                             model=model,
                             prompt_messages=prompt_messages,
                             delta=LLMResultChunkDelta(
                                 index=index + 1,
-                                message=assistant_prompt_message,
+                                message=AssistantPromptMessage(content="\n</think>"),
                             ),
                         )
 
@@ -1165,26 +1115,27 @@ class BedrockLargeLanguageModel(LargeLanguageModel):
 
         # Add system messages
         for message in system_messages:
-            message.content = message.content.strip()
+            text = message.get_text_content().strip()
             # Bedrock Converse rejects system blocks whose text is shorter than
             # one character, so skip system messages that are empty after
             # stripping (e.g. an empty drive/skill prefix prompt).
-            if not message.content:
-                continue
-            system.append({"text": message.content})
+            if text:
+                system.append({"text": text})
 
-            # Add cache point to system if it's not empty and caching is supported for system field
-        # and system_cache_checkpoint is enabled
         if system and cache_config and "system" in cache_config["supported_fields"] and system_cache_checkpoint:
             system.append({"cachePoint": {"type": "default"}})
             logger.debug(f"Added cache point to system messages for model: {model_id}")
 
-            # Process other messages
+        claude5 = model_ids.is_claude5_profile_id(model_id or "")
         for message in other_messages:
-            message_dict = self._convert_prompt_message_to_dict(message)
-            prompt_message_dicts.append(message_dict)
+            if claude5 and isinstance(message, AssistantPromptMessage) and not message.tool_calls:
+                # Dify's tagged history stores the display prefix alongside the answer.
+                answer = self._REASONING_PREFIX.sub("", message.get_text_content())
+                if not answer.strip():
+                    continue
+                message = message.model_copy(update={"content": answer})
+            prompt_message_dicts.append(self._convert_prompt_message_to_dict(message))
 
-            # Only add cache point to messages if supported and latest_two_messages_cache_checkpoint is enabled
         if cache_config and "messages" in cache_config["supported_fields"] and latest_two_messages_cache_checkpoint:
             # Find all user messages
             user_message_indices = [i for i, msg in enumerate(prompt_message_dicts) if msg["role"] in ["user"]]
@@ -1873,8 +1824,8 @@ class BedrockLargeLanguageModel(LargeLanguageModel):
         if not model_schema.parameter_rules:
             return []
 
-        # Always exclude model_name since it's determined by inference profile
-        excluded_params = ['model_name']
+        # A custom profile fixes the destination and never retries on another model.
+        excluded_params = ["model_name", "refusal_fallback"]
         if underlying_model_id and model_ids.strip_profile_prefix(underlying_model_id) == "anthropic.claude-haiku-5-5":
             excluded_params.extend(["temperature", "top_p", "top_k", "reasoning_type", "reasoning_budget"])
 
@@ -1983,6 +1934,12 @@ class BedrockLargeLanguageModel(LargeLanguageModel):
             'Fable 5': 'claude-5-fable',
             'Claude 4.8 Opus': 'claude-4-8-opus',
             'Claude 4.7 Opus': 'claude-4-7-opus',
+            'Claude 4.6 Sonnet': 'claude-4-6-sonnet',
+            'Claude 4.5 Sonnet': 'claude-4-5-sonnet',
+            'Claude 4.5 Haiku': 'claude-4-5-haiku',
+            'Claude 4.6 Opus': 'claude-4-6-opus',
+            'Claude 4.5 Opus': 'claude-4-5-opus',
+            'Claude 4.1 Opus': 'claude-4-1-opus',
             'Claude 4.0 Sonnet': 'claude-4-sonnet',
             'Claude 4.0 Opus': 'claude-4-opus',
             'Claude 3.7 Sonnet': 'claude-3-7-sonnet',

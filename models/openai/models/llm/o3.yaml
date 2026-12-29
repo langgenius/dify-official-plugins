@@ -1,4 +1,6 @@
 model: o3
+# Shut down on 2026-12-11. https://developers.openai.com/api/docs/deprecations
+deprecated: true
 label:
   zh_Hans: o3
   en_US: o3

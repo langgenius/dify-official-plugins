@@ -21,7 +21,7 @@ class ListPageofSpaceTool(Tool):
 
         if isinstance(confluence, ConfluenceV2):
             space = confluence.get_space_by_key(space_key)
-            pages = confluence.get_pages(space_id=space["id"], limit=100, get_body=True)
+            pages = confluence.get_pages(space_id=space["id"], limit=100, get_body=False)
         else:
             pages = list(confluence.get_all_pages_from_space(space_key, limit=100))
 

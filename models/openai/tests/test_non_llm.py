@@ -392,6 +392,7 @@ def test_tts_stream_closes_context_and_propagates_sdk_error(mocker):
     ("model_name", "extra_parameters"),
     [
         ("whisper-1", {}),
+        ("gpt-transcribe", {}),
         ("gpt-4o-transcribe", {}),
         (
             "gpt-4o-transcribe-diarize",
@@ -461,7 +462,7 @@ def test_moderation_empty_text_short_circuits(mocker):
 @pytest.mark.parametrize(
     ("credentials", "expected_model"),
     [
-        ({"openai_api_key": "key"}, "gpt-4o-mini"),
+        ({"openai_api_key": "key"}, "gpt-6-luna"),
         (
             {"openai_api_key": "key", "validate_model": "gpt-5-mini"},
             "gpt-5-mini",

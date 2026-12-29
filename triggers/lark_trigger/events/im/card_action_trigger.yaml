@@ -1,0 +1,92 @@
+identity:
+  name: card_action_trigger
+  author: langgenius
+  label:
+    en_US: Interactive Card Action Triggered
+    zh_Hans: 卡片回传交互
+    ja_JP: インタラクティブカードアクション
+
+description:
+  en_US: This event activates when a user interacts with an Interactive Card (e.g., clicks a button or submits a Card 2.0 form), providing the operator, chat/message context, and action/form values.
+  zh_Hans: 当用户与飞书互动卡片交互（如点击按钮、提交卡片 2.0 表单）时激活，提供操作人、会话与消息上下文以及表单/按钮回调数据。
+  ja_JP: ユーザーがインタラクティブカード（ボタンクリックやフォーム送信など）を操作したときにアクティブになり、操作者、チャットコンテキスト、およびフォームデータを提供します。
+
+parameters: []
+
+output_schema:
+  type: object
+  properties:
+    operator:
+      type: object
+      properties:
+        open_id:
+          type: string
+        user_id:
+          type: string
+        union_id:
+          type: string
+        tenant_key:
+          type: string
+      description: User who interacted with the card
+
+    operator_open_id:
+      type: string
+      description: Convenience top-level open_id of the user who triggered the card action
+
+    token:
+      type: string
+      description: Callback token for updating the card
+
+    open_chat_id:
+      type: string
+      description: Chat ID where the card was clicked
+
+    open_message_id:
+      type: string
+      description: Message ID of the interactive card
+
+    context:
+      type: object
+      properties:
+        url:
+          type: string
+        preview_token:
+          type: string
+        open_message_id:
+          type: string
+        open_chat_id:
+          type: string
+      description: Card callback context
+
+    action:
+      type: object
+      properties:
+        tag:
+          type: string
+        name:
+          type: string
+        value:
+          type: object
+        option:
+          type: string
+        options:
+          type: array
+          items:
+            type: string
+        input_value:
+          type: string
+        form_value:
+          type: object
+        checked:
+          type: boolean
+        timezone:
+          type: string
+      description: Interaction details including button value and form_value
+
+    form_value:
+      type: object
+      description: Convenience top-level form_value map submitted from a Card 2.0 form
+
+extra:
+  python:
+    source: events/im/card_action_trigger.py

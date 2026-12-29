@@ -6,7 +6,6 @@ from dify_plugin.errors.model import (InvokeAuthorizationError,
                                       InvokeConnectionError, InvokeError,
                                       InvokeRateLimitError,
                                       InvokeServerUnavailableError)
-from httpx import Timeout
 
 
 class _CommonOpenAI:
@@ -19,7 +18,7 @@ class _CommonOpenAI:
         """
         credentials_kwargs = {
             "api_key": credentials['openai_api_key'],
-            "timeout": Timeout(315.0, read=300.0, write=10.0, connect=5.0),
+            "timeout": openai.Timeout(315.0, read=300.0, write=10.0, connect=5.0),
             "max_retries": 1,
         }
 

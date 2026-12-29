@@ -50,22 +50,36 @@ from .utils import FileCache
 
 file_cache = FileCache()
 
-NANO_BANANA_21 = "gemini-nano-banana-2.1"
+# Standard image output prices in USD per million tokens.
+IMAGE_OUTPUT_RATES = {
+    "gemini-nano-banana-3": 30,
+    "gemini-nano-banana-2.1": 30,
+    "gemini-3.1-flash-image": 60,
+    "gemini-3.1-flash-lite-image": 30,
+    "gemini-3-pro-image": 120,
+}
+FLASH_PROMO_MODELS = {
+    "gemini-3.8-flash", "gemini-3.6-flash",
+    # The API redirects these older IDs to 3.8 or 3.6.
+    "gemini-3.7-flash", "gemini-3.5-flash", "gemini-2.5-pro",
+}
 IMAGE_MODELS_WITHOUT_THINKING_CONFIG = (
     "gemini-2.5-flash-image",
     "gemini-3-pro-image-preview",
 )
-IMAGE_GENERATION_MODELS = {*IMAGE_MODELS_WITHOUT_THINKING_CONFIG, NANO_BANANA_21}
+IMAGE_GENERATION_MODELS = {*IMAGE_MODELS_WITHOUT_THINKING_CONFIG, *IMAGE_OUTPUT_RATES}
+# gemini-helium is the Gemini 4-family successor to Hydrogen; its model ID
+# carries no "4" prefix, so family membership is by explicit inclusion.
 GEMINI_4_MODELS = {
     "gemini-4-argon",
     "gemini-4-carbon",
     "gemini-4-hydrogen",
     "gemini-4-neon",
+    "gemini-helium",
 }
-NO_SAMPLING_OR_PREFILL_MODELS = GEMINI_4_MODELS | {
-    "gemini-3.8-flash",
-    "gemini-3.7-flash",
-    "gemini-3.6-flash",
+FLASH_ALIASES = {"gemini-flash-latest", "gemini-flash-lite-latest"}
+NO_SAMPLING_OR_PREFILL_MODELS = GEMINI_4_MODELS | FLASH_PROMO_MODELS | FLASH_ALIASES | {
+    "gemini-2.5-flash",
     "gemini-3.5-flash-lite",
 }
 
@@ -78,6 +92,39 @@ _SERVICE_TIER_PRICE_MULTIPLIERS = {
 }
 
 
+def _interactions_media_block(mime_type: str) -> str | None:
+    """Map a MIME type to an Interactions API media block type.
+
+    Uses the exact MIME list the Interactions API documents for ``document``
+    (``application/pdf`` and ``text/csv``, per the SDK's
+    ``DocumentContentMimeType``) plus Microsoft Office/OpenDocument. Other
+    ``text/*`` and ``application/json`` are sent as inline ``text``;
+    image/audio/video use their own block types. MIME parameters (e.g.
+    ``text/csv; charset=utf-8``) are stripped before matching. Returns ``None``
+    for unrecognised MIME types — callers must fail rather than omit the
+    payload.
+    """
+    mime = (mime_type or "").split(";", maxsplit=1)[0].strip().lower()
+    if mime.startswith(("image/", "audio/", "video/")):
+        return mime.split("/", maxsplit=1)[0]
+    if mime in {
+        "application/pdf",
+        "text/csv",
+        "application/msword",
+        "application/vnd.ms-excel",
+        "application/vnd.ms-powerpoint",
+    } or mime.startswith(
+        (
+            "application/vnd.openxmlformats-officedocument.",
+            "application/vnd.oasis.opendocument.",
+        )
+    ):
+        return "document"
+    if mime.startswith("text/") or mime == "application/json":
+        return "text"
+    return None
+
+
 class GoogleLargeLanguageModel(LargeLanguageModel):
     is_thinking = None
 
@@ -85,14 +132,12 @@ class GoogleLargeLanguageModel(LargeLanguageModel):
         schemas = [
             with_inline_file_parameter(model) for model in super().predefined_models()
         ]
-        if datetime.now(UTC).date() >= date(2026, 12, 1):
+        # https://aistudio.google.com/docs/pricing#gemini-3.8-flash
+        if datetime.now(UTC).date() >= date(2027, 1, 1):
             for schema in schemas:
-                if (
-                    schema.model in {"gemini-4-carbon", "gemini-4-argon"}
-                    and schema.pricing
-                ):
-                    schema.pricing.input = Decimal("4.00")
-                    schema.pricing.output = Decimal("20.00")
+                if schema.model in FLASH_PROMO_MODELS and schema.pricing:
+                    schema.pricing.input = Decimal("1.50")
+                    schema.pricing.output = Decimal("7.50")
         return schemas
 
     def _convert_messages_to_prompt(self, messages: list[PromptMessage]) -> str:
@@ -113,34 +158,33 @@ class GoogleLargeLanguageModel(LargeLanguageModel):
         """
         Convert tool messages to google-genai's Tool Type.
 
+        Since google-genai 2.34 the SDK supports native JSON Schema through
+        ``FunctionDeclaration.parameters_json_schema`` (mutually exclusive with
+        ``parameters``). Passing the Dify tool's JSON Schema object through
+        preserves the original parameter types (integer/number/boolean/array/
+        object, nested ``items``/``properties``, ``required``, unions, ``$ref``)
+        instead of coercing every property to a string.
+
         :param tools: tool messages
         :return: Gemini tools
         """
         function_declarations = []
         for tool in tools:
-            properties = {}
-            for key, value in tool.parameters.get("properties", {}).items():
-                property_def = {
-                    "type": "STRING",
-                    "description": value.get("description", ""),
-                }
-                if "enum" in value:
-                    property_def["enum"] = value["enum"]
-                properties[key] = property_def
-
-            if properties:
-                parameters = types.Schema(
-                    type=types.Type.OBJECT,
-                    properties=properties,
-                    required=tool.parameters.get("required", []),
-                )
-            else:
-                parameters = None
-
-            functions = types.FunctionDeclaration(
-                name=tool.name, parameters=parameters, description=tool.description
+            parameters = tool.parameters or {}
+            # A schema that describes a bare object without properties is
+            # rejected by the API; omit it entirely, as the previous
+            # `parameters=None` path did.
+            parameters_json_schema = (
+                parameters if parameters.get("properties") else None
             )
-            function_declarations.append(functions)
+            function_declarations.append(
+                types.FunctionDeclaration(
+                    name=tool.name,
+                    # The REST API marks `description` as required.
+                    description=tool.description or tool.name or "",
+                    parameters_json_schema=parameters_json_schema,
+                )
+            )
 
         return types.Tool(function_declarations=function_declarations)
 
@@ -346,16 +390,16 @@ class GoogleLargeLanguageModel(LargeLanguageModel):
                     * Decimal("0.95")
                 )
                 usage.total_price = usage.prompt_price + usage.completion_price
-        elif model == NANO_BANANA_21 and response.usage_metadata:
+        elif model in IMAGE_OUTPUT_RATES and response.usage_metadata:
             image_tokens = sum(
                 part.token_count or 0
                 for part in response.usage_metadata.candidates_tokens_details or []
                 if part.modality == types.MediaModality.IMAGE
             )
-            # The base output rate covers text and thinking; image tokens cost $30/MTok.
+            # The base output rate already covers all text and thinking tokens.
             usage.completion_price += (
                 image_tokens
-                * (Decimal("30") - usage.completion_unit_price)
+                * (Decimal(IMAGE_OUTPUT_RATES[model]) - usage.completion_unit_price)
                 * usage.completion_price_unit
             )
             usage.total_price = usage.prompt_price + usage.completion_price
@@ -408,6 +452,9 @@ class GoogleLargeLanguageModel(LargeLanguageModel):
         if model not in IMAGE_GENERATION_MODELS:
             return
 
+        # Nano Banana requests can fail when capped with maxOutputTokens.
+        # https://aistudio.google.com/docs/image-generation#limitations
+        config.max_output_tokens = None
         aspect_ratio = model_parameters.get("aspect_ratio")
         ratios = {
             "1:1",
@@ -421,18 +468,22 @@ class GoogleLargeLanguageModel(LargeLanguageModel):
             "16:9",
             "21:9",
         }
-        if model == NANO_BANANA_21:
+        if model == "gemini-nano-banana-2.1":
             config.http_options = types.HttpOptions(api_version="v1")
+        if model in {"gemini-nano-banana-2.1", "gemini-nano-banana-3", "gemini-3.1-flash-image"}:
             ratios.update({"1:4", "4:1", "1:8", "8:1"})
         if not isinstance(aspect_ratio, str) or aspect_ratio not in ratios:
             aspect_ratio = None
 
         resolution = model_parameters.get("resolution")
-        if (
-            not resolution
-            or not isinstance(resolution, str)
-            or resolution not in ["1K", "2K", "4K"]
-        ):
+        sizes = {"1K", "2K", "4K"}
+        if model == "gemini-nano-banana-3":
+            sizes.add("8K")
+        elif model == "gemini-3.1-flash-image":
+            sizes.add("512")
+        elif model == "gemini-3.1-flash-lite-image":
+            sizes = set()  # Only the default 1K resolution is available.
+        if not isinstance(resolution, str) or resolution not in sizes:
             resolution = None
 
         config.image_config = types.ImageConfig(
@@ -476,6 +527,7 @@ class GoogleLargeLanguageModel(LargeLanguageModel):
             if thinking_level == "Xhigh" and model_name in {
                 "gemini-4-hydrogen",
                 "gemini-4-neon",
+                "gemini-helium",
             }:
                 # The 2.x SDK predates XHIGH. Set the documented field on the wire.
                 config.http_options = types.HttpOptions(
@@ -651,6 +703,7 @@ class GoogleLargeLanguageModel(LargeLanguageModel):
         config: types.GenerateContentConfig,
         file_server_url_prefix: str | None = None,
         model_parameters: Mapping[str, Any] | None = None,
+        api_key: str | None = None,
     ) -> List[types.Content]:
         """
         Build Gemini contents from prompt messages with proper role alternation
@@ -660,6 +713,7 @@ class GoogleLargeLanguageModel(LargeLanguageModel):
         :param config: GenerateContentConfig object
         :param file_server_url_prefix: optional file server URL prefix
         :param model_parameters: model parameters dictionary
+        :param api_key: API key used to isolate the file cache per credential
         :return: list of Gemini Content objects ready for use
         """
         message_contents = []
@@ -673,6 +727,7 @@ class GoogleLargeLanguageModel(LargeLanguageModel):
             file_server_url_prefix=file_server_url_prefix,
             cache=file_cache,
             mode=GeminiFileMode.from_parameters(model_parameters),
+            api_key=api_key,
         )
 
         local_call_ids = set()
@@ -713,6 +768,7 @@ class GoogleLargeLanguageModel(LargeLanguageModel):
                 file_server_url_prefix,
                 model_parameters,
                 file_part_factory,
+                api_key,
             )
             if not content:
                 continue
@@ -789,6 +845,7 @@ class GoogleLargeLanguageModel(LargeLanguageModel):
         file_server_url_prefix: str | None = None,
         model_parameters: Mapping[str, Any] | None = None,
         file_part_factory: GeminiFilePartFactory | None = None,
+        api_key: str | None = None,
     ) -> types.Content | None:
         """
         Format a single message into Contents for Google GenAI SDK
@@ -806,6 +863,7 @@ class GoogleLargeLanguageModel(LargeLanguageModel):
             file_server_url_prefix=file_server_url_prefix,
             cache=file_cache,
             mode=GeminiFileMode.from_parameters(model_parameters),
+            api_key=api_key,
         )
 
         def build_parts(
@@ -987,6 +1045,7 @@ class GoogleLargeLanguageModel(LargeLanguageModel):
         requested_service_tier: types.ServiceTier | str | None,
         search_grounding_only: bool,
         tool_input_sources: set[str],
+        model_version: str | None = None,
     ) -> LLMUsage:
         metadata = response.usage_metadata
         search_tokens = 0
@@ -1006,8 +1065,18 @@ class GoogleLargeLanguageModel(LargeLanguageModel):
                 # Google Search charges per query. Keep retrieved tokens in usage only.
                 search_tokens = metadata.tool_use_prompt_token_count or 0
 
+        # Never pin a rolling alias to a historical rate. The SDK keeps token
+        # counts and reports zero cost for an alias without a known price.
+        billing_model = model
+        if model in FLASH_ALIASES and model_version:
+            version = model_version.removeprefix("models/")
+            if not version.endswith("-latest") and any(
+                schema.model == version for schema in self.model_schemas
+            ):
+                billing_model = version
+
         usage = self._calc_response_usage(
-            model=model,
+            model=billing_model,
             credentials=dict(credentials),
             prompt_tokens=prompt_tokens - search_tokens,
             completion_tokens=completion_tokens,
@@ -1015,7 +1084,7 @@ class GoogleLargeLanguageModel(LargeLanguageModel):
         usage.prompt_tokens += search_tokens
         usage.total_tokens += search_tokens
         return self._apply_service_tier_pricing(
-            usage, response, requested_service_tier, model
+            usage, response, requested_service_tier, billing_model
         )
 
     def _handle_generate_response(
@@ -1043,7 +1112,7 @@ class GoogleLargeLanguageModel(LargeLanguageModel):
         candidate = response.candidates[0]
         parts = candidate.content.parts if candidate.content else []
         assistant_prompt_message = self._parse_parts(parts)
-        if model in GEMINI_4_MODELS or model == NANO_BANANA_21:
+        if model in GEMINI_4_MODELS or model in IMAGE_OUTPUT_RATES:
             assistant_prompt_message.opaque_body = self._replay_body(parts or [])
 
         usage = self._generate_content_usage(
@@ -1055,6 +1124,7 @@ class GoogleLargeLanguageModel(LargeLanguageModel):
             requested_service_tier,
             search_grounding_only,
             self._tool_input_sources(candidate),
+            model_version=getattr(response, "model_version", None),
         )
 
         # transform response
@@ -1108,8 +1178,11 @@ class GoogleLargeLanguageModel(LargeLanguageModel):
         response_message = AssistantPromptMessage(content=[])
         native_parts = []
         tool_input_sources = set()
+        model_version = None
 
         for chunk in response:
+            # The version can arrive before the final usage event.
+            model_version = getattr(chunk, "model_version", None) or model_version
             if not chunk.candidates:
                 continue
             candidate = chunk.candidates[0]
@@ -1118,7 +1191,7 @@ class GoogleLargeLanguageModel(LargeLanguageModel):
             if not parts and not candidate.finish_reason:
                 continue
             message = self._parse_parts(parts)
-            if model in GEMINI_4_MODELS or model == NANO_BANANA_21:
+            if model in GEMINI_4_MODELS or model in IMAGE_OUTPUT_RATES:
                 native_parts.extend(parts or [])
                 if candidate.finish_reason:
                     message.opaque_body = self._replay_body(native_parts)
@@ -1148,6 +1221,7 @@ class GoogleLargeLanguageModel(LargeLanguageModel):
                     requested_service_tier,
                     search_grounding_only,
                     tool_input_sources,
+                    model_version=model_version,
                 )
                 yield LLMResultChunk(
                     model=model,
@@ -1418,8 +1492,14 @@ class GoogleLargeLanguageModel(LargeLanguageModel):
             api_key=credentials["google_api_key"],
             http_options=types.HttpOptions(
                 base_url=credentials.get("google_base_url", None),
-                # Gemini 4 can take several minutes before producing text.
-                timeout=900_000 if model in GEMINI_4_MODELS else None,
+                # High-resolution images and Gemini 4 long-decode reasoning can
+                # take several minutes per hop; Google recommends a 20-minute
+                # read timeout for Gemini 4 long decode.
+                timeout=(
+                    1_200_000 if model in GEMINI_4_MODELS
+                    else 900_000 if model in IMAGE_OUTPUT_RATES
+                    else None
+                ),
             ),
         )
 
@@ -1438,6 +1518,7 @@ class GoogleLargeLanguageModel(LargeLanguageModel):
             config=config,
             file_server_url_prefix=file_server_url_prefix,
             model_parameters=model_parameters,
+            api_key=credentials.get("google_api_key"),
         )
 
         # == ImageConfig == #
@@ -1590,6 +1671,7 @@ class GoogleLargeLanguageModel(LargeLanguageModel):
             config=config,
             file_server_url_prefix=file_server_url_prefix,
             model_parameters=model_parameters,
+            api_key=credentials.get("google_api_key"),
         )
 
         # Extract system_instruction defensively (str or Content -> str)
@@ -1684,59 +1766,63 @@ class GoogleLargeLanguageModel(LargeLanguageModel):
                     _step_content.append({"type": "text", "text": _part.text})
                 elif hasattr(_part, "inline_data") and _part.inline_data:
                     _inline = _part.inline_data
-                    _mime = (_inline.mime_type or "").lower()
+                    _mime = (_inline.mime_type or "").split(";", maxsplit=1)[0].strip().lower()
                     _b64 = (
                         base64.b64encode(_inline.data).decode() if _inline.data else ""
                     )
-                    if _mime.startswith("image/"):
-                        _step_content.append(
-                            {"type": "image", "mime_type": _mime, "data": _b64}
+                    _block = _interactions_media_block(_mime)
+                    if _block is None:
+                        raise InvokeBadRequestError(
+                            f"Unsupported file type '{_mime}' for the Gemini "
+                            "Interactions API"
                         )
-                    elif _mime.startswith("audio/"):
-                        _step_content.append(
-                            {"type": "audio", "mime_type": _mime, "data": _b64}
-                        )
-                    elif _mime.startswith("video/"):
-                        _step_content.append(
-                            {"type": "video", "mime_type": _mime, "data": _b64}
-                        )
-                    elif _mime == "application/pdf":
-                        _step_content.append(
-                            {"type": "document", "mime_type": _mime, "data": _b64}
-                        )
-                    elif _mime.startswith("text/") and _inline.data:
-                        with suppress(Exception):
+                    if _block == "text":
+                        if _inline.data:
+                            # Never drop the user's file: replace undecodable
+                            # bytes instead of swallowing the error.
                             _step_content.append(
                                 {
                                     "type": "text",
-                                    "text": _inline.data.decode("utf-8"),
+                                    "text": _inline.data.decode(
+                                        "utf-8", errors="replace"
+                                    ),
                                 }
                             )
+                    else:
+                        _step_content.append(
+                            {
+                                "type": _block,
+                                "mime_type": _mime,
+                                "data": _b64,
+                            }
+                        )
                 elif hasattr(_part, "file_data") and _part.file_data:
                     # Files API uploads are referenced by URI, not embedded data
                     _fd = _part.file_data
                     _file_uri = getattr(_fd, "file_uri", None) or ""
-                    _fd_mime = (getattr(_fd, "mime_type", None) or "").lower()
-                    if _fd_mime.startswith("image/"):
-                        _step_content.append(
-                            {"type": "image", "mime_type": _fd_mime, "uri": _file_uri}
+                    _fd_mime = (getattr(_fd, "mime_type", None) or "").split(";", maxsplit=1)[0].strip().lower()
+                    _block = _interactions_media_block(_fd_mime)
+                    if _block is None:
+                        raise InvokeBadRequestError(
+                            f"Unsupported file type '{_fd_mime}' for the Gemini "
+                            "Interactions API"
                         )
-                    elif _fd_mime == "application/pdf":
-                        _step_content.append(
-                            {
-                                "type": "document",
-                                "mime_type": _fd_mime,
-                                "uri": _file_uri,
-                            }
+                    if _block == "text":
+                        # TextContent in the Interactions API only accepts
+                        # inline text, not a Files API URI. Silently dropping
+                        # the user's file would lose prompt data; fail loudly.
+                        raise InvokeBadRequestError(
+                            "Text files uploaded via the Files API cannot be "
+                            "referenced by URI on the Gemini Interactions API. "
+                            "Enable 'use_inline_file' to send text documents."
                         )
-                    elif _fd_mime.startswith("audio/"):
-                        _step_content.append(
-                            {"type": "audio", "mime_type": _fd_mime, "uri": _file_uri}
-                        )
-                    elif _fd_mime.startswith("video/"):
-                        _step_content.append(
-                            {"type": "video", "mime_type": _fd_mime, "uri": _file_uri}
-                        )
+                    _step_content.append(
+                        {
+                            "type": _block,
+                            "mime_type": _fd_mime,
+                            "uri": _file_uri,
+                        }
+                    )
             if media_resolution:
                 if any(part["type"] == "document" for part in _step_content):
                     raise InvokeError(
@@ -2023,10 +2109,17 @@ class GoogleLargeLanguageModel(LargeLanguageModel):
             )
             # Use generate_content instead of count_tokens to validate credentials
             # This ensures the credentials can actually be used for LLM generation
+            # Nano Banana image models do not support max_output_tokens (the API
+            # can reject the request), so it is omitted for those models.
+            config = (
+                types.GenerateContentConfig()
+                if model in IMAGE_GENERATION_MODELS
+                else types.GenerateContentConfig(max_output_tokens=20)
+            )
             genai_client.models.generate_content(
                 model=model,
                 contents="ping",
-                config=types.GenerateContentConfig(max_output_tokens=20),
+                config=config,
             )
         except Exception as ex:
             raise CredentialsValidateFailedError(str(ex))

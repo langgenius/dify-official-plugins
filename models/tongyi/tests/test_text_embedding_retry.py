@@ -30,7 +30,7 @@ from dify_plugin.entities.model.text_embedding import (
     MultiModalContent,
     MultiModalContentType,
 )
-from dify_plugin.errors.model import InvokeConnectionError
+from dify_plugin.errors.model import InvokeConnectionError, InvokeRateLimitError
 
 # Make the plugin's own modules importable when pytest is invoked from the
 # plugin directory or the repo root, matching the pattern in the other
@@ -262,6 +262,24 @@ def test_rate_limit_429_retry_path_is_unchanged(monkeypatch, sleeps) -> None:
     monkeypatch.setattr(te.dashscope.TextEmbedding, "call", caller)
 
     assert _embed_documents() == ([[0.1, 0.2, 0.3]], 7)
+    assert caller.calls == 2
+    assert sleeps == [10]
+
+
+@pytest.mark.parametrize("multimodal", [False, True])
+def test_persistent_rate_limit_reaches_caller_after_one_retry(monkeypatch, sleeps, multimodal):
+    model = TongyiTextEmbeddingModel(model_schemas=[])
+    api = te.dashscope.MultiModalEmbedding if multimodal else te.dashscope.TextEmbedding
+    caller = _Caller(response=_RateLimitedResponse())
+    monkeypatch.setattr(api, "call", caller)
+    monkeypatch.setattr(model, "_get_num_tokens_by_gpt2", len)
+
+    with pytest.raises(InvokeRateLimitError):
+        if multimodal:
+            doc = MultiModalContent(content_type=MultiModalContentType.TEXT, content="hello")
+            model.invoke_multimodal(MULTIMODAL_MODEL, CREDENTIALS, [doc])
+        else:
+            model.invoke(TEXT_MODEL, CREDENTIALS, ["hello"])
     assert caller.calls == 2
     assert sleeps == [10]
 

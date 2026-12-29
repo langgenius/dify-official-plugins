@@ -14,6 +14,7 @@ class NominatimSearchTool(Tool):
         limit = tool_parameters.get("limit", 10)
         if not query:
             yield self.create_text_message("Please input a search query")
+            return
         params = {"q": query, "format": "json", "limit": limit, "addressdetails": 1}
         yield self._make_request("search", params)
 

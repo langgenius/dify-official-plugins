@@ -43,6 +43,14 @@ def _make_tool_call(
     )
 
 
+def _tool_counts(messages):
+    return [
+        (m.message.variable_name, m.message.variable_value)
+        for m in messages
+        if m.type == ToolInvokeMessage.MessageType.VARIABLE
+    ]
+
+
 class TestFunctionCallingToolCallParsing(unittest.TestCase):
     def setUp(self):
         self.strategy = FunctionCallingAgentStrategy(
@@ -441,6 +449,7 @@ class TestFunctionCallingIterationLimit(unittest.TestCase):
     def test_limit_message_is_visible_in_text_output(self):
         session, messages = self._run_until_limit(3)
         # rounds 1-2 execute the tool; the round-3 call is skipped
+        self.assertCountEqual(_tool_counts(messages), [("tool_calls", 2), ("tool_errors", 0)])
         self.assertEqual(session.tool.invoke.call_count, 2)
         text_output = "".join(
             m.message.text
@@ -590,21 +599,29 @@ class TestFunctionCallingToolErrorLogStatus(unittest.TestCase):
             }
         )
 
-    def _run(self, tool_name: str, tool_invoke_side_effect=None) -> list:
-        call = _make_tool_call("call-1", tool_name, '{"q":"x"}')
+    def _run(self, *rounds: list[str], tool_invoke_side_effect=None) -> list:
         session = Mock()
-        session.model.llm.invoke.side_effect = [
+        responses = []
+        for i, names in enumerate(rounds):
+            calls = [
+                _make_tool_call(f"call-{i}-{j}", name, '{"q":"x"}')
+                for j, name in enumerate(names)
+            ]
+            responses.append(
+                LLMResult(
+                    model="test-model",
+                    message=AssistantPromptMessage(content="", tool_calls=calls),
+                    usage=LLMUsage.empty_usage(),
+                )
+            )
+        responses.append(
             LLMResult(
                 model="test-model",
-                message=AssistantPromptMessage(content="", tool_calls=[call]),
+                message=AssistantPromptMessage(content="done"),
                 usage=LLMUsage.empty_usage(),
-            ),
-            LLMResult(
-                model="test-model",
-                message=AssistantPromptMessage(content="done", tool_calls=[]),
-                usage=LLMUsage.empty_usage(),
-            ),
-        ]
+            )
+        )
+        session.model.llm.invoke.side_effect = responses
         if tool_invoke_side_effect is not None:
             session.tool.invoke.side_effect = tool_invoke_side_effect
         else:
@@ -624,7 +641,7 @@ class TestFunctionCallingToolErrorLogStatus(unittest.TestCase):
                     "instruction": "Use the tool",
                     "model": AgentModelConfig(provider="test", model="test-model", mode="chat"),
                     "tools": [self._tool()],
-                    "maximum_iterations": 3,
+                    "maximum_iterations": len(responses),
                 }
             )
         )
@@ -641,14 +658,30 @@ class TestFunctionCallingToolErrorLogStatus(unittest.TestCase):
         assert len(logs) == 1, logs
         return logs[0]
 
+    def test_direct_answer_has_zero_counts(self):
+        self.assertCountEqual(_tool_counts(self._run()), [("tool_calls", 0), ("tool_errors", 0)])
+
+    def test_counts_timeouts_across_rounds(self):
+        messages = self._run(
+            ["slow_api"], ["slow_api"], ["slow_api"], tool_invoke_side_effect=TimeoutError("timed out")
+        )
+
+        self.assertCountEqual(_tool_counts(messages), [("tool_calls", 3), ("tool_errors", 3)])
+
+    def test_counts_each_call_in_a_round_with_mixed_results(self):
+        messages = self._run(["missing_tool", "slow_api"])
+
+        self.assertCountEqual(_tool_counts(messages), [("tool_calls", 2), ("tool_errors", 1)])
+
     def test_timed_out_tool_call_is_logged_as_error(self):
         messages = self._run(
-            "slow_api",
+            ["slow_api"],
             tool_invoke_side_effect=TimeoutError(
                 "read tool response failed: request failed: timed out"
             ),
         )
 
+        self.assertCountEqual(_tool_counts(messages), [("tool_calls", 1), ("tool_errors", 1)])
         log = self._finished_call_log(messages, "slow_api")
         self.assertEqual(log.status, ToolInvokeMessage.LogMessage.LogStatus.ERROR)
         self.assertIn("timed out", log.error)
@@ -656,15 +689,17 @@ class TestFunctionCallingToolErrorLogStatus(unittest.TestCase):
         self.assertIn("tool invoke error", log.data["output"]["tool_response"])
 
     def test_successful_tool_call_is_logged_as_success(self):
-        messages = self._run("slow_api")
+        messages = self._run(["slow_api"])
 
+        self.assertCountEqual(_tool_counts(messages), [("tool_calls", 1), ("tool_errors", 0)])
         log = self._finished_call_log(messages, "slow_api")
         self.assertEqual(log.status, ToolInvokeMessage.LogMessage.LogStatus.SUCCESS)
         self.assertIsNone(log.error)
 
     def test_unknown_tool_call_is_logged_as_error(self):
-        messages = self._run("missing_tool")
+        messages = self._run(["missing_tool"])
 
+        self.assertCountEqual(_tool_counts(messages), [("tool_calls", 1), ("tool_errors", 1)])
         log = self._finished_call_log(messages, "missing_tool")
         self.assertEqual(log.status, ToolInvokeMessage.LogMessage.LogStatus.ERROR)
         self.assertIn("there is not a tool named missing_tool", log.error)

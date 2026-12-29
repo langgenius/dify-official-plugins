@@ -42,6 +42,14 @@ Never forget to select the right subscriptions and events.
 
 ### Messages & Chat (IM)
 
+#### Interactive Card Action Triggered (`card_action_trigger`)
+
+- **What triggers it**: When a user clicks a callback button on an interactive card or submits a Card 2.0 form
+- **What you get**: Operator details, chat and message IDs, callback token, card context, action details (such as button values), and submitted fields in `form_value`
+- **Example use**: Start an approval workflow from a card button or process a form submission
+
+In your Lark app’s `Events & Callbacks` settings, enable the `card.action.trigger` callback and use the Dify `Callback URL` as the callback request URL.
+
 #### Message Receive (`message_receive_v1`)
 
 - **What triggers it**: Any new message in a chat where your bot is present

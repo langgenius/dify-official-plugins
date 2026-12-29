@@ -1,3 +1,5 @@
+# https://platform.minimax.cn/docs/guides/text-models-matrix
+# https://platform.minimax.cn/docs/pricing/overview
 model: minimax-m4
 label:
   en_US: MiniMax-M4
@@ -6,7 +8,6 @@ features:
   - agent-thought
   - vision
   - video
-  - document
   - tool-call
   - stream-tool-call
 model_properties:
@@ -16,9 +17,9 @@ parameter_rules:
   - name: max_tokens
     use_template: max_tokens
     required: true
-    default: 10240
+    default: 131072
     min: 1
-    max: 131072
+    max: 262144
   - name: effort
     label:
       en_US: Effort

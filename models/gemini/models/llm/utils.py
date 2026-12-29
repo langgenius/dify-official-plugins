@@ -1,3 +1,4 @@
+import mimetypes
 import threading
 import time
 
@@ -71,43 +72,102 @@ class FileCache:
             self._maybe_evict_locked()
 
 
-# Gemini API File Type Support Constants
-# Based on official Gemini API documentation for multimodal models
+# Gemini API File Type Support
+# Based on the official Gemini API documentation. As of the Gemini 2.5 / 3 / 4
+# model generations the API natively processes PDFs, Microsoft Office and
+# OpenDocument files, plus plain-text formats (read as text only). The old
+# blacklist was added when the API rejected Office documents; it is obsolete
+# and silently dropped user documents, so it has been replaced by a positive
+# table of documented formats used to normalise Dify payloads to a MIME type.
 
-# Supported image MIME types
-
-# Unsupported document MIME types (blacklist for documents)
-# Microsoft Office formats are not supported by Gemini API
-UNSUPPORTED_DOCUMENT_TYPES = {
+# Format/extension -> canonical MIME type, for MIME-less or
+# application/octet-stream payloads coming from Dify's file server.
+DOCUMENT_FORMAT_MIME_TYPES = {
+    # PDF
+    "pdf": "application/pdf",
     # Microsoft Word
-    "application/msword",  # .doc
-    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",  # .docx
-    # Microsoft Excel
-    "application/vnd.ms-excel",  # .xls
-    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",  # .xlsx
+    "doc": "application/msword",
+    "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "dotx": "application/vnd.openxmlformats-officedocument.wordprocessingml.template",
     # Microsoft PowerPoint
-    "application/vnd.ms-powerpoint",  # .ppt
-    "application/vnd.openxmlformats-officedocument.presentationml.presentation",  # .pptx
-    # OpenDocument formats
-    "application/vnd.oasis.opendocument.text",  # .odt
-    "application/vnd.oasis.opendocument.spreadsheet",  # .ods
-    "application/vnd.oasis.opendocument.presentation",  # .odp
+    "ppt": "application/vnd.ms-powerpoint",
+    "pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    # Microsoft Excel
+    "xls": "application/vnd.ms-excel",
+    "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    # OpenDocument
+    "odt": "application/vnd.oasis.opendocument.text",
+    "ods": "application/vnd.oasis.opendocument.spreadsheet",
+    "odp": "application/vnd.oasis.opendocument.presentation",
+    # Plain text / structured text (read as text by the API)
+    "txt": "text/plain",
+    "md": "text/markdown",
+    "markdown": "text/markdown",
+    "html": "text/html",
+    "htm": "text/html",
+    "rtf": "text/rtf",
+    "csv": "text/csv",
+    "tsv": "text/tab-separated-values",
+    "xml": "text/xml",
+    "json": "application/json",
 }
 
-# File extensions that are not supported (for additional validation)
-UNSUPPORTED_EXTENSIONS = {
-    "doc",
-    "docx",
-    "xls",
-    "xlsx",
-    "ppt",
-    "pptx",
-    "odt",
-    "ods",
-    "odp",
-    "rtf",
-    "wps",
-    "epub",
-    "mdx",
-    "markdown",
-}
+# MIME types treated as "no usable MIME type" — the payload must then be
+# resolved through DOCUMENT_FORMAT_MIME_TYPES (or mimetypes.guess_type).
+GENERIC_MIME_TYPES = frozenset({"", "application/octet-stream"})
+
+# Max inline request sizes per modality (Google Gemini API docs):
+#   - PDFs/documents: 50 MB per request
+#   - images & audio: 20 MB per request (docs say the inline request total,
+#     including prompt and system instructions, is capped at 20 MB)
+#   - video / other: 100 MB per request
+# The image/audio cap is enforced as an *aggregate* over the request (all
+# image/audio parts together), matching the documented "20 MB total request
+# size" rule; documents keep the per-file 50 MB and the 100 MB general cap
+# stays as the aggregate for document/video/other parts.
+INLINE_DOCUMENT_MAX_BYTES = 50 * 1024 * 1024
+INLINE_IMAGE_MAX_BYTES = 20 * 1024 * 1024
+INLINE_AUDIO_MAX_BYTES = 20 * 1024 * 1024
+INLINE_VIDEO_MAX_BYTES = 100 * 1024 * 1024
+INLINE_OTHER_MAX_BYTES = 100 * 1024 * 1024
+# Aggregate cap for all inline parts in a single request (base64 expands the
+# payload by ~33%, and the plugin container is capped at 256 MB).
+INLINE_REQUEST_MAX_BYTES = 100 * 1024 * 1024
+# When the request contains image or audio parts, the documented inline limit
+# is 20 MB total (including prompt/system instructions); this tighter cap
+# applies to the accumulated inline bytes in that case.
+INLINE_MEDIA_REQUEST_MAX_BYTES = 20 * 1024 * 1024
+
+
+def _is_generic_mime(mime_type: str | None) -> bool:
+    """Return True for MIME types that carry no usable type information.
+
+    RFC 9110 §8.3.1: MIME type/subtype comparisons are case-insensitive, so
+    ``APPLICATION/OCTET-STREAM`` is the same as ``application/octet-stream``.
+    """
+    return (mime_type or "").strip().lower() in GENERIC_MIME_TYPES
+
+
+def normalize_document_mime_type(format: str | None, mime_type: str | None) -> str | None:
+    """Return a canonical MIME type for a document payload, or ``None``.
+
+    ``mime_type`` wins when it is usable (not empty and not
+    ``application/octet-stream``). Otherwise the ``format``/extension is
+    resolved through ``DOCUMENT_FORMAT_MIME_TYPES``; if it is still unknown,
+    the OS registry fallback (``mimetypes.guess_type``) is tried so that code
+    and structured text files (``.py``, ``.yaml``, ``.sql``, ...) reach the
+    API instead of failing. Returns ``None`` when nothing yields a usable type
+    (caller must decide how to fail).
+    """
+    if not _is_generic_mime(mime_type):
+        return mime_type
+    normalized_format = (format or "").strip().lower().lstrip(".")
+    if normalized_format:
+        resolved = DOCUMENT_FORMAT_MIME_TYPES.get(normalized_format)
+        if resolved:
+            return resolved
+    if normalized_format:
+        guessed, _ = mimetypes.guess_type(f"file.{normalized_format}")
+        if guessed:
+            return guessed
+    return None

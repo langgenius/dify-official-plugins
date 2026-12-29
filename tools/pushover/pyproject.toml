@@ -9,7 +9,7 @@ requires-python = ">=3.12"
 dependencies = [
     "chump>=1.6.0",
     "dify-easy>=0.1.0",
-    "dify_plugin>=0.10.2",
+    "dify_plugin>=0.10.2,<0.11.0",
     "pydantic>=2.13.5",
 ]
 

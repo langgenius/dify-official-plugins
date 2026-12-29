@@ -1,6 +1,6 @@
 [project]
 name = "feishu_spreadsheet"
-version = "1.0.0"
+version = "1.0.1"
 description = "Create Feishu spreadsheets, read rows, columns and ranges, and append rows and columns. Works as the app, as each chat user (per-user sign-in) or via OAuth."
 readme = "README.md"
 requires-python = ">=3.12"

@@ -62,6 +62,7 @@ provider_credential_schema:
         zh_Hans: https://api.gmi-serving.com
 models:
   llm:
+    position: "models/llm/_position.yaml"
     predefined:
       - "models/llm/*.yaml"
 extra:

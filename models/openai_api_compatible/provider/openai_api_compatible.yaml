@@ -327,8 +327,8 @@ model_credential_schema:
         - variable: __model_type
           value: llm
       label:
-        en_US: Web Search Support
-        zh_Hans: 联网搜索支持
+        en_US: Web Search Support (Chat Completions)
+        zh_Hans: 联网搜索支持（Chat Completions）
       type: select
       required: false
       default: not_supported
@@ -404,6 +404,20 @@ model_credential_schema:
       help:
         en_US: Choose Chat Completions API (standard endpoint) or Responses API (required for OpenAI native web search with domain filtering).
         zh_Hans: 选择 Chat Completions API（标准端点）或 Responses API（适用于包含域名过滤的 OpenAI 原生联网搜索）。
+    - variable: web_search_sources
+      show_on:
+        - variable: __model_type
+          value: llm
+        - variable: api_type
+          value: responses
+      label:
+        en_US: Web search sources
+        zh_Hans: 联网搜索来源
+      type: text-input
+      required: false
+      placeholder:
+        en_US: Comma-separated IDs if supported, otherwise leave blank
+        zh_Hans: 仅在供应商支持时填写，多个 ID 用英文逗号分隔
     - variable: token_param_name
       show_on:
         - variable: __model_type
@@ -494,6 +508,40 @@ model_credential_schema:
           label:
             en_US: Disabled
             zh_Hans: 禁用
+    - variable: prompt_cache
+      show_on:
+        - variable: __model_type
+          value: llm
+        - variable: mode
+          value: chat
+        - variable: api_type
+          value: chat_completions
+      label:
+        en_US: Prompt Cache (cache_control)
+        zh_Hans: 提示词缓存（cache_control）
+      type: select
+      required: false
+      default: "off"
+      help:
+        en_US: >
+          Enable only if the gateway supports top-level cache_control, such as Claude
+          on OpenRouter. Cache hits depend on the model and the length of the shared prefix.
+        zh_Hans: >
+          仅在网关支持顶层 cache_control 时启用，例如通过 OpenRouter 调用 Claude。
+          缓存能否命中取决于模型和相同前缀的长度。
+      options:
+        - value: "off"
+          label:
+            en_US: "Off"
+            zh_Hans: 关闭
+        - value: auto
+          label:
+            en_US: Automatic (5 min)
+            zh_Hans: 自动（5 分钟）
+        - value: auto_1h
+          label:
+            en_US: Automatic (1 hour, higher write cost)
+            zh_Hans: 自动（1 小时，写入费用较高）
     - variable: function_calling_type
       show_on:
         - variable: __model_type
@@ -530,12 +578,8 @@ model_credential_schema:
       options:
         - value: supported
           label:
-            en_US: Prompt-based (compatible)
-            zh_Hans: 提示词模式（兼容）
-        - value: native
-          label:
-            en_US: Native JSON Schema
-            zh_Hans: 原生 JSON Schema
+            en_US: Support
+            zh_Hans: 支持
         - value: not_supported
           label:
             en_US: Not Support
@@ -646,11 +690,24 @@ model_credential_schema:
       type: select
       required: false
       default: not_supported
+      help:
+        en_US: >
+          For Chat Completions, Compatible includes the schema in the prompt and requests a JSON object.
+          Choose Native JSON Schema if your endpoint supports json_schema.
+          The Responses API uses native JSON Schema in both modes.
+        zh_Hans: >
+          使用 Chat Completions 时，兼容模式会将 Schema 写入提示词，并请求返回 JSON 对象。
+          如果接口支持 json_schema，可选择原生 JSON Schema。
+          使用 Responses API 时，两种模式都使用原生 JSON Schema。
       options:
         - value: supported
           label:
-            en_US: Support
-            zh_Hans: 支持
+            en_US: Compatible
+            zh_Hans: 兼容模式
+        - value: native
+          label:
+            en_US: Native JSON Schema
+            zh_Hans: 原生 JSON Schema
         - value: not_supported
           label:
             en_US: Not Support

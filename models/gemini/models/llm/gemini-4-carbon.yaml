@@ -122,9 +122,8 @@ parameter_rules:
   - name: json_schema
     use_template: json_schema
 # https://aistudio.google.com/docs/pricing#gemini-4-carbon
-# Introductory pricing through 2026-11-30; $4 input / $20 output per 1M tokens thereafter.
 pricing:
-  input: '2.00'
-  output: '10.00'
+  input: '4.00'
+  output: '20.00'
   unit: '0.000001'
   currency: USD

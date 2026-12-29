@@ -8,20 +8,18 @@ longcat-2.5-preview-free, space-bunny; removed space-bunny-free):
 - _position.yaml matches the YAML file set in both directions
 - no duplicate model names
 - expected 0.5.0 membership (space-bunny-free stays gone)
-- manifest.yaml / pyproject.toml / DEFAULT_USER_AGENT versions agree
+- manifest.yaml, pyproject.toml and the default User-Agent agree
 """
 import pathlib
 import tomllib
 
 from dify_plugin.core.utils.yaml_loader import load_yaml_file
 
-from models.llm.session_headers import DEFAULT_USER_AGENT
+from models.llm.session_headers import add_custom_parameters
 
 PLUGIN_ROOT = pathlib.Path(__file__).resolve().parent
 LLM_DIR = PLUGIN_ROOT / "models" / "llm"
 POSITION_FILE = LLM_DIR / "_position.yaml"
-# Bump together with manifest.yaml / pyproject.toml / DEFAULT_USER_AGENT on release.
-EXPECTED_VERSION = "0.5.1"
 
 
 def _model_yaml_files() -> list[pathlib.Path]:
@@ -112,13 +110,12 @@ def test_version_consistency() -> None:
     assert manifest_version == project_version, (
         f"manifest.yaml version {manifest_version!r} != pyproject.toml version {project_version!r}"
     )
-    assert manifest_version == EXPECTED_VERSION, (
-        f"version {manifest_version!r} != expected {EXPECTED_VERSION!r}; "
-        "bump EXPECTED_VERSION together with the release files"
-    )
-    assert DEFAULT_USER_AGENT == f"dify-opencode-go-plugin/{manifest_version}", (
-        f"DEFAULT_USER_AGENT {DEFAULT_USER_AGENT!r} out of sync with version {manifest_version!r}"
-    )
+
+    provider = load_yaml_file(str(PLUGIN_ROOT / "provider" / "opencode_go.yaml"))
+    fields = provider["provider_credential_schema"]["credential_form_schemas"]
+    user_agent = next(field for field in fields if field["variable"] == "user_agent")
+    headers = add_custom_parameters({"user_agent": user_agent.get("default")}, user=None)
+    assert headers["User-Agent"] == f"dify-opencode-go-plugin/{manifest_version}"
 
 
 if __name__ == "__main__":

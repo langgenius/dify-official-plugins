@@ -109,9 +109,11 @@ parameter_rules:
       zh_Hans: 使用 Gemini Flex 服务层级（约半价、尽力而为型延迟）。详见 https://ai.google.dev/gemini-api/docs/flex-inference?hl=zh-cn
   - name: json_schema
     use_template: json_schema
-# https://ai.google.dev/gemini-api/docs/pricing#gemini-2.5-flash
+# Google routes this alias to gemini-3.5-flash-lite.
+# https://aistudio.google.com/docs/pricing#gemini-3.5-flash-lite
 pricing:
   input: '0.30'
   output: '2.50'
   unit: '0.000001'
   currency: USD
+deprecated: true

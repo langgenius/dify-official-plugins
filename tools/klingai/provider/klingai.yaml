@@ -1,0 +1,111 @@
+identity:
+  author: "langgenius"
+  name: "klingai"
+  label:
+    en_US: "Kling AI"
+    zh_Hans: "可灵 AI"
+  description:
+    en_US: "Official Kling AI video and image generation tools for Dify (OAuth 2.1 + PKCE MCP and OpenAPI Key)"
+    zh_Hans: "可灵 AI（Kling AI）官方视频与图像生成工具（支持 OAuth 2.1 + PKCE MCP 与 API Key）"
+  icon: icon.svg
+  icon_dark: icon-dark.svg
+  tags:
+    - videos
+    - image
+    - productivity
+credentials_for_provider:
+  auth_mode:
+    type: select
+    required: false
+    default: "per_user"
+    label:
+      en_US: Authentication Mode
+      zh_Hans: 认证模式
+    help:
+      en_US: "Recommended: 'Each user signs in (OAuth 2.1 + PKCE)' connects each chat user to Kling AI MCP (/mcp/plugin) with S256 PKCE and automatic Dynamic Client Registration. You can also use a shared OAuth Bearer Token (MCP) or an OpenAPI Key."
+      zh_Hans: "推荐“每个用户自己登录（OAuth 2.1 + PKCE）”：每位对话用户通过 S256 PKCE 与动态客户端注册（DCR）登录个人可灵账号并调用 MCP；也支持共享 OAuth Token 或 OpenAPI Key。"
+    options:
+      - value: "per_user"
+        label:
+          en_US: "Each user signs in (OAuth 2.1 + PKCE via MCP)"
+          zh_Hans: "每个用户自己登录（OAuth 2.1 + PKCE · MCP）"
+      - value: "oauth_token"
+        label:
+          en_US: "OAuth Bearer Token (MCP)"
+          zh_Hans: "OAuth Bearer Token（MCP）"
+      - value: "api_key"
+        label:
+          en_US: "Kling AI OpenAPI Key"
+          zh_Hans: "可灵 AI OpenAPI Key"
+  kling_domain:
+    type: select
+    required: true
+    default: "ai"
+    label:
+      en_US: Region
+      zh_Hans: 服务区域
+    options:
+      - value: "ai"
+        label:
+          en_US: "Global (kling.ai)"
+          zh_Hans: "国际站 (kling.ai)"
+      - value: "com"
+        label:
+          en_US: "Mainland China (klingai.com)"
+          zh_Hans: "国内站 (klingai.com)"
+  oauth_redirect_uri:
+    type: text-input
+    required: false
+    label:
+      en_US: Sign-in Callback URL (for OAuth PKCE mode)
+      zh_Hans: 登录回调 URL（OAuth PKCE 模式必填）
+    help:
+      en_US: "Required in 'Each user signs in' mode. Create this plugin's endpoint (Plugin Details → Endpoints) and paste its /klingai/callback URL here."
+      zh_Hans: "在“每个用户自己登录”模式下必填：先在“插件详情 → 端点”中创建本插件端点，再将生成的 /klingai/callback URL 粘贴至此。"
+    placeholder:
+      en_US: "https://your-dify-host/e/<hook_id>/klingai/callback"
+      zh_Hans: "例如 https://your-dify-host/e/<hook_id>/klingai/callback"
+  oauth_client_id:
+    type: text-input
+    required: false
+    label:
+      en_US: OAuth Client ID (Optional — auto-registered via DCR if blank)
+      zh_Hans: OAuth Client ID（可选，留空将通过 DCR 自动注册）
+    help:
+      en_US: "Leave blank to automatically register a public PKCE client via Kling AI's /auth/register endpoint (client_name: Dify)."
+      zh_Hans: "留空将自动调用可灵 AI 的 /auth/register 动态注册公开 PKCE 客户端（client_name: Dify）。"
+    placeholder:
+      en_US: "Optional pre-registered OAuth client_id"
+      zh_Hans: "可选：预注册的 OAuth client_id"
+  oauth_access_token:
+    type: secret-input
+    required: false
+    label:
+      en_US: OAuth Bearer Token (for OAuth Token mode)
+      zh_Hans: OAuth Bearer Token（OAuth Token 模式必填）
+    help:
+      en_US: "Only used in 'OAuth Bearer Token (MCP)' mode for https://kling.ai/mcp/plugin or https://klingai.com/mcp/plugin."
+      zh_Hans: "仅在“OAuth Bearer Token（MCP）”模式下使用。"
+    placeholder:
+      en_US: "Enter your Kling MCP OAuth access token"
+      zh_Hans: "请输入 Kling MCP OAuth access token"
+  kling_api_key:
+    type: secret-input
+    required: false
+    label:
+      en_US: Kling AI API Key (for OpenAPI Key mode)
+      zh_Hans: 可灵 AI API Key（OpenAPI Key 模式必填）
+    help:
+      en_US: "Only used in 'Kling AI OpenAPI Key' mode. Get your key at https://kling.ai/dev/api-key (Global) or https://klingai.com/dev/api-key (China)."
+      zh_Hans: "仅在“OpenAPI Key”模式下使用：前往 https://klingai.com/dev/api-key（国内）或 https://kling.ai/dev/api-key（国际）获取。"
+    placeholder:
+      en_US: "Enter your Kling AI API Key"
+      zh_Hans: "请输入 Kling AI API Key"
+    url: "https://kling.ai/dev/api-key"
+tools:
+  - tools/klingai_video.yaml
+  - tools/klingai_image.yaml
+  - tools/klingai_sign_out.yaml
+extra:
+  python:
+    source: provider/klingai.py

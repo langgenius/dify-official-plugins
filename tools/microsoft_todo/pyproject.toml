@@ -7,7 +7,7 @@ authors = [
 ]
 dependencies = [
     "cryptography>=44.0.0",
-    "dify_plugin>=0.10.2",
+    "dify_plugin>=0.10.2,<0.11.0",
     "requests>=2.34.2",
     "werkzeug>=3.1.8",
 ]

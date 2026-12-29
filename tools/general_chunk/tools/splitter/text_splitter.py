@@ -11,12 +11,14 @@ from typing import (
     Literal,
     Optional,
     TypedDict,
-    TypeVar,
     Union,
 )
+
 logger = logging.getLogger(__name__)
 
-TS = TypeVar("TS", bound="TextSplitter")
+
+def _character_lengths(texts: list[str]) -> list[int]:
+    return [len(text) for text in texts]
 
 
 def _split_text_with_regex(text: str, separator: str, keep_separator: bool) -> list[str]:
@@ -42,7 +44,7 @@ class TextSplitter(ABC):
         self,
         chunk_size: int = 4000,
         chunk_overlap: int = 200,
-        length_function: Callable[[list[str]], list[int]] = lambda x: [len(x) for x in x],
+        length_function: Callable[[list[str]], list[int]] = _character_lengths,
         keep_separator: bool = False,
         add_start_index: bool = False,
     ) -> None:
@@ -55,12 +57,12 @@ class TextSplitter(ABC):
             keep_separator: Whether to keep the separator in the chunks
             add_start_index: If `True`, includes chunk's start index in metadata
         """
-        if chunk_overlap > chunk_size:
-            raise ValueError(
-                f"Got a larger chunk overlap ({chunk_overlap}) than chunk size ({chunk_size}), should be smaller."
-            )
-        self._chunk_size = chunk_size
-        self._chunk_overlap = chunk_overlap
+        if chunk_size < 1 or int(chunk_size) != chunk_size:
+            raise ValueError("Chunk size must be a positive integer.")
+        if not 0 <= chunk_overlap <= chunk_size or int(chunk_overlap) != chunk_overlap:
+            raise ValueError("Chunk overlap must be an integer between zero and the chunk size.")
+        self._chunk_size = int(chunk_size)
+        self._chunk_overlap = int(chunk_overlap)
         self._length_function = length_function
         self._keep_separator = keep_separator
         self._add_start_index = add_start_index
@@ -415,6 +417,31 @@ class RecursiveCharacterTextSplitter(TextSplitter):
         super().__init__(keep_separator=keep_separator, **kwargs)
         self._separators = separators or ["\n\n", "\n", " ", ""]
 
+    def _split_characters(self, text: str) -> list[str]:
+        chunks = []
+        start = 0
+        if self._length_function is _character_lengths:
+            # Even a full overlap must advance by one character.
+            step = max(1, self._chunk_size - self._chunk_overlap)
+            while start + self._chunk_size < len(text):
+                chunks.append(text[start : start + self._chunk_size])
+                start += step
+        else:
+            # Custom length functions can assign different widths to characters.
+            lengths = self._length_function(list(text))
+            total = 0
+            for end, width in enumerate(lengths):
+                if start < end and total + width > self._chunk_size:
+                    chunks.append(text[start:end])
+                    keep = min(self._chunk_overlap, self._chunk_size - width)
+                    while start < end and total > keep:
+                        total -= lengths[start]
+                        start += 1
+                total += width
+        if start < len(text):
+            chunks.append(text[start:])
+        return chunks
+
     def _split_text(self, text: str, separators: list[str]) -> list[str]:
         final_chunks = []
         separator = separators[-1]
@@ -428,6 +455,9 @@ class RecursiveCharacterTextSplitter(TextSplitter):
                 separator = _s
                 new_separators = separators[i + 1 :]
                 break
+
+        if not separator:
+            return self._split_characters(text)
 
         splits = _split_text_with_regex(text, separator, self._keep_separator)
         _good_splits = []

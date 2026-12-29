@@ -32,7 +32,7 @@ def generate(
 ) -> Generator[LLMResultChunk, None, None]:
     events = client.responses.create(
         model=model,
-        input=cast(Any, responses.input_items(prompt_messages)),
+        input=cast(Any, responses.input_items(prompt_messages, model)),
         stream=True,
         **responses.parameters(model, model_parameters, tools, user, credentials),
     )
@@ -74,7 +74,6 @@ def generate(
             elif event_type == "response.completed":
                 terminal = responses.field(event, "response")
                 responses.raise_for_status(terminal)
-                break
             elif event_type == "response.incomplete":
                 terminal = responses.field(event, "response")
                 responses.raise_for_status(terminal, allow_incomplete=True)
@@ -82,7 +81,6 @@ def generate(
                     responses.field(terminal, "incomplete_details"),
                     "reason",
                 )
-                break
             elif event_type == "response.failed":
                 responses.raise_for_status(responses.field(event, "response"))
                 raise InvokeServerUnavailableError("OpenAI response failed")

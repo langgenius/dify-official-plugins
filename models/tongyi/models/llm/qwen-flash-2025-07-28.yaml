@@ -1,5 +1,4 @@
-# this model corresponds to qwen-flash, for more details
-# please refer to (https://help.aliyun.com/zh/model-studio/getting-started/models)
+# https://help.aliyun.com/zh/model-studio/qwen-flash
 model: qwen-flash-2025-07-28
 label:
   en_US: qwen-flash-2025-07-28(Qwen3)
@@ -24,9 +23,9 @@ parameter_rules:
   - name: max_tokens
     use_template: max_tokens
     type: int
-    default: 995904
+    default: 32768
     min: 1
-    max: 995904
+    max: 32768
     help:
       zh_Hans: 用于指定模型在生成内容时 token 的最大数量，它定义了生成的上限，但不保证每次都会生成到这个数量。
       en_US: It is used to specify the maximum number of tokens when the model generates content. It defines the upper limit of generation, but does not guarantee that this number will be generated every time.

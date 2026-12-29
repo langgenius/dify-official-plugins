@@ -1,4 +1,5 @@
 from collections.abc import Mapping
+from functools import cached_property
 
 import openai
 from dify_plugin.errors.model import (InvokeAuthorizationError,
@@ -6,10 +7,14 @@ from dify_plugin.errors.model import (InvokeAuthorizationError,
                                       InvokeConnectionError, InvokeError,
                                       InvokeRateLimitError,
                                       InvokeServerUnavailableError)
-from httpx import Timeout
+from tokenizers import CompiledTokenizer, Tokenizer
 
 
 class _CommonUpstage:
+    @cached_property
+    def _tokenizer(self) -> CompiledTokenizer:
+        return Tokenizer.from_pretrained("upstage/solar-1-mini-tokenizer").compile()
+
     def _to_credential_kwargs(self, credentials: Mapping) -> dict:
         """
         Transform credentials to kwargs for model instance
@@ -20,7 +25,7 @@ class _CommonUpstage:
         credentials_kwargs = {
             "api_key": credentials["upstage_api_key"],
             "base_url": "https://api.upstage.ai/v1/solar",
-            "timeout": Timeout(315.0, read=300.0, write=20.0, connect=10.0),
+            "timeout": openai.Timeout(315.0, read=300.0, write=20.0, connect=10.0),
             "max_retries": 1,
         }
 

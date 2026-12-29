@@ -1,11 +1,6 @@
-# https://platform.claude.com/docs/en/about-claude/models/overview
-# https://platform.claude.com/docs/en/about-claude/models/whats-new-sonnet-5
-# https://platform.claude.com/docs/en/about-claude/models/migration-guide
-# https://platform.claude.com/docs/en/resources/overview
+# https://platform.claude.com/docs/en/models/sonnet-5/overview
 # Note: Claude Sonnet 5 uses a new tokenizer (~30% more tokens for the same text
 # vs Sonnet 4.6). Revisit max_tokens budgets sized close to expected output length.
-# Pricing: standard $3/$15 per Mtok. Introductory $2/$10 per Mtok is in effect
-# through 2026-08-31; this card uses the standard (post-intro) rate for durability.
 model: claude-sonnet-5
 label:
   en_US: claude-sonnet-5
@@ -150,10 +145,9 @@ parameter_rules:
   - name: json_schema
     use_template: json_schema
 
-# https://claude.com/pricing#api
-# *Introductory pricing of $2/$10 per million input/output tokens through August 31, 2026; $3/$15 standard pricing thereafter.
+# https://platform.claude.com/docs/en/about-claude/pricing
 pricing:
-  input: '3.00'
-  output: '15.00'
+  input: '2.00'
+  output: '10.00'
   unit: '0.000001'
   currency: USD

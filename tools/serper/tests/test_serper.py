@@ -249,3 +249,20 @@ def test_serper_base_url_credential_overrides_endpoint():
     assert fake_get.call_args.kwargs["url"] == "https://gateway.example.test/search"
     assert fake_get.call_args.kwargs["headers"]["X-API-KEY"] == "secret"
     assert any(m[0] == "json" for m in messages)
+
+
+def test_serper_missing_query_prompts_without_http():
+    tool = _make_tool(credentials={"serperapi_api_key": "secret"})
+    with mock.patch.object(serper.requests, "get") as get:
+        messages = list(tool._invoke({}))
+    get.assert_not_called()
+    assert messages == [("text", "Please input a search query")]
+
+
+def test_serper_blank_query_prompts_without_http():
+    tool = _make_tool(credentials={"serperapi_api_key": "secret"})
+    for query in (None, "", "  \t\n"):
+        with mock.patch.object(serper.requests, "get", return_value=_FakeResponse()) as get:
+            messages = list(tool._invoke({"query": query}))
+        get.assert_not_called()
+        assert messages == [("text", "Please input a search query")]

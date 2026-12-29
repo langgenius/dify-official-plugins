@@ -2,14 +2,13 @@ from collections.abc import Generator, Mapping
 from typing import Optional, Union, cast
 
 import requests
-from httpx import Timeout
 from openai import (
     OpenAI,
     Stream,
+    Timeout,
 )
 from openai.types.chat import ChatCompletion, ChatCompletionChunk
 from openai.types.chat.chat_completion_message import FunctionCall
-from yarl import URL
 
 from dify_plugin.entities.model import I18nObject
 from dify_plugin.entities.model.llm import LLMResult, LLMResultChunk, LLMResultChunkDelta
@@ -17,7 +16,6 @@ from dify_plugin.entities.model.message import (
     AssistantPromptMessage,
     ImagePromptMessageContent,
     PromptMessage,
-    PromptMessageContent,
     PromptMessageTool,
     SystemPromptMessage,
     TextPromptMessageContent,

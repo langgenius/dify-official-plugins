@@ -7,8 +7,7 @@ import logging
 from collections.abc import Generator, Iterable
 from typing import Any, Mapping, Optional, Sequence, cast
 
-from openai import OpenAI
-from httpx import Timeout
+from openai import OpenAI, Timeout
 from dify_plugin.entities.model.llm import LLMResult, LLMResultChunk, LLMResultChunkDelta
 from dify_plugin.entities.model.message import (
     AssistantPromptMessage,

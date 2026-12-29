@@ -398,7 +398,13 @@ def sign_in(module, tool, monkeypatch, issued):
         assert url == module.API_HOST + "/open-apis/authen/v2/oauth/token"
         issued.append(json)
         n = len(issued)
-        return httpx.Response(200, json={"code": 0, "access_token": f"u-{n}", "refresh_token": f"r-{n}", "expires_in": 7200, "scope": "offline_access docx:document"})
+        return httpx.Response(200, json={
+            "code": 0,
+            "access_token": f"user.token.{n}",
+            "refresh_token": f"refresh.token.{n}",
+            "expires_in": 7200,
+            "scope": "offline_access docx:document",
+        })
 
     monkeypatch.setattr(httpx, "post", post)
     return request_class.for_tool(tool)
@@ -411,9 +417,12 @@ def test_per_user_sign_in_then_calls_act_as_the_user(platform, monkeypatch):
     assert issued[0]["grant_type"] == "authorization_code" and issued[0]["code_verifier"] and issued[0]["client_secret"] == "secret"
     fake.on("GET", "/open-apis/bitable/v1/apps/app1", {"app": {}})
     client.get_base_info("app1")
-    assert fake.calls[-1]["headers"]["Authorization"] == "Bearer u-1"
-    # Nothing readable is stored: tokens are encrypted.
-    assert not any(b"u-1" in v for v in storage.data.values() if isinstance(v, bytes))
+    assert fake.calls[-1]["headers"]["Authorization"] == "Bearer user.token.1"
+    # Dots in the test tokens cannot occur in Fernet's URL-safe base64 output.
+    assert storage.data
+    for value in storage.data.values():
+        assert b"user.token.1" not in value
+        assert b"refresh.token.1" not in value
 
 
 def test_per_user_tokens_are_per_user_and_tied_to_the_secret(platform, monkeypatch):
@@ -491,11 +500,11 @@ def test_no_required_setting_without_default():
 LANGS = {"en_US", "zh_Hans", "ja_JP", "ko_KR"}
 
 
-def test_layout_follows_the_scaffold():
+def test_packaged_plugin_layout():
     import yaml
 
-    for rel in ("main.py", "manifest.yaml", "PRIVACY.md", "README.md", "GUIDE.md", ".difyignore", ".gitignore", ".env.example",
-                "pyproject.toml", "requirements.txt", ".github/workflows/plugin-publish.yml", "_assets/icon.svg", "_assets/icon-dark.svg"):
+    for rel in ("main.py", "manifest.yaml", "PRIVACY.md", "README.md", "GUIDE.md", ".difyignore", ".env.example",
+                "pyproject.toml", "requirements.txt", "_assets/icon.svg", "_assets/icon-dark.svg"):
         assert (PLUGIN / rel).exists(), rel
     manifest = yaml.safe_load((PLUGIN / "manifest.yaml").read_text(encoding="utf-8"))
     assert list(manifest)[:4] == ["version", "type", "author", "name"]

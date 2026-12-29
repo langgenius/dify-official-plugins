@@ -31,7 +31,7 @@ from ..common_openai import (
     _is_gpt6_model,
     _normalize_gpt6_parameters,
     _user_digest,
-    apply_gpt62_pricing,
+    apply_gpt6_pricing,
     inline_document,
 )
 from . import tokens
@@ -317,7 +317,7 @@ def _chat_result(
     return LLMResult(
         model=response.model,
         message=message,
-        usage=apply_gpt62_pricing(
+        usage=apply_gpt6_pricing(
             llm._calc_response_usage(
                 model, credentials, prompt_tokens, completion_tokens
             ),
@@ -419,7 +419,7 @@ def _chat_stream(
             index=0,
             message=AssistantPromptMessage(content="", tool_calls=calls),
             finish_reason="tool_calls" if calls else finish_reason,
-            usage=apply_gpt62_pricing(
+            usage=apply_gpt6_pricing(
                 result_usage,
                 model,
                 getattr(usage, "prompt_tokens_details", None),

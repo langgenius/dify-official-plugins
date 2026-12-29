@@ -24,5 +24,4 @@ __pycache__/
 .venv/
 .env
 .env.*
-uv.lock
 extract_dify.py

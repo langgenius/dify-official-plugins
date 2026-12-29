@@ -19,7 +19,7 @@ from dify_plugin.errors.model import (
 )
 
 T = TypeVar("T")
-GPT62_MODELS = {"gpt-6.2-astra", "gpt-6.2-sol"}
+TIERED_GPT6_MODELS = {"gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.3-astra"}
 
 
 def _user_digest(user: str) -> str:
@@ -27,13 +27,18 @@ def _user_digest(user: str) -> str:
 
 
 def _is_gpt6_model(model: str) -> bool:
-    return model.startswith(("gpt-6-", "gpt-6.1-", "gpt-6.2-"))
+    return model in TIERED_GPT6_MODELS or model.startswith(("gpt-6-", "gpt-6.1-"))
 
 
 def _normalize_gpt6_parameters(model: str, params: dict, effort: str | None) -> None:
     if not _is_gpt6_model(model):
         return
-    if model.startswith("gpt-6.2-"):
+    if model == "gpt-6.3-astra":
+        if params.get("service_tier") == "ultrafast":
+            raise InvokeBadRequestError("GPT-6.3 Astra does not support Ultrafast")
+        if (params.get("reasoning") or {}).get("mode") == "pro":
+            raise InvokeBadRequestError("GPT-6.3 Astra does not support Pro mode")
+    if model in TIERED_GPT6_MODELS:
         if params.get("service_tier") == "flex":
             raise InvokeBadRequestError(
                 f"{model} does not support the Flex service tier"
@@ -75,14 +80,14 @@ def inline_document(document: DocumentPromptMessageContent) -> dict[str, str]:
     }
 
 
-def apply_gpt62_pricing(
+def apply_gpt6_pricing(
     usage: LLMUsage,
     model: str,
     details: Any,
     service_tier: str | None,
     created: float | None,
 ) -> LLMUsage:
-    if model not in GPT62_MODELS:
+    if model not in TIERED_GPT6_MODELS:
         return usage
 
     tier_rate = 2 if service_tier in {"fast", "priority"} else 1

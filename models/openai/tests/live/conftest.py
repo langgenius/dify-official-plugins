@@ -76,7 +76,10 @@ def live_tts() -> OpenAIText2SpeechModel:
     return OpenAIText2SpeechModel(_schemas("tts"))
 
 
-@pytest.fixture(params=_model_names("llm"), ids=str)
+@pytest.fixture(
+    params=[schema.model for schema in _schemas("llm") if not schema.deprecated],
+    ids=str,
+)
 def llm_model(request: pytest.FixtureRequest) -> str:
     return request.param
 

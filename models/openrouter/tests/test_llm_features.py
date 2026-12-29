@@ -289,3 +289,16 @@ def test_custom_model_exposes_service_tier(llm: OpenRouterLargeLanguageModel) ->
     rules = {rule.name: rule for rule in schema.parameter_rules}
     assert rules["service_tier"].options == ["auto", "flex"]
     assert rules["service_tier"].default == "auto"
+
+
+def test_qwen_flash_catalog_defaults_enable_hidden_reasoning() -> None:
+    catalog = Path(__file__).resolve().parents[1] / "models" / "llm"
+    schema = yaml.safe_load((catalog / "qwen3.8-flash.yaml").read_text())
+    assert schema["model"] in yaml.safe_load((catalog / "_position.yaml").read_text())
+    params = {
+        rule["name"]: rule["default"]
+        for rule in schema["parameter_rules"]
+        if "default" in rule
+    }
+    OpenRouterLargeLanguageModel._set_reasoning_params(params)
+    assert params == {"reasoning": {"enabled": True, "exclude": True}, "max_tokens": 4096}

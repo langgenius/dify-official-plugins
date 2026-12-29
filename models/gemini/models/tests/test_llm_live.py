@@ -22,6 +22,7 @@ from models.llm.llm import GoogleLargeLanguageModel
 ROOT = Path(__file__).resolve().parents[2]
 MODELS = (
     "gemini-4-argon",
+    "gemini-helium",
     "gemini-3.8-flash",
     "gemini-3.7-flash",
     "gemini-3.6-flash",

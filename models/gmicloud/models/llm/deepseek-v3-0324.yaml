@@ -7,7 +7,7 @@ features:
   - tool-call
 model_properties:
   mode: chat
-  context_size: 163840
+  context_size: 128000
 parameter_rules:
   - name: temperature
     use_template: temperature
@@ -30,7 +30,7 @@ parameter_rules:
   - name: response_format
     use_template: response_format
 pricing:
-  input: '0.28'
-  output: '0.88'
+  input: '0.29'
+  output: '1.14'
   unit: '0.000001'
   currency: USD

@@ -254,7 +254,6 @@ class TongyiLargeLanguageModel(LargeLanguageModel):
         model_parameters = dict(model_parameters)
         self._normalize_deepseek_parameters(model, model_parameters)
         credentials_kwargs = self._to_credential_kwargs(credentials)
-        mode = self.get_model_mode(model, credentials)
         if model in {"qwen-turbo-chat", "qwen-plus-chat"}:
             model = model.replace("-chat", "")
         extra_model_kwargs = {}
@@ -340,9 +339,9 @@ class TongyiLargeLanguageModel(LargeLanguageModel):
             "qwen3-vl-plus", "qwen3-vl-plus-2025-09-23", "qwen3-vl-flash",
             "qwen3-omni-flash-2025-12-01",
             # Qwen4 series
-            "qwen4-max",
+            "qwen4-max", "qwen4-35b-a3b",
             # Qwen3.5/3.6/3.7/3.8 series
-            "qwen3.8-max",
+            "qwen3.8-max", "qwen3.8-max-0902",
             "qwen3.8-flash",
             "qwen3.7-max",
             "qwen3.7-plus", "qwen3.7-plus-2026-05-26",
@@ -357,14 +356,22 @@ class TongyiLargeLanguageModel(LargeLanguageModel):
             "deepseek-v3.2", "deepseek-v3.2-exp", "deepseek-v3.1",
         }
         # Models that think by default and preserve thinking unless told not to.
-        preserved_thinking_models = ("qwen3.8-max", "qwen4-max")
+        preserved_thinking_models = ("qwen3.8-max", "qwen3.8-max-0902", "qwen4-max")
         if model in thinking_capable_models and "enable_thinking" not in model_parameters:
-            model_parameters["enable_thinking"] = model in preserved_thinking_models
+            model_parameters["enable_thinking"] = model in preserved_thinking_models or model == "qwen4-35b-a3b"
+        if (
+            model in {"qwen4-max", "qwen4-35b-a3b"}
+            and not model_parameters["enable_thinking"]
+            and (model_parameters.get("max_completion_tokens") or 0) > 131072
+        ):
+            raise InvokeBadRequestError(
+                f"{model} supports at most 131072 completion tokens when thinking is disabled."
+            )
         if model in preserved_thinking_models:
             if not model_parameters["enable_thinking"]:
                 model_parameters.pop("reasoning_effort", None)
             elif (
-                model == "qwen3.8-max"
+                model in ("qwen3.8-max", "qwen3.8-max-0902")
                 and (temperature := model_parameters.get("temperature")) is not None
                 and temperature < 0.6
             ):
@@ -398,13 +405,14 @@ class TongyiLargeLanguageModel(LargeLanguageModel):
             "qwen3-max-2026-01-23", "qwen3-max-preview",
             "qwen3-vl-plus", "qwen3-vl-plus-2025-09-23", "qwen3-vl-flash",
             "qwen3-omni-flash-2025-12-01",
-            "qwen4-max",
-            "qwen3.8-max",
+            "qwen4-max", "qwen4-35b-a3b",
+            "qwen3.8-max", "qwen3.8-max-0902",
             "qwen3.8-flash",
             "qwen3.7-max",
             "qwen3.7-plus", "qwen3.7-plus-2026-05-26",
             "qwen3.7-flash", "qwen3.7-flash-2026-07-15",
             "qwen3.6-plus", "qwen3.6-plus-2026-04-02",
+            "qwen3.6-flash", "qwen3.6-flash-2026-04-16",
             "qwen3.5-plus", "qwen3.5-plus-2026-02-15",
             "qwen3.5-flash", "qwen3.5-flash-2026-02-23",
         ) and model_parameters.get("enable_thinking", False)

@@ -6,6 +6,8 @@ from dify_plugin.errors.model import CredentialsValidateFailedError
 
 logger = logging.getLogger(__name__)
 
+DEFAULT_VALIDATE_MODEL = "gemini-flash-lite-latest"
+
 
 class GoogleProvider(ModelProvider):
     def validate_provider_credentials(self, credentials: dict) -> None:
@@ -18,8 +20,11 @@ class GoogleProvider(ModelProvider):
         """
         try:
             model_instance = self.get_model_instance(ModelType.LLM)
+            validate_model = (
+                credentials.get("validate_model") or ""
+            ).strip() or DEFAULT_VALIDATE_MODEL
             model_instance.validate_credentials(
-                model="gemini-flash-lite-latest", credentials=credentials
+                model=validate_model, credentials=credentials
             )
         except CredentialsValidateFailedError as ex:
             raise ex

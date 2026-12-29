@@ -147,10 +147,10 @@ class OpenAIRerankModel(OAICompatRerankModel):
             # Parse rerank results
             rerank_docs = []
             for item in result.get("results", []):
-                index = item.get("index", 0)
+                index = item.get("index")
                 score = item.get("relevance_score", 0.0)
 
-                if index < len(docs):
+                if type(index) is int and 0 <= index < len(docs):
                     rerank_docs.append(
                         RerankDocument(
                             index=index,
@@ -276,10 +276,10 @@ class OpenAIRerankModel(OAICompatRerankModel):
             # Parse rerank results
             rerank_docs = []
             for item in result.get("results", []):
-                index = item.get("index", 0)
+                index = item.get("index")
                 score = item.get("relevance_score", 0.0)
 
-                if index < len(docs):
+                if type(index) is int and 0 <= index < len(docs):
                     doc_content = (
                         docs[index].content
                         if isinstance(docs[index].content, str)

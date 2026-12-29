@@ -52,6 +52,7 @@ class ParentChildIndexProcessor:
     def _process_full_doc_mode(
         self, input_text: str, rules: Rule
     ) -> ParentChildStructureChunk:
+        input_text = CleanProcessor.apply_cleaning_options(input_text, rules)
         # Split document into child nodes
         child_nodes = self._split_child_nodes(input_text, rules)
         input_text = self._clean_page_content(input_text)

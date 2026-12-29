@@ -1,3 +1,4 @@
+# https://platform.kimi.com/docs/guide/kimi-k3-quickstart
 model: kimi-k3
 label:
   zh_Hans: kimi-k3
@@ -20,6 +21,20 @@ parameter_rules:
     default: 131072
     min: 1
     max: 1048576
+  - name: reasoning_effort
+    label:
+      zh_Hans: 推理强度
+      en_US: Reasoning Effort
+    type: string
+    help:
+      zh_Hans: 控制推理深度；模型始终启用思考模式。
+      en_US: Controls reasoning depth; thinking is always enabled.
+    required: false
+    default: max
+    options:
+      - low
+      - high
+      - max
   - name: response_format
     label:
       zh_Hans: 回复格式

@@ -1,5 +1,7 @@
 # https://developers.openai.com/api/docs/models/gpt-5-mini
 model: gpt-5-mini
+# Shut down on 2026-12-11. https://developers.openai.com/api/docs/deprecations
+deprecated: true
 label:
   zh_Hans: gpt-5-mini
   en_US: gpt-5-mini

@@ -10,8 +10,8 @@ The strategy works by having the LLM act as its own critic:
 1. **Execute** - Agent generates an initial response
 2. **Evaluate** - LLM judges the output quality (0-100 score)
 3. **Critique** - LLM identifies specific issues and improvement opportunities
-4. **Refine** - Critique is injected into context for the next iteration
-5. **Repeat** - Process continues until quality threshold is met or max refinements reached
+4. **Refine** - The previous output and the critique are fed back for the next iteration, so each attempt edits the previous one instead of regenerating from scratch
+5. **Repeat** - Process continues until the quality threshold (score ≥ 80) is met or max refinements reached; the best-scoring output is returned
 
 This approach is particularly effective for tasks requiring high-quality outputs such as writing, analysis, code generation, and complex reasoning.
 
@@ -43,7 +43,7 @@ When configuring the agent in Dify:
 1. Select **Self-Refine Agent** as your strategy
 2. Choose your preferred LLM model
 3. Set `max_refinements` to control quality vs. speed tradeoff:
-   - `0` - No refinement (standard agent behavior)
+   - `0` - No refinement and no evaluation (standard agent behavior)
    - `1-2` - Balanced (recommended for most cases)
    - `3-5` - High quality (best for critical outputs)
 
@@ -88,8 +88,11 @@ Initial Query → Agent Execution → Output
 
 The agent automatically stops refining when:
 - Output quality score reaches 80 or above
-- Maximum refinement cycles are reached
-- No significant improvements are detected
+- Maximum refinement cycles are reached (the best-scoring output is returned)
+- The evaluator (judge) fails: the error is shown in the run logs, no further refinement happens, and the best validly evaluated output is returned (or the current output, marked unevaluated, if none was evaluated yet)
+- An execution attempt fails after an output was already evaluated: that best output is returned instead of an error
+
+The final JSON message reports `best_score`, `final_score` and `stopped_reason`, and counts the evaluator's token usage and latency separately from the agent's.
 
 ## Reference
 

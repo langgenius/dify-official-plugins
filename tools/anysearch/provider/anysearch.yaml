@@ -1,0 +1,35 @@
+identity:
+  author: langgenius
+  name: anysearch
+  label:
+    en_US: AnySearch
+    zh_Hans: AnySearch
+  description:
+    en_US: Search the web, discover specialized sources and extract page content with AnySearch.
+    zh_Hans: 使用 AnySearch 搜索网页、发现垂类数据源并提取网页正文。
+  icon: icon.svg
+  icon_dark: icon-dark.svg
+  tags:
+    - search
+credentials_for_provider:
+  api_key:
+    type: secret-input
+    required: false
+    label:
+      en_US: API Key
+      zh_Hans: API 密钥
+    placeholder:
+      en_US: Leave blank for anonymous access
+      zh_Hans: 留空使用匿名访问
+    help:
+      en_US: Enter a key from the AnySearch console to use your account quota.
+      zh_Hans: 填写从 AnySearch 控制台获取的密钥即可使用账户额度。
+    url: https://www.anysearch.com/console/api-keys
+tools:
+  - tools/search.yaml
+  - tools/discover.yaml
+  - tools/vertical_search.yaml
+  - tools/extract.yaml
+extra:
+  python:
+    source: provider/anysearch.py

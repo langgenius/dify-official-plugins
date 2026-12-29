@@ -251,7 +251,7 @@ def test_reasoning_summary_is_separate_and_preserved(live_llm, live_credentials)
 
 
 def test_tool_stream_and_replay_reasoning(live_llm, live_credentials):
-    model = "gpt-5-nano"
+    model = "gpt-6-luna"
     tools = [
         PromptMessageTool(
             name="lookup_city",
@@ -275,8 +275,8 @@ def test_tool_stream_and_replay_reasoning(live_llm, live_credentials):
         model,
         [prompt],
         parameters={
-            "max_tokens": 128,
-            "reasoning_effort": "minimal",
+            "max_tokens": 512,
+            "reasoning_effort": "low",
             "verbosity": "low",
         },
         tools=tools,
@@ -304,8 +304,8 @@ def test_tool_stream_and_replay_reasoning(live_llm, live_credentials):
             ),
         ],
         parameters={
-            "max_tokens": 128,
-            "reasoning_effort": "minimal",
+            "max_tokens": 512,
+            "reasoning_effort": "low",
             "verbosity": "low",
         },
         tools=tools,
@@ -407,13 +407,13 @@ def test_streaming_stop_sequence(live_llm, live_credentials):
 
 
 def test_incomplete_response_reports_length(live_llm, live_credentials):
-    model = "gpt-5-nano"
+    model = "gpt-6-luna"
     chunks = _invoke(
         live_llm,
         live_credentials,
         model,
         [UserPromptMessage(content="Write a detailed explanation of photosynthesis.")],
-        parameters={"max_tokens": 16, "reasoning_effort": "minimal"},
+        parameters={"max_tokens": 16, "reasoning_effort": "low"},
     )
 
     assert _terminal(chunks).finish_reason == "length"

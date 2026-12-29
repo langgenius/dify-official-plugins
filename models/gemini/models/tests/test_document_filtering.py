@@ -21,6 +21,7 @@ from dify_plugin.entities.model.message import (
     DocumentPromptMessageContent,
     TextPromptMessageContent,
 )
+from dify_plugin.errors.model import InvokeBadRequestError
 from dotenv import load_dotenv
 from google import genai
 from google.genai import types
@@ -103,9 +104,42 @@ startxref
 
     @staticmethod
     def create_docx_bytes() -> bytes:
-        """Create minimal DOCX-like bytes (ZIP structure)."""
-        # DOCX is a ZIP file, minimal ZIP structure
-        return b"PK\x03\x04" + b"\x00" * 20
+        """Create a minimal but valid DOCX (an OPC/ZIP package)."""
+        import io
+        import zipfile
+
+        # Minimal OPC package: [Content_Types].xml + a document part. The
+        # Gemini API validates the container, so a zip with the OPC entry
+        # points is enough for the integration tests.
+        content_types = (
+            '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+            '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+            '<Default Extension="xml" ContentType="application/xml"/>'
+            '<Override PartName="/word/document.xml" '
+            'ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>'
+            "</Types>"
+        )
+        document = (
+            '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+            "<w:body><w:p><w:r><w:t>Test document content</w:t></w:r></w:p></w:body>"
+            "</w:document>"
+        )
+        rels = (
+            '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+            '<Relationship Id="rId1" '
+            'Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" '
+            'Target="word/document.xml"/>'
+            "</Relationships>"
+        )
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+            zf.writestr("[Content_Types].xml", content_types)
+            zf.writestr("_rels/.rels", rels)
+            zf.writestr("word/document.xml", document)
+        return buf.getvalue()
 
     @staticmethod
     def create_html_bytes(content: str = "<html><body>Test</body></html>") -> bytes:
@@ -294,8 +328,8 @@ class TestDocumentFilteringUnit:
         assert len(contents[0].parts) == 1
         assert contents[0].parts[0].file_data.mime_type == "text/markdown"
 
-    def test_unsupported_docx_document_filtered_by_mime_type(self):
-        """Test that DOCX documents are filtered out by MIME type."""
+    def test_office_documents_are_now_supported_by_mime_type(self):
+        """Test that Office documents (previously filtered) are now accepted."""
         docx_bytes = DocumentGenerator.create_docx_bytes()
         base64_data = base64.b64encode(docx_bytes).decode()
 
@@ -310,10 +344,12 @@ class TestDocumentFilteringUnit:
             ]
         )
 
+        self.mock_file.mime_type = (
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        )
         with (
             patch("tempfile.NamedTemporaryFile"),
             patch("os.unlink"),
-            patch("logging.debug") as mock_log,
         ):
             contents = self.llm._build_gemini_contents(
                 prompt_messages=[message],
@@ -321,18 +357,16 @@ class TestDocumentFilteringUnit:
                 config=self.config,
             )
 
-        # Should only have text, DOCX filtered out
+        # Text + document part (no longer filtered out)
         assert len(contents) == 1
-        assert len(contents[0].parts) == 1
+        assert len(contents[0].parts) == 2
         assert contents[0].parts[0].text == "Check this document:"
+        assert contents[0].parts[1].file_data.mime_type == (
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        )
 
-        # Verify filtering was logged
-        mock_log.assert_called()
-        log_message = mock_log.call_args[0][0]
-        assert "Skipping unsupported file" in log_message
-
-    def test_unsupported_office_documents_filtered(self):
-        """Test that all Microsoft Office documents are filtered out."""
+    def test_office_documents_supported_via_extension_with_generic_mime(self):
+        """Office documents with a generic MIME resolve via their extension."""
         office_docs = [
             ("doc", "application/msword"),
             (
@@ -349,71 +383,23 @@ class TestDocumentFilteringUnit:
                 "pptx",
                 "application/vnd.openxmlformats-officedocument.presentationml.presentation",
             ),
+            ("odt", "application/vnd.oasis.opendocument.text"),
+            ("ods", "application/vnd.oasis.opendocument.spreadsheet"),
+            ("odp", "application/vnd.oasis.opendocument.presentation"),
         ]
 
-        for format_ext, mime_type in office_docs:
+        for format_ext, expected_mime in office_docs:
             message = UserPromptMessage(
                 content=[
                     DocumentPromptMessageContent(
                         format=format_ext,
-                        base64_data=base64.b64encode(b"test").decode(),
-                        mime_type=mime_type,
-                    )
-                ]
-            )
-
-            with patch("tempfile.NamedTemporaryFile"), patch("os.unlink"):
-                contents = self.llm._build_gemini_contents(
-                    prompt_messages=[message],
-                    genai_client=self.mock_client,
-                    config=self.config,
-                )
-
-            # Should be filtered out
-            assert len(contents) == 1
-            assert len(contents[0].parts) == 0, f"Failed for {format_ext}"
-
-    def test_unsupported_extensions_filtered(self):
-        """Test that documents with unsupported extensions are filtered out."""
-        unsupported_extensions = ["docx", "xlsx", "pptx", "rtf", "wps", "odt"]
-
-        for ext in unsupported_extensions:
-            message = UserPromptMessage(
-                content=[
-                    DocumentPromptMessageContent(
-                        format=ext,
-                        base64_data=base64.b64encode(b"test").decode(),
-                        mime_type="application/octet-stream",  # Generic MIME type
-                    )
-                ]
-            )
-
-            with patch("tempfile.NamedTemporaryFile"), patch("os.unlink"):
-                contents = self.llm._build_gemini_contents(
-                    prompt_messages=[message],
-                    genai_client=self.mock_client,
-                    config=self.config,
-                )
-
-            # Should be filtered out
-            assert len(contents) == 1
-            assert len(contents[0].parts) == 0, f"Failed for extension {ext}"
-
-    def test_case_insensitive_extension_filtering(self):
-        """Test that extension filtering is case-insensitive."""
-        case_variants = ["DOCX", "Docx", "dOcX", "DOC", "XLSX"]
-
-        for ext in case_variants:
-            message = UserPromptMessage(
-                content=[
-                    DocumentPromptMessageContent(
-                        format=ext,
                         base64_data=base64.b64encode(b"test").decode(),
                         mime_type="application/octet-stream",
                     )
                 ]
             )
 
+            self.mock_file.mime_type = expected_mime
             with patch("tempfile.NamedTemporaryFile"), patch("os.unlink"):
                 contents = self.llm._build_gemini_contents(
                     prompt_messages=[message],
@@ -421,16 +407,39 @@ class TestDocumentFilteringUnit:
                     config=self.config,
                 )
 
-            # Should be filtered regardless of case
+            # Should be accepted now, with the canonical MIME from the extension
             assert len(contents) == 1
-            assert len(contents[0].parts) == 0, f"Failed for case variant {ext}"
+            assert len(contents[0].parts) == 1, f"Failed for {format_ext}"
+            assert contents[0].parts[0].file_data.mime_type == (
+                expected_mime
+            ), f"MIME mismatch for {format_ext}"
 
-    def test_mixed_supported_unsupported_documents(self):
-        """Test filtering with mixed supported and unsupported documents."""
+    def test_unknown_document_format_with_generic_mime_fails_explicitly(self):
+        """A document with neither a known extension nor a usable MIME must fail,
+        not be silently dropped."""
+        message = UserPromptMessage(
+            content=[
+                DocumentPromptMessageContent(
+                    format="mystery",
+                    base64_data=base64.b64encode(b"test").decode(),
+                    mime_type="application/octet-stream",
+                )
+            ]
+        )
+
+        with pytest.raises(InvokeBadRequestError, match="Unsupported or unrecognized"):
+            self.llm._build_gemini_contents(
+                prompt_messages=[message],
+                genai_client=self.mock_client,
+                config=self.config,
+            )
+
+    def test_mixed_supported_and_office_documents(self):
+        """Test that mixed supported and Office documents are all processed."""
         message = UserPromptMessage(
             content=[
                 TextPromptMessageContent(data="Analyze these documents:"),
-                # Supported PDF
+                # PDF
                 DocumentPromptMessageContent(
                     format="pdf",
                     base64_data=base64.b64encode(
@@ -438,7 +447,7 @@ class TestDocumentFilteringUnit:
                     ).decode(),
                     mime_type="application/pdf",
                 ),
-                # Unsupported DOCX
+                # Office DOCX (previously filtered, now supported)
                 DocumentPromptMessageContent(
                     format="docx",
                     base64_data=base64.b64encode(
@@ -446,7 +455,7 @@ class TestDocumentFilteringUnit:
                     ).decode(),
                     mime_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
                 ),
-                # Supported plain text
+                # Plain text
                 DocumentPromptMessageContent(
                     format="txt",
                     base64_data=base64.b64encode(
@@ -473,9 +482,11 @@ class TestDocumentFilteringUnit:
             if upload_count == 1:
                 mock_file.mime_type = "application/pdf"
             elif upload_count == 2:
-                mock_file.mime_type = "text/plain"
+                mock_file.mime_type = (
+                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                )
             else:
-                mock_file.mime_type = "application/octet-stream"
+                mock_file.mime_type = "text/plain"
 
             return mock_file
 
@@ -488,27 +499,32 @@ class TestDocumentFilteringUnit:
                 config=self.config,
             )
 
-        # Should have: text + PDF + text file + final text (DOCX filtered out)
+        # Should have: text + PDF + DOCX + text file + final text
         assert len(contents) == 1
-        assert len(contents[0].parts) == 4
+        assert len(contents[0].parts) == 5
         assert contents[0].parts[0].text == "Analyze these documents:"
         assert contents[0].parts[1].file_data.mime_type == "application/pdf"
-        assert contents[0].parts[2].file_data.mime_type == "text/plain"
-        assert contents[0].parts[3].text == "What do you see?"
+        assert contents[0].parts[2].file_data.mime_type == (
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        )
+        assert contents[0].parts[3].file_data.mime_type == "text/plain"
+        assert contents[0].parts[4].text == "What do you see?"
 
-    def test_empty_content_after_filtering(self):
-        """Test when all content is filtered out."""
+    def test_empty_content_still_generates_empty_turn_when_mime_unknown(self):
+        """A document with usable MIME is never dropped; only genuinely
+        unusable formats raise (see the explicit error test above). This
+        test keeps the old 'empty turn' shape for a text payload."""
         message = UserPromptMessage(
             content=[
-                # Only unsupported content
                 DocumentPromptMessageContent(
-                    format="docx",
+                    format="txt",
                     base64_data=base64.b64encode(b"test").decode(),
-                    mime_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                    mime_type="text/plain",
                 )
             ]
         )
 
+        self.mock_file.mime_type = "text/plain"
         with patch("tempfile.NamedTemporaryFile"), patch("os.unlink"):
             contents = self.llm._build_gemini_contents(
                 prompt_messages=[message],
@@ -516,12 +532,13 @@ class TestDocumentFilteringUnit:
                 config=self.config,
             )
 
-        # All content filtered out
+        # The document is accepted and becomes a file part
         assert len(contents) == 1
-        assert len(contents[0].parts) == 0
+        assert len(contents[0].parts) == 1
+        assert contents[0].parts[0].file_data.mime_type == "text/plain"
 
     def test_none_mime_type_handling(self):
-        """Test handling of documents with None mime_type."""
+        """Test handling of documents with empty mime_type but known format."""
         message = UserPromptMessage(
             content=[
                 DocumentPromptMessageContent(
@@ -532,6 +549,7 @@ class TestDocumentFilteringUnit:
             ]
         )
 
+        self.mock_file.mime_type = "text/plain"
         with patch("tempfile.NamedTemporaryFile"), patch("os.unlink"):
             contents = self.llm._build_gemini_contents(
                 prompt_messages=[message],
@@ -539,8 +557,10 @@ class TestDocumentFilteringUnit:
                 config=self.config,
             )
 
-        # Should handle gracefully
+        # Resolved to text/plain via the format table
         assert len(contents) == 1
+        assert len(contents[0].parts) == 1
+        assert contents[0].parts[0].file_data.mime_type == "text/plain"
 
     def test_file_caching_mechanism(self):
         """Test that file uploads are cached properly."""
@@ -738,11 +758,11 @@ class TestDocumentFilteringIntegration:
         assert response.text
 
     def test_real_filtering_with_mixed_documents(self):
-        """Test real API with mixed supported/unsupported documents."""
+        """Test real API with mixed supported documents (all now supported)."""
         message = UserPromptMessage(
             content=[
                 TextPromptMessageContent(data="Process docs:"),
-                # Supported PDF
+                # PDF
                 DocumentPromptMessageContent(
                     format="pdf",
                     base64_data=base64.b64encode(
@@ -750,7 +770,7 @@ class TestDocumentFilteringIntegration:
                     ).decode(),
                     mime_type="application/pdf",
                 ),
-                # Unsupported DOCX (should be filtered)
+                # DOCX (supported since this change)
                 DocumentPromptMessageContent(
                     format="docx",
                     base64_data=base64.b64encode(
@@ -758,7 +778,7 @@ class TestDocumentFilteringIntegration:
                     ).decode(),
                     mime_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
                 ),
-                # Supported HTML
+                # HTML
                 DocumentPromptMessageContent(
                     format="html",
                     base64_data=base64.b64encode(
@@ -773,12 +793,15 @@ class TestDocumentFilteringIntegration:
             prompt_messages=[message], genai_client=self.client, config=self.config
         )
 
-        # Should have: text + PDF + HTML (DOCX filtered out)
+        # Should have: text + PDF + DOCX + HTML (no document is dropped)
         assert len(contents) == 1
-        assert len(contents[0].parts) == 3
+        assert len(contents[0].parts) == 4
         assert contents[0].parts[0].text == "Process docs:"
         assert contents[0].parts[1].file_data.mime_type == "application/pdf"
-        assert contents[0].parts[2].file_data.mime_type == "text/html"
+        assert contents[0].parts[2].file_data.mime_type == (
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        )
+        assert contents[0].parts[3].file_data.mime_type == "text/html"
 
         # Test generation works
         response = self.client.models.generate_content(
@@ -788,33 +811,23 @@ class TestDocumentFilteringIntegration:
         assert response.text
 
     def test_real_unsupported_document_rejection(self):
-        """Test that unsupported documents are properly filtered in real calls."""
+        """Test that an unknown document format fails explicitly (not silently
+        filtered)."""
         message = UserPromptMessage(
             content=[
                 TextPromptMessageContent(data="Check this:"),
-                # Only unsupported DOCX
+                # Unknown format with generic MIME cannot be resolved
                 DocumentPromptMessageContent(
-                    format="docx",
-                    base64_data=base64.b64encode(
-                        DocumentGenerator.create_docx_bytes()
-                    ).decode(),
-                    mime_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                    format="mystery",
+                    base64_data=base64.b64encode(b"data").decode(),
+                    mime_type="application/octet-stream",
                 ),
             ]
         )
 
-        contents = self.llm._build_gemini_contents(
-            prompt_messages=[message], genai_client=self.client, config=self.config
-        )
-
-        # DOCX should be filtered, only text remains
-        assert len(contents) == 1
-        assert len(contents[0].parts) == 1
-        assert contents[0].parts[0].text == "Check this:"
-
-        # Can still generate with just text
-        response = self.client.models.generate_content(
-            model=self.model, contents=contents, config=self.config
-        )
-
-        assert response.text
+        with pytest.raises(InvokeBadRequestError, match="Unsupported or unrecognized"):
+            self.llm._build_gemini_contents(
+                prompt_messages=[message],
+                genai_client=self.client,
+                config=self.config,
+            )

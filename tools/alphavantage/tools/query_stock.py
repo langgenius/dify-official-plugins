@@ -31,7 +31,15 @@ class QueryStockTool(Tool):
         try:
             response = requests.get(url=ALPHAVANTAGE_API_URL, params=params, timeout=10)
             response.raise_for_status()
-            result = self._handle_response(response.json())
+            payload = response.json()
+            if not payload.get("Time Series (Daily)"):
+                for field in ("Error Message", "Information", "Note"):
+                    message = payload.get(field)
+                    if isinstance(message, str) and message.strip():
+                        message = message.replace(api_key, "[redacted]")
+                        yield self.create_text_message(f"Alpha Vantage: {message}")
+                        return
+            result = self._handle_response(payload)
         except requests.exceptions.RequestException as exc:
             yield self.create_text_message(
                 f"An error occurred while invoking the tool: {exc}."

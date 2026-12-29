@@ -34,7 +34,8 @@ def _split_text_with_regex(
         else:
             splits = re.split(separator, text)
     else:
-        splits = list(text)
+        # A newline can still be a child delimiter after the parent is split.
+        return list(text)
     return [s for s in splits if (s not in {"", "\n"})]
 
 

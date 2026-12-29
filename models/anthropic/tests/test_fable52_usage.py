@@ -194,3 +194,12 @@ def test_refusal_keeps_token_counts_and_applies_documented_charge(
     )
     assert (usage.prompt_tokens, usage.completion_tokens) == (1250, int(bool(text)))
     assert usage.total_price == Decimal(charge)
+
+
+def test_sonnet_5_standard_and_cached_rates(billed_usage):
+    usage = billed_usage(
+        {"input_tokens": 1000, "cache_read_input_tokens": 1000, "output_tokens": 500},
+        model="claude-sonnet-5",
+    )
+    assert usage.prompt_price == Decimal("0.0022")
+    assert usage.completion_price == Decimal("0.005")

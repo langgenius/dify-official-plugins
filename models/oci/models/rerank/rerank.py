@@ -15,6 +15,7 @@ from dify_plugin.errors.model import (
 )
 from dify_plugin.interfaces.model.rerank_model import RerankModel
 
+from utils.oci_instance_principal import instance_principal_credentials
 from utils.oci_private_key import normalize_private_key
 
 logger = logging.getLogger(__name__)
@@ -38,8 +39,7 @@ class OCIRerankModel(RerankModel):
         auth_method = credentials.get("authentication_method")
 
         if auth_method == "instance_principal_authentication":
-            signer = oci.auth.signers.InstancePrincipalsSecurityTokenSigner()
-            return {"config": {}, "signer": signer}
+            return instance_principal_credentials(credentials)
 
         if auth_method == "api_key_authentication":
             required = [

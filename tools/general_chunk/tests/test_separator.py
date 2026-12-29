@@ -1,5 +1,10 @@
-import pytest
+from unittest.mock import Mock
 
+import pytest
+from dify_plugin.core.runtime import Session
+from dify_plugin.entities.tool import ToolRuntime
+
+from tools.general import GeneralChunkTool
 from tools.splitter.fixed_text_splitter import FixedRecursiveCharacterTextSplitter
 
 
@@ -10,15 +15,53 @@ from tools.splitter.fixed_text_splitter import FixedRecursiveCharacterTextSplitt
         ("😀", "first😀second"),
         (r"\n", "first\nsecond"),
         (r"。\n", "first。\nsecond"),
+        (r"\\", r"first\second"),
     ],
 )
 def test_fixed_separator_preserves_unicode_and_decodes_escapes(separator, text):
-    splitter = FixedRecursiveCharacterTextSplitter.from_encoder(
+    splitter = FixedRecursiveCharacterTextSplitter(
         fixed_separator=separator,
         chunk_size=100,
         chunk_overlap=0,
     )
     assert splitter.split_text(text) == ["first", "second"]
+
+
+@pytest.mark.parametrize(
+    "separator",
+    ["\\", "end\\", r"\users", r"\xml", r"\U0001", r"\N{bad", r"。\n\users"],
+)
+def test_fixed_separator_falls_back_on_malformed_escape_sequences(separator):
+    splitter = FixedRecursiveCharacterTextSplitter(
+        fixed_separator=separator,
+        chunk_size=100,
+        chunk_overlap=0,
+    )
+    # A malformed escape keeps the entire delimiter literal, even a valid prefix.
+    assert splitter.split_text(f"first{separator}second") == ["first", "second"]
+
+
+@pytest.mark.parametrize(
+    "delimiter,text",
+    [
+        ("\\", r"alpha\beta"),
+        (r"\users", r"alpha\usersbeta"),
+    ],
+)
+def test_general_chunk_tool_handles_malformed_escape_delimiter(delimiter, text):
+    tool = GeneralChunkTool(
+        runtime=ToolRuntime(credentials={}, user_id=None, session_id=None),
+        session=Mock(spec=Session),
+    )
+    (result,) = tool.invoke(
+        {
+            "input_variable": text,
+            "delimiter": delimiter,
+            "max_chunk_length": 100,
+            "chunk_overlap_length": 0,
+        }
+    )
+    assert result.message.variable_value == ["alpha", "beta"]
 
 
 @pytest.mark.parametrize(
@@ -31,7 +74,7 @@ def test_fixed_separator_preserves_unicode_and_decodes_escapes(separator, text):
     ],
 )
 def test_consecutive_separators_do_not_produce_empty_chunks(separator, text, expected):
-    splitter = FixedRecursiveCharacterTextSplitter.from_encoder(
+    splitter = FixedRecursiveCharacterTextSplitter(
         fixed_separator=separator,
         chunk_size=100,
         chunk_overlap=0,

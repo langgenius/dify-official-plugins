@@ -1,7 +1,6 @@
 # SharePoint Datasource Plugin
 
 **Author**: langgenius
-**Version**: 1.0.0
 **Type**: datasource
 
 ## Introduction

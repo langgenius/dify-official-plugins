@@ -71,10 +71,12 @@ class ConfluenceSdkTest(unittest.TestCase):
                     self.assertEqual(payload["spaceId"], "1")
                     # The v2 shape; {"storage": {"value": ...}} makes Confluence Cloud answer 500.
                     self.assertEqual(payload["body"], {"representation": "storage", "value": "<p>Text</p>"})
-                    self.assertTrue(any(parse_qs(urlparse(request.url).query).get("body-format") == ["storage"] for request in sent))
-                    self.assertTrue(any(parse_qs(urlparse(request.url).query).get("space-id") == ["1"] for request in sent))
                     listing = next(request for request in sent if request.method == "GET" and urlparse(request.url).path.endswith("/pages"))
-                    self.assertNotIn("body-format", parse_qs(urlparse(listing.url).query))
+                    listing_params = parse_qs(urlparse(listing.url).query)
+                    self.assertEqual(listing_params["space-id"], ["1"])
+                    self.assertNotIn("body-format", listing_params)
+                    detail = next(request for request in sent if request.method == "GET" and urlparse(request.url).path.endswith("/pages/2"))
+                    self.assertEqual(parse_qs(urlparse(detail.url).query)["body-format"], ["storage"])
                 else:
                     self.assertTrue(all("/rest/api/" in request.url for request in sent))
                     self.assertEqual(payload["space"], {"key": "DEMO"})

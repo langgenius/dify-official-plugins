@@ -1,0 +1,53 @@
+identity:
+  author: langgenius
+  name: exa_answer
+  label: {en_US: "Exa Answer", zh_Hans: "Exa 问答"}
+description:
+  human: {en_US: "Get an answer with web citations.", zh_Hans: "获取附有网页引用的回答。"}
+  llm: Ask a question that requires a synthesized answer backed by web sources.
+parameters:
+  - name: query
+    type: string
+    required: true
+    form: llm
+    label: {en_US: "Query", zh_Hans: "查询"}
+    human_description: {en_US: "Enter a search query or question.", zh_Hans: "输入搜索词或问题。"}
+    llm_description: Enter a search query or question.
+  - name: text
+    type: boolean
+    required: false
+    form: form
+    label: {en_US: "Citation text", zh_Hans: "引用全文"}
+    human_description: {en_US: "Include the full text of cited pages.", zh_Hans: "返回引用页面的全文。"}
+    default: false
+  - name: model
+    type: select
+    required: false
+    form: form
+    label: {en_US: "Model", zh_Hans: "模型"}
+    human_description: {en_US: "Select the answer model.", zh_Hans: "选择回答模型。"}
+    default: exa
+    options:
+      - value: exa
+        label: {en_US: "exa", zh_Hans: "exa"}
+      - value: exa-pro
+        label: {en_US: "exa-pro", zh_Hans: "exa-pro"}
+      - value: exa-research
+        label: {en_US: "exa-research", zh_Hans: "exa-research"}
+      - value: exa-fast
+        label: {en_US: "exa-fast", zh_Hans: "exa-fast"}
+  - name: system_prompt
+    type: string
+    required: false
+    form: form
+    label: {en_US: "System prompt", zh_Hans: "系统提示词"}
+    human_description: {en_US: "Guide the style and format of the answer.", zh_Hans: "指定回答的风格和格式。"}
+  - name: user_location
+    type: string
+    required: false
+    form: form
+    label: {en_US: "Country", zh_Hans: "国家或地区"}
+    human_description: {en_US: "Two-letter ISO country code such as US.", zh_Hans: "两个字母的 ISO 国家或地区代码，例如 US。"}
+extra:
+  python:
+    source: tools/exa_answer.py

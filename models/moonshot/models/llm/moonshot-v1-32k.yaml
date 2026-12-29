@@ -38,3 +38,4 @@ pricing:
   output: '0.024'
   unit: '0.001'
   currency: RMB
+deprecated: true
