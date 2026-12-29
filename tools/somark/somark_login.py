@@ -16,8 +16,9 @@ the browser back there once the user approves or cancels:
 
 No client secret is registered with SoMark: the device flow needs none. The client id (SOMARK_DIFY_CLIENT_ID)
 is registered with the SoMark authorization service as client type "plugin", which is what lets it send a
-redirect_uri. The SoMark server accepts only an https callback (http only on localhost / 127.0.0.1) with
-Dify's callback path, and Dify must give its full address: set CONSOLE_API_URL on a self-hosted Dify.
+redirect_uri. Dify must give its full callback address: set CONSOLE_API_URL on a self-hosted Dify. The SoMark
+server decides which addresses it returns to: https, http on localhost / 127.0.0.1, and other http addresses
+only when SoMark has registered that exact callback. Its refusal is shown to the user as it is.
 
 The device codes are kept in memory for STATE_MAX_AGE_SECONDS (the 5 minutes Dify gives the callback), in the
 plugin process that served the Authorize call. A restart of the plugin during an approval only means the user
@@ -84,7 +85,6 @@ MAX_PENDING = 200  # pending approvals kept at once
 TOKEN_ATTEMPTS = 3  # the callback asks /token this many times while the server is busy
 REQUEST_TIMEOUT = 30
 LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
-CALLBACK_LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost"})  # where SoMark returns over plain http
 OAUTH_CREDENTIAL_TYPE = "oauth2"  # dify_plugin CredentialType.OAUTH
 
 # Dify's OAuth callback path: {CONSOLE_API_URL}/console/api/oauth/plugin/<org>/<plugin>/<provider>/tool/callback.
@@ -182,18 +182,10 @@ def check_redirect_uri(value: Any) -> str:
             "（例如 http://localhost）后重启 Dify",
             reason="config",
         )
-    if parts.username or parts.password or not host:
+    if parts.scheme not in ("https", "http") or parts.username or parts.password or not host:
         raise LoginError(
             "The sign-in was not started from Dify's Authorize button. / 登录不是从 Dify 的“授权”按钮发起的",
             reason="refused",
-        )
-    if not (parts.scheme == "https" or (parts.scheme == "http" and host in CALLBACK_LOOPBACK_HOSTS)):
-        raise LoginError(
-            f"SoMark returns only to Dify over https (http only on localhost), and this Dify is at {parts.scheme}://"
-            f"{parts.netloc}. Open Dify over https, or use an API Key credential. "
-            f"/ SoMark 只能跳回 https 的 Dify 地址（本机测试可用 http://localhost），当前 Dify 地址是 "
-            f"{parts.scheme}://{parts.netloc}。请用 https 访问 Dify，或改用 API Key 配置",
-            reason="config",
         )
     return text
 

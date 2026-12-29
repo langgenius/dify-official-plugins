@@ -87,7 +87,7 @@ Instead of an API Key you can authorize the plugin in your browser. This is for 
 1.  In the plugin settings, open **Setup OAuth client** (needed once per workspace), choose your **SoMark site** (China site or International site) and click **Save and authorize**.
 2.  On the SoMark page, sign in, choose a project and confirm. The page sends you back to Dify.
 
-Parsing and usage then count against the project you chose. Finish within 5 minutes, in the same browser. A self-hosted Dify must set `CONSOLE_API_URL` and be reachable over `https://` (`http://` works on `localhost` only). The authorization lasts at most 30 days; you can revoke it in the SoMark workbench under app authorizations.
+Parsing and usage then count against the project you chose. Finish within 5 minutes, in the same browser. A self-hosted Dify must set `CONSOLE_API_URL` and be reachable over `https://` (`http://` works on `localhost`, or on a callback address registered with SoMark). The authorization lasts at most 30 days; you can revoke it in the SoMark workbench under app authorizations.
 
 ### Usage in Workflow
 

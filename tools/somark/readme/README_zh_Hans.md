@@ -157,7 +157,7 @@ SoMark 提供强大的通用识别能力。只需一个 API 调用即可处理�
 
     保存配置。
 
-![](../_assets/SoMark工具授权配置.png)
+![](../_assets/somark-credential-config.png)
 
 ### Sign in with SoMark / 浏览器登录授权（无需复制 API Key）
 
@@ -172,9 +172,9 @@ Instead of an API Key you can authorize the plugin in your browser (SoMark API o
 
     在打开的 SoMark 页面登录、选择项目并确认授权，页面会自动跳回 Dify。
 
-Parsing and usage count against the chosen project. Finish within 5 minutes in the same browser. A self-hosted Dify must set `CONSOLE_API_URL` and be reachable over `https://` (`http://` on `localhost` only). The authorization lasts at most 30 days and can be revoked in the SoMark workbench.
+Parsing and usage count against the chosen project. Finish within 5 minutes in the same browser. A self-hosted Dify must set `CONSOLE_API_URL` and be reachable over `https://` (`http://` on `localhost`, or on a callback address registered with SoMark). The authorization lasts at most 30 days and can be revoked in the SoMark workbench.
 
-解析用量计入所选项目。请在 5 分钟内、于同一浏览器完成授权。自建 Dify 需设置 `CONSOLE_API_URL`，并通过 `https://` 访问（`http://` 仅限 `localhost`）。授权最长 30 天，可在 SoMark 工作台的应用授权中撤销。
+解析用量计入所选项目。请在 5 分钟内、于同一浏览器完成授权。自建 Dify 需设置 `CONSOLE_API_URL`，并通过 `https://` 访问（`http://` 仅限 `localhost`，或已在 SoMark 登记的回调地址）。授权最长 30 天，可在 SoMark 工作台的应用授权中撤销。
 
 ### Usage in Workflow / 在工作流中使用
 
@@ -184,7 +184,7 @@ In your Dify workflow, click **"+"** to add a new node, select **"Tools"**, then
 
 在 Dify 工作流中，点击 **"+"** 添加新节点，选择 **"工具"**，找到并添加 **SoMark > SoMark 文档解析** 节点。
 
-![](../_assets/添加SoMark工具节点.png)
+![](../_assets/add-somark-tool-node.png)
 
 #### Step 2: Configure Input Variables / 第二步：配置输入变量
 
@@ -209,7 +209,7 @@ For more parameters (such as output format and feature toggles), see **Input Par
 - API Key 和 Base URL 由插件配置自动注入，**无需**在节点中手动输入。
 - 自建的 Dify 中，工具节点在插件运行时（plugin-daemon）中执行。请确保该运行环境能够访问你配置的 Base URL（出网 / 代理 / DNS）。
 
-![](../_assets/dify-配置输入变量.png)
+![](../_assets/input-variables-config.png)
 
 #### Step 3: Reference the Output in Downstream Nodes / 第三步：在下游节点中引用输出
 
