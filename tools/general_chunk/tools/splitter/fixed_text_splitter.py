@@ -8,10 +8,17 @@ from typing import Any
 from .text_splitter import RecursiveCharacterTextSplitter
 
 
+def _decode_fixed_separator(fixed_separator: str) -> str:
+    try:
+        return codecs.decode(fixed_separator.encode("raw_unicode_escape"), "unicode_escape")
+    except UnicodeDecodeError:
+        return fixed_separator
+
+
 class FixedRecursiveCharacterTextSplitter(RecursiveCharacterTextSplitter):
     def __init__(self, fixed_separator: str = "\n\n", **kwargs: Any):
         super().__init__(**kwargs)
-        self.fixed_separator = codecs.decode(fixed_separator.encode("raw_unicode_escape"), "unicode_escape")
+        self.fixed_separator = _decode_fixed_separator(fixed_separator)
 
     def split_text(self, text: str) -> list[str]:
         """Split incoming text and return chunks."""
