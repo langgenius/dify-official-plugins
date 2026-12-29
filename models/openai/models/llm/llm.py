@@ -7,17 +7,17 @@ from functools import partial
 from typing import Any, cast
 from urllib.parse import urlsplit
 
-from openai import OpenAI
-
 from dify_plugin import LargeLanguageModel
 from dify_plugin.entities import I18nObject
 from dify_plugin.entities.model import AIModelEntity, FetchFrom, ModelFeature
 from dify_plugin.entities.model.llm import LLMResult, LLMResultChunk
 from dify_plugin.entities.model.message import PromptMessage, PromptMessageTool
 from dify_plugin.errors.model import CredentialsValidateFailedError
+from openai import OpenAI
 
 from ..common_openai import TIERED_GPT6_MODELS, _CommonOpenAI
-from . import chat, decisions, responses, stream as response_stream, tokens
+from . import chat, decisions, responses, tokens
+from . import stream as response_stream
 from ._client_cache import ClientCache
 
 _CLIENT_CACHE = ClientCache()
@@ -49,14 +49,28 @@ class OpenAILargeLanguageModel(_CommonOpenAI, LargeLanguageModel):
         self, model: str, credentials: Mapping | None = None
     ) -> AIModelEntity | None:
         schema = super().get_model_schema(model, credentials)
-        if schema is None or model not in TIERED_GPT6_MODELS:
-            return schema
+        if schema is None:
+            return None
         credentials = credentials or {}
+        use_chat = not _uses_responses(model, credentials)
+        if (
+            not use_chat
+            and model != decisions.MODEL
+            and schema.fetch_from == FetchFrom.PREDEFINED_MODEL
+            and not schema.deprecated
+        ):
+            schema = schema.model_copy()
+            schema.parameter_rules = [
+                *schema.parameter_rules,
+                *responses.NATIVE_TOOL_RULES.values(),
+            ]
+
+        if model not in TIERED_GPT6_MODELS:
+            return schema
         base_url = credentials.get("openai_api_base") or os.getenv(
             "OPENAI_BASE_URL", ""
         )
         regional = urlsplit(base_url).hostname in GPT6_REGIONAL_HOSTS
-        use_chat = not _uses_responses(model, credentials)
         if not (use_chat or regional):
             return schema
 
@@ -93,7 +107,7 @@ class OpenAILargeLanguageModel(_CommonOpenAI, LargeLanguageModel):
         if params.get("service_tier") in (None, ""):
             params.pop("service_tier", None)
 
-        return self._chat_generate(
+        result = self._chat_generate(
             model,
             credentials,
             prompt_messages,
@@ -103,6 +117,11 @@ class OpenAILargeLanguageModel(_CommonOpenAI, LargeLanguageModel):
             stream,
             user,
         )
+        if isinstance(result, LLMResult) and isinstance(result.message.content, list):
+            return response_stream.multimodal_chunks(
+                result.message.content, result.to_llm_result_chunk()
+            )
+        return result
 
     def _chat_generate(
         self,
