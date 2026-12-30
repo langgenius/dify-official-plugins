@@ -74,6 +74,27 @@ Python plugins should declare dependencies in `pyproject.toml` and commit the ge
 
 Plugin validation requires a committed `uv.lock` for each Python plugin it checks. If you modify a legacy plugin that only has `requirements.txt`, migrate its dependencies to `pyproject.toml` and commit the generated `uv.lock`. See [Checking plugins locally](.github/workflows/scripts/README.md) to run the validation before submitting a pull request.
 
+#### Export wheels for offline use
+
+On a connected Linux host matching the target's CPU architecture, Python version and libc, run the following from the repository root with uv 0.13.9. Use a new output directory outside the plugin.
+
+```sh
+uv run --locked scripts/export_offline_wheels.py tools/json_process /tmp/json-wheels
+```
+
+Copy the directory to the offline host. It contains the plugin's locked runtime wheels and a `manifest.json` with the plugin ID and version, target environment, lockfile digest and SHA-256 of each wheel. The exporter skips the plugin itself and development dependencies. It leaves the plugin and its lockfile unchanged.
+
+To check the export in a clean environment with Python 3.12 already installed, run
+
+```sh
+uv venv --offline --python 3.12 /tmp/json-check
+uv pip install --python /tmp/json-check/bin/python --offline --no-index --no-cache --no-build /tmp/json-wheels/*.whl
+uv pip check --python /tmp/json-check/bin/python
+/tmp/json-check/bin/python -c 'import dify_plugin, jsonpath_ng'
+```
+
+A stale lock, missing compatible wheel or hash mismatch stops the export without publishing a partial directory. For example, running the export with `tools/wikipedia` fails because `wikipedia==1.4.0` only publishes a source distribution. The command never builds from source.
+
 ### Security disclosure
 
 To protect your privacy, please avoid posting security issues on GitHub. Instead, send your questions to [security@dify.ai](mailto:security@dify.ai) and we will provide you with a more detailed answer.
