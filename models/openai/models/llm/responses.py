@@ -5,6 +5,8 @@ import json
 import re
 from typing import TYPE_CHECKING, Any, cast
 
+from dify_plugin.entities import I18nObject
+from dify_plugin.entities.model import ParameterRule, ParameterType
 from dify_plugin.entities.model.llm import LLMResult
 from dify_plugin.entities.model.message import (
     AssistantPromptMessage,
@@ -34,13 +36,27 @@ from ..common_openai import (
     field,
     inline_document,
 )
-from . import tokens
+from . import response_content, tokens
 from ._metadata import apply_dify_metadata_if_enabled
 
 if TYPE_CHECKING:
     from .llm import OpenAILargeLanguageModel
 
 OUTPUT_KEY = "responses_output"
+NATIVE_TOOL_RULES = {
+    "web_search": ParameterRule(
+        name="enable_web_search",
+        label=I18nObject(en_us="Enable Web Search", zh_hans="启用联网搜索"),
+        type=ParameterType.BOOLEAN,
+        default=False,
+    ),
+    "image_generation": ParameterRule(
+        name="enable_image_generation",
+        label=I18nObject(en_us="Enable Image Generation", zh_hans="启用图片生成"),
+        type=ParameterType.BOOLEAN,
+        default=False,
+    ),
+}
 
 
 def generate(
@@ -60,9 +76,8 @@ def generate(
         **parameters(model, model_parameters, tools, user, credentials),
     )
     raise_for_status(response, allow_incomplete=True)
-    raw_content = content(response)
-    visible_content = truncate(raw_content, stop)
-    stopped = visible_content != raw_content
+    parts = response_content.sections(response)
+    visible, stopped = response_content.truncate(parts, stop)
     calls = (
         response_calls(response)
         if field(response, "status") == "completed" and not stopped
@@ -71,7 +86,7 @@ def generate(
     return LLMResult(
         model=field(response, "model", model),
         message=AssistantPromptMessage(
-            content=visible_content,
+            content=response_content.for_message(visible),
             tool_calls=calls,
             opaque_body=None if stopped else opaque(response),
         ),
@@ -82,7 +97,7 @@ def generate(
             prompt_messages,
             tools,
             response,
-            raw_content,
+            response_content.text(parts),
             calls,
             model_parameters.get("service_tier"),
         ),
@@ -204,6 +219,13 @@ def parameters(
             for tool in tools
         ]
         params.setdefault("tool_choice", "auto")
+    enabled = [
+        {"type": tool}
+        for tool, rule in NATIVE_TOOL_RULES.items()
+        if params.pop(rule.name, False)
+    ]
+    if enabled:
+        params["tools"] = [*params.get("tools", []), *enabled]
     return params
 
 
@@ -243,7 +265,9 @@ def input_items(
                 if isinstance(stored, list) and all(
                     isinstance(item, dict) for item in stored
                 ):
-                    result.extend(copy.deepcopy(stored))
+                    items = cast(list[dict[str, Any]], copy.deepcopy(stored))
+                    response_content.restore_images(items, message)
+                    result.extend(items)
                     continue
             value = _input_content(message.content)
             if value not in (None, "", []):
@@ -274,31 +298,6 @@ def input_items(
     return result
 
 
-def content(response: Any) -> str:
-    parts: list[str] = []
-    for item in field(response, "output", []) or []:
-        item_type = field(item, "type")
-        if item_type == "reasoning":
-            summary = "".join(
-                field(part, "text", "") or ""
-                for part in field(item, "summary", []) or []
-                if field(part, "type") in (None, "summary_text")
-            )
-            if summary:
-                parts.append(f"<think>\n{summary}\n</think>\n")
-        elif item_type == "message":
-            item_content = field(item, "content", []) or []
-            if isinstance(item_content, str):
-                parts.append(item_content)
-                continue
-            for part in item_content:
-                if field(part, "type") == "output_text":
-                    parts.append(field(part, "text", "") or "")
-                elif field(part, "type") == "refusal":
-                    parts.append(field(part, "refusal", "") or "")
-    return "".join(parts) or (field(response, "output_text", "") or "")
-
-
 def response_calls(response: Any) -> list[AssistantPromptMessage.ToolCall]:
     calls = []
     for item in field(response, "output", []) or []:
@@ -318,16 +317,14 @@ def response_calls(response: Any) -> list[AssistantPromptMessage.ToolCall]:
 
 
 def opaque(response: Any) -> dict[str, Any]:
-    return {OUTPUT_KEY: [dump(item) for item in field(response, "output", []) or []]}
-
-
-def truncate(value: str, stop: list[str] | None) -> str:
-    positions = [value.find(token) for token in stop or [] if token]
-    positions = [position for position in positions if position >= 0]
-    result = value[: min(positions)] if positions else value
-    if result.count("<think>") > result.count("</think>"):
-        result += "\n</think>\n"
-    return result
+    items = [dump(item) for item in field(response, "output", []) or []]
+    for item in items:
+        if field(item, "type") == "image_generation_call":
+            if item.get("status") == "completed" and item.get("result"):
+                del item["result"]
+            else:
+                item["result"] = None
+    return {OUTPUT_KEY: items}
 
 
 def usage(

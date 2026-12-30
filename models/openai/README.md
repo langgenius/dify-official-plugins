@@ -41,6 +41,17 @@ Responses is the recommended protocol and the default for official models that s
 
 Choose Chat Completions only for a compatible endpoint or a model whose documented API surface requires it.
 
+### Built-in tools
+
+In an LLM node, select a supported OpenAI model using the Responses API. Both settings are off by default and can be used alongside function tools.
+
+- **Enable Web Search** lets the model [search the web](https://developers.openai.com/api/docs/guides/tools-web-search) for current information.
+- **Enable Image Generation** lets the model [generate images](https://developers.openai.com/api/docs/guides/tools-image-generation). Connect the node's `files` output to the next node to use the images. Text stays available in `text`.
+
+OpenAI may charge separately for tool calls. Each encoded image must fit within the plugin daemon's message size limit.
+
+### Request metadata
+
 `Enable request metadata` is optional and disabled by default. Turning it on attaches `dify_app_id` and `dify_source` to each request as `metadata`, so usage can be attributed to a specific Dify app.
 
 The API only accepts metadata when storage is enabled, so enabling it also sends `store=true`, which persists requests and responses to Stored Completions on your OpenAI account. Leave it disabled if your organization forbids storage, or if you route through a proxy that rejects `store` or `metadata`.

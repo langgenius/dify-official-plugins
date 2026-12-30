@@ -3,17 +3,20 @@ from __future__ import annotations
 from collections.abc import Generator, Iterable
 from typing import TYPE_CHECKING, Any, cast
 
-from openai import OpenAI
-
-from dify_plugin.entities.model.llm import LLMResultChunk, LLMResultChunkDelta
+from dify_plugin.entities.model.llm import (
+    LLMResultChunk,
+    LLMResultChunkDelta,
+)
 from dify_plugin.entities.model.message import (
     AssistantPromptMessage,
     PromptMessage,
+    PromptMessageContentUnionTypes,
     PromptMessageTool,
 )
 from dify_plugin.errors.model import InvokeConnectionError, InvokeServerUnavailableError
+from openai import OpenAI
 
-from . import responses
+from . import response_content, responses
 
 if TYPE_CHECKING:
     from .llm import OpenAILargeLanguageModel
@@ -39,6 +42,7 @@ def generate(
     buffer = StopBuffer(stop)
     formatted = ""
     thinking = False
+    image_started = False
     terminal = None
     incomplete_reason = None
     fragments: dict[int, dict[str, Any]] = {}
@@ -46,31 +50,49 @@ def generate(
     try:
         for event in cast(Iterable[Any], events):
             event_type = responses.field(event, "type", "")
-            if event_type == "response.reasoning_summary_text.delta":
+            item_type = responses.field(responses.field(event, "item"), "type")
+            if thinking and (
+                event_type in ("response.completed", "response.incomplete")
+                or (
+                    event_type == "response.output_item.done"
+                    and item_type == "reasoning"
+                )
+            ):
+                thinking = False
+                piece = "\n</think>\n"
+                formatted += piece
+                if buffer.stopped:
+                    yield chunk(model, piece)
+                elif visible := buffer.push(piece):
+                    yield chunk(model, visible)
+
+            if event_type in (
+                "response.reasoning_summary_text.delta",
+                "response.output_text.delta",
+                "response.refusal.delta",
+            ):
+                if image_started:
+                    continue
                 piece = responses.field(event, "delta", "") or ""
-                if piece:
-                    if not thinking:
-                        piece = "<think>\n" + piece
-                        thinking = True
-                    formatted += piece
-                    if visible := buffer.push(piece):
-                        yield chunk(model, visible)
-            elif event_type in ("response.output_text.delta", "response.refusal.delta"):
-                piece = responses.field(event, "delta", "") or ""
-                if piece:
-                    if thinking:
-                        piece = "\n</think>\n" + piece
-                        thinking = False
-                    formatted += piece
-                    if visible := buffer.push(piece):
-                        yield chunk(model, visible)
-            elif event_type.startswith(
-                "response.function_call_arguments."
-            ) or event_type in (
+                if not piece:
+                    continue
+                reasoning = event_type == "response.reasoning_summary_text.delta"
+                if thinking != reasoning:
+                    piece = ("<think>\n" if reasoning else "\n</think>\n") + piece
+                    thinking = reasoning
+                formatted += piece
+                if visible := buffer.push(piece):
+                    yield chunk(model, visible)
+            elif event_type.startswith("response.function_call_arguments."):
+                track_call(fragments, event)
+            elif event_type in (
                 "response.output_item.added",
                 "response.output_item.done",
             ):
-                track_call(fragments, event)
+                if item_type == "image_generation_call":
+                    image_started = True
+                elif item_type == "function_call":
+                    track_call(fragments, event)
             elif event_type == "response.completed":
                 terminal = responses.field(event, "response")
                 responses.raise_for_status(terminal)
@@ -98,35 +120,27 @@ def generate(
             "OpenAI Responses stream ended without a terminal event"
         )
 
-    if thinking:
-        piece = "\n</think>\n"
-        formatted += piece
-        if buffer.stopped:
-            yield chunk(model, piece)
-        elif visible := buffer.push(piece):
-            yield chunk(model, visible)
-
-    canonical = responses.content(terminal)
-    if not formatted:
-        formatted = canonical
-        if visible := buffer.push(canonical):
-            yield chunk(model, visible)
-    elif canonical.startswith(formatted):
-        remainder = canonical[len(formatted) :]
-        formatted += remainder
-        if visible := buffer.push(remainder):
+    parts = response_content.sections(terminal)
+    canonical = response_content.text(parts)
+    # Deltas cover only the text before the first image. Take the remaining
+    # sections from the terminal snapshot, never from partial image events.
+    prefix = parts[0]
+    if isinstance(prefix, str):
+        parts = parts[1:]
+        remaining = prefix[len(formatted) :] if prefix.startswith(formatted) else ""
+        if visible := buffer.push(remaining):
             yield chunk(model, visible)
     if visible := buffer.finish():
         yield chunk(model, visible)
+    if parts and not buffer.stopped:
+        tail, buffer.stopped = response_content.truncate(parts, stop)
+        for part in tail:
+            yield chunk(model, part if isinstance(part, str) else [part])
 
     status = responses.field(terminal, "status")
-    calls = (
-        responses.response_calls(terminal)
-        if status == "completed" and not buffer.stopped
-        else []
-    )
-    if not calls and status == "completed" and not buffer.stopped:
-        calls = fragment_calls(fragments)
+    calls = []
+    if status == "completed" and not buffer.stopped:
+        calls = responses.response_calls(terminal) or fragment_calls(fragments)
     finish_reason = {
         "max_output_tokens": "length",
         "content_filter": "content_filter",
@@ -198,11 +212,6 @@ def track_call(fragments: dict[int, dict[str, Any]], event: Any) -> None:
     event_type = responses.field(event, "type", "")
     index = responses.field(event, "output_index", -1)
     item = responses.field(event, "item")
-    if (
-        event_type.startswith("response.output_item")
-        and responses.field(item, "type") != "function_call"
-    ):
-        return
     fragment = fragments.setdefault(
         index,
         {"id": "", "name": "", "arguments": "", "done": False},
@@ -241,7 +250,20 @@ def fragment_calls(
     ]
 
 
-def chunk(model: str, value: str) -> LLMResultChunk:
+def multimodal_chunks(
+    parts: list[PromptMessageContentUnionTypes], final: LLMResultChunk
+) -> Generator[LLMResultChunk, None, None]:
+    # Even blocking requests travel to the daemon as chunks. Keep each image
+    # in its own frame so several files don't share the per-message size limit.
+    for part in parts:
+        yield chunk(final.model, [part])
+    final.delta.message = final.delta.message.model_copy(update={"content": ""})
+    yield final
+
+
+def chunk(
+    model: str, value: str | list[PromptMessageContentUnionTypes]
+) -> LLMResultChunk:
     return LLMResultChunk(
         model=model,
         delta=LLMResultChunkDelta(
