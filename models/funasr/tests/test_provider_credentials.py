@@ -1,24 +1,12 @@
-"""Regression test for provider-level credential validation.
+"""Provider delegation and SDK transcription checks, without network access."""
 
-``FunASRProvider.validate_provider_credentials`` was a bare ``pass``, so the
-provider accepted any Server URL: configuring the plugin against a host with
-nothing listening saved green and enabled all four predefined models, while the
-model path (Add Model) correctly rejected the same URL with ``Could not reach
-FunASR endpoint``. The checking code already existed —
-``models/speech2text/speech2text.py`` implements a real ``validate_credentials``
-that probes the OpenAI-compatible ``/v1/models`` and falls back to a direct
-reachability check — it was simply never called from the provider class. The fix
-delegates to it, matching the pattern used by 44 of the 48 providers in this repo
-that validate provider-level credentials.
-
-These tests mock at the model-instance boundary, so no network call is made.
-"""
-
+from unittest import TestCase
 from unittest.mock import MagicMock, patch
 
 from dify_plugin.entities.model import ModelType
 from dify_plugin.errors.model import CredentialsValidateFailedError
 
+from models.speech2text.speech2text import FunASRSpeech2TextModel
 from provider.funasr import FunASRProvider
 
 
@@ -80,3 +68,34 @@ def test_unexpected_errors_are_not_swallowed():
             assert exc is error
         else:
             raise AssertionError("unexpected errors must propagate")
+
+
+class TestTranscriptionValidation(TestCase):
+    def test_rejected_transcription_cannot_be_overridden_by_reachable_base_url(self):
+        model = FunASRSpeech2TextModel([])
+        for status, base_status in ((400, 404), (401, 200), (403, 403), (404, 404), (500, 200)):
+            with self.subTest(status=status), patch("requests.post") as post, patch("httpx.get") as get:
+                post.return_value.status_code = status
+                post.return_value.text = "transcription rejected"
+                get.return_value.status_code = base_status
+
+                with self.assertRaisesRegex(CredentialsValidateFailedError, "transcription rejected"):
+                    model.validate_credentials("custom-model", CREDENTIALS)
+
+                post.assert_called_once()
+                get.assert_not_called()
+
+    def test_transcription_only_server_needs_no_discovery_route(self):
+        model = FunASRSpeech2TextModel([])
+        for suffix in ("", "/v1/"):
+            with self.subTest(suffix=suffix), patch("requests.post") as post, patch("httpx.get") as get:
+                post.return_value.status_code = 200
+                post.return_value.json.return_value = {"text": "hello"}
+                credentials = {"endpoint_url": "http://127.0.0.1:8000" + suffix}
+
+                model.validate_credentials("custom-model", credentials)
+
+                post.assert_called_once()
+                self.assertEqual(post.call_args.args[0], "http://127.0.0.1:8000/v1/audio/transcriptions")
+                self.assertEqual(post.call_args.kwargs["data"]["model"], "custom-model")
+                get.assert_not_called()
