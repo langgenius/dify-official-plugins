@@ -266,3 +266,25 @@ def test_serper_blank_query_prompts_without_http():
             messages = list(tool._invoke({"query": query}))
         get.assert_not_called()
         assert messages == [("text", "Please input a search query")]
+
+
+def test_null_knowledge_graph_preserves_organic_results():
+    tool = _make_tool(credentials={"serperapi_api_key": "secret"})
+    payload = {"knowledgeGraph": None, "organic": [{"title": "Example"}]}
+    with mock.patch.object(serper.requests, "get", return_value=_FakeResponse(payload)):
+        messages = list(tool._invoke({"query": "example"}))
+    assert messages == [("json", {"organic": [{"title": "Example", "link": "", "snippet": ""}]})]
+
+
+def test_null_organic_preserves_knowledge_graph():
+    tool = _make_tool(credentials={"serperapi_api_key": "secret"})
+    payload = {"knowledgeGraph": {"title": "Example"}, "organic": None}
+    assert tool._parse_response(payload) == {"title": "Example", "description": ""}
+
+
+def test_null_organic_entries_do_not_discard_other_hits():
+    tool = _make_tool(credentials={"serperapi_api_key": "secret"})
+    payload = {"organic": [{"title": "First"}, None, {"title": "Last"}]}
+    result = tool._parse_response(payload)
+    assert [item["title"] for item in result["organic"]] == ["First", "Last"]
+    assert tool._parse_response({"organic": []}) == {"organic": []}

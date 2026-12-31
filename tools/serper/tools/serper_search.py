@@ -9,17 +9,20 @@ SERPER_API_URL = "https://google.serper.dev/search"
 class SerperSearchTool(Tool):
     def _parse_response(self, response: dict) -> dict:
         result = {}
-        if "knowledgeGraph" in response:
-            result["title"] = response["knowledgeGraph"].get("title", "")
-            result["description"] = response["knowledgeGraph"].get("description", "")
-        if "organic" in response:
+        graph = response.get("knowledgeGraph")
+        if isinstance(graph, dict):
+            result["title"] = graph.get("title", "")
+            result["description"] = graph.get("description", "")
+        organic = response.get("organic")
+        if isinstance(organic, list):
             result["organic"] = [
                 {
                     "title": item.get("title", ""),
                     "link": item.get("link", ""),
                     "snippet": item.get("snippet", ""),
                 }
-                for item in response["organic"]
+                for item in organic
+                if isinstance(item, dict)
             ]
         return result
 
