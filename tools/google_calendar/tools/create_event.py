@@ -1,7 +1,7 @@
 import json
 import re
 from collections.abc import Generator
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
 import requests
@@ -288,43 +288,23 @@ class CreateEventTool(Tool):
 
                 if end_time:
                     end_date = self._extract_date_from_datetime(end_time)
-                    event_data["end"] = {"date": end_date}
                 else:
-                    # If no end date, use same as start date
-                    event_data["end"] = {"date": start_date}
+                    # Google Calendar uses an exclusive end date for all-day events.
+                    end_date = (date.fromisoformat(start_date) + timedelta(days=1)).isoformat()
+                event_data["end"] = {"date": end_date}
             else:
-                # Regular events use dateTime format
                 formatted_start = self._format_datetime(start_time)
-                event_data["start"] = {"dateTime": formatted_start}
-
-                if time_zone:
-                    event_data["start"]["timeZone"] = time_zone
-
                 if end_time:
                     formatted_end = self._format_datetime(end_time)
-                    event_data["end"] = {"dateTime": formatted_end}
-                    if time_zone:
-                        event_data["end"]["timeZone"] = time_zone
                 else:
-                    # If no end time specified, make it 1 hour duration
-                    try:
-                        start_dt = datetime.fromisoformat(
-                            formatted_start.replace("Z", "+00:00")
-                        )
-                        end_dt = (
-                            start_dt.replace(hour=start_dt.hour + 1)
-                            if start_dt.hour < 23
-                            else start_dt.replace(hour=23, minute=59)
-                        )
-                        formatted_end = end_dt.isoformat()
-                        event_data["end"] = {"dateTime": formatted_end}
-                        if time_zone:
-                            event_data["end"]["timeZone"] = time_zone
-                    except Exception:
-                        # Fallback: use start time as end time
-                        event_data["end"] = {"dateTime": formatted_start}
-                        if time_zone:
-                            event_data["end"]["timeZone"] = time_zone
+                    start_dt = datetime.fromisoformat(formatted_start)
+                    formatted_end = (start_dt + timedelta(hours=1)).isoformat()
+
+                event_data["start"] = {"dateTime": formatted_start}
+                event_data["end"] = {"dateTime": formatted_end}
+                if time_zone:
+                    event_data["start"]["timeZone"] = time_zone
+                    event_data["end"]["timeZone"] = time_zone
 
             # Add attendees if provided
             if attendees:

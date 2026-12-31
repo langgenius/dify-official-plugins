@@ -1,5 +1,6 @@
 import importlib
 import inspect
+import json
 from pathlib import Path
 
 import pytest
@@ -9,6 +10,7 @@ from dify_plugin.errors.tool import ToolProviderCredentialValidationError
 
 from provider.google_calendar import GoogleCalendarProvider
 from tests.fakes import API, OAUTH, PER_USER, FakeHttp, FakeResponse, make_tool, run
+from tools.create_event import CreateEventTool
 from tools.google_calendar_check_availability import GoogleCalendarCheckAvailabilityTool
 from tools.google_calendar_delete_event import GoogleCalendarDeleteEventTool
 from tools.google_calendar_get_event import GoogleCalendarGetEventTool
@@ -27,6 +29,28 @@ EVENT = {"id": "e1", "summary": "Standup", "start": {"dateTime": "2026-11-03T10:
 @pytest.fixture
 def http(monkeypatch):
     return FakeHttp().install(monkeypatch)
+
+
+def test_create_event_default_hour_crosses_midnight(http):
+    http.on("POST", "/calendars/primary/events", EVENT)
+    run(make_tool(CreateEventTool, OAUTH), {
+        "title": "Late call", "start_time": "2026-12-31T23:30:00+09:00", "time_zone": "Asia/Tokyo",
+    })
+
+    body = json.loads(http.calls[0].data)
+    assert body["end"] == {"dateTime": "2027-01-01T00:30:00+09:00", "timeZone": "Asia/Tokyo"}
+
+
+@pytest.mark.parametrize("end_time, expected", [(None, "2028-02-29"), ("2028-03-02", "2028-03-02")])
+def test_create_all_day_event_uses_exclusive_end(http, end_time, expected):
+    http.on("POST", "/calendars/primary/events", EVENT)
+    run(make_tool(CreateEventTool, OAUTH), {
+        "title": "Time off", "start_time": "2028-02-28", "all_day": True, "end_time": end_time,
+    })
+
+    body = json.loads(http.calls[0].data)
+    assert body["start"] == {"date": "2028-02-28"}
+    assert body["end"] == {"date": expected}
 
 
 def test_get_event(http):
