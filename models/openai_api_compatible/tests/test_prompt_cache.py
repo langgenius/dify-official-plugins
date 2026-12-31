@@ -28,9 +28,11 @@ def test_prompt_cache_on_outgoing_requests(settings, expected, stream):
             "choices": [{"message": {"content": "Hi"}, "text": "Hi"}],
             "usage": {"prompt_tokens": 2, "completion_tokens": 1},
         }
-        post.return_value.iter_lines.return_value = [
-            'data: {"choices":[],"usage":{"prompt_tokens":2,"completion_tokens":1}}',
-            "data: [DONE]",
+        post.return_value.encoding = "utf-8"
+        post.return_value.headers = {"Content-Type": "text/event-stream"}
+        post.return_value.iter_content.return_value = [
+            b'data: {"choices":[],"usage":{"prompt_tokens":2,"completion_tokens":1}}\n\n',
+            b"data: [DONE]\n\n",
         ]
         list(
             model.invoke(

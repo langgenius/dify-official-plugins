@@ -31,6 +31,7 @@ from dify_plugin.interfaces.agent import (
     ToolEntity,
     ToolInvokeMeta,
 )
+from dify_plugin.invocations.model.llm import merge_llm_result_chunk
 from pydantic import BaseModel, field_validator
 
 from strategies.tool_allowlist import coerce_allowed_tools, filter_allowed_tools
@@ -213,14 +214,16 @@ class FunctionCallingAgentStrategy(AgentStrategy):
         self.query = query
         self.instruction = fc_params.instruction
         self.files = fc_params.files or []
-        history_prompt_messages = fc_params.model.history_prompt_messages
-        history_prompt_messages.insert(0, self._system_prompt_message)
-        history_prompt_messages.append(self._user_prompt_message)
+        history_prompt_messages = [
+            self._system_prompt_message,
+            *fc_params.model.history_prompt_messages,
+            self._user_prompt_message,
+        ]
 
         # convert tool messages
         tools = filter_allowed_tools(fc_params.tools, fc_params.allowed_tools)
         tool_instances = {tool.identity.name: tool for tool in tools} if tools else {}
-        prompt_messages_tools = self._init_prompt_tools(tools)
+        prompt_messages_tools = deepcopy(self._init_prompt_tools(tools))
 
         # init model parameters
         stream = (
@@ -247,7 +250,6 @@ class FunctionCallingAgentStrategy(AgentStrategy):
 
         while function_call_state and iteration_step <= max_iteration_steps:
             # start a new round
-            function_call_state = False
             round_started_at = time.perf_counter()
             round_log = self.create_log_message(
                 label=f"ROUND {iteration_step}",
@@ -259,16 +261,11 @@ class FunctionCallingAgentStrategy(AgentStrategy):
             )
             yield round_log
 
-            # recalc llm max tokens
             prompt_messages = self._organize_prompt_messages(
                 history_prompt_messages=history_prompt_messages,
                 current_thoughts=current_thoughts,
                 model=model,
             )
-            if model.entity and model.completion_params:
-                self.recalc_llm_max_tokens(
-                    model.entity, prompt_messages, model.completion_params
-                )
             # invoke model
             model_started_at = time.perf_counter()
             model_log = self.create_log_message(
@@ -293,90 +290,39 @@ class FunctionCallingAgentStrategy(AgentStrategy):
                 )
             )
 
-            tool_calls: list[tuple[str, str, dict[str, Any]]] = []
-
-            # save full response
-            response = ""
-            thinking_started = False
-
-            # save tool call names and inputs
-            tool_call_names = ""
-
-            current_llm_usage = None
-
-            if isinstance(chunks, Generator):
-                for chunk in chunks:
-                    # check if there is any tool call
-                    if self.check_tool_calls(chunk):
-                        function_call_state = True
-                        tool_calls.extend(self.extract_tool_calls(chunk) or [])
-                        tool_call_names = ";".join(
-                            [tool_call[1] for tool_call in tool_calls]
-                        )
-
-                    if chunk.delta.message and chunk.delta.message.content:
-                        if isinstance(chunk.delta.message.content, list):
-                            for content in chunk.delta.message.content:
-                                response += content.data
-                                should_stream, thinking_started = (
-                                    self._get_streaming_content_state(
-                                        content=content.data,
-                                        function_call_state=function_call_state,
-                                        thinking_started=thinking_started,
-                                        iteration_step=iteration_step,
-                                        max_iteration_steps=max_iteration_steps,
-                                    )
-                                )
-                                if should_stream:
-                                    yield self.create_text_message(content.data)
-                        else:
-                            response_content = str(chunk.delta.message.content)
-                            response += response_content
-                            should_stream, thinking_started = (
-                                self._get_streaming_content_state(
-                                    content=response_content,
-                                    function_call_state=function_call_state,
-                                    thinking_started=thinking_started,
-                                    iteration_step=iteration_step,
-                                    max_iteration_steps=max_iteration_steps,
-                                )
-                            )
-                            if should_stream:
-                                yield self.create_text_message(response_content)
-
-                    if chunk.delta.usage:
-                        self.increase_usage(llm_usage, chunk.delta.usage)
-                        current_llm_usage = chunk.delta.usage
-
-            else:
+            if isinstance(chunks, LLMResult):
                 result = chunks
-                result = cast(LLMResult, result)
-                # check if there is any tool call
-                if self.check_blocking_tool_calls(result):
-                    function_call_state = True
-                    tool_calls.extend(self.extract_blocking_tool_calls(result) or [])
-                    tool_call_names = ";".join(
-                        [tool_call[1] for tool_call in tool_calls]
-                    )
+                response = result.message.get_text_content()
+                if response:
+                    yield self.create_text_message(response)
+            else:
+                result = LLMResult(
+                    model=model.model,
+                    message=AssistantPromptMessage(content=""),
+                    usage=LLMUsage.empty_usage(),
+                )
+                thinking_started = False
+                for chunk in chunks:
+                    merge_llm_result_chunk(result, chunk)
+                    response_content = chunk.delta.message.get_text_content()
+                    if response_content:
+                        should_stream, thinking_started = self._get_streaming_content_state(
+                            content=response_content,
+                            function_call_state=bool(result.message.tool_calls),
+                            thinking_started=thinking_started,
+                            iteration_step=iteration_step,
+                            max_iteration_steps=max_iteration_steps,
+                        )
+                        if should_stream:
+                            yield self.create_text_message(response_content)
 
-                if result.usage:
-                    self.increase_usage(llm_usage, result.usage)
-                    current_llm_usage = result.usage
+                response = result.message.get_text_content()
 
-                if result.message and result.message.content:
-                    if isinstance(result.message.content, list):
-                        for content in result.message.content:
-                            response += content.data
-                    else:
-                        response += str(result.message.content)
-
-                if not result.message.content:
-                    result.message.content = ""
-                if isinstance(result.message.content, str):
-                    yield self.create_text_message(result.message.content)
-                elif isinstance(result.message.content, list):
-                    for content in result.message.content:
-                        yield self.create_text_message(content.data)
+            tool_calls = self.extract_tool_calls(result)
+            function_call_state = bool(tool_calls)
+            tool_call_names = ";".join(call[1] for call in tool_calls)
+            current_llm_usage = result.usage
+            self.increase_usage(llm_usage, current_llm_usage)
 
             yield self.finish_log_message(
                 log=model_log,
@@ -405,31 +351,8 @@ class FunctionCallingAgentStrategy(AgentStrategy):
                 },
             )
 
-            # If there are tool calls, merge all tool calls into a single assistant message
-            if tool_calls:
-                tool_call_objects = [
-                    AssistantPromptMessage.ToolCall(
-                        id=tool_call_id,
-                        type="function",
-                        function=AssistantPromptMessage.ToolCall.ToolCallFunction(
-                            name=tool_call_name,
-                            arguments=json.dumps(
-                                tool_call_args, ensure_ascii=False
-                            ),
-                        ),
-                    )
-                    for tool_call_id, tool_call_name, tool_call_args in tool_calls
-                ]
-                assistant_message = AssistantPromptMessage(
-                    content=response,  # Preserve LLM returned content, even if empty
-                    tool_calls=tool_call_objects
-                )
-                current_thoughts.append(assistant_message)
-            elif response.strip():
-                # If no tool calls but has response, add a regular assistant message
-                assistant_message = AssistantPromptMessage(
-                    content=response, tool_calls=[]
-                )
+            assistant_message = result.message.model_copy(deep=True)
+            if not assistant_message.is_empty():
                 current_thoughts.append(assistant_message)
 
             final_answer += response + "\n"
@@ -484,24 +407,6 @@ class FunctionCallingAgentStrategy(AgentStrategy):
                         },
                     )
 
-                    # Add to current_thoughts for context
-                    current_thoughts.append(
-                        AssistantPromptMessage(
-                            content="",
-                            tool_calls=[
-                                AssistantPromptMessage.ToolCall(
-                                    id=tool_call_id,
-                                    type="function",
-                                    function=AssistantPromptMessage.ToolCall.ToolCallFunction(
-                                        name=tool_call_name,
-                                        arguments=json.dumps(
-                                            tool_call_args, ensure_ascii=False
-                                        ),
-                                    ),
-                                )
-                            ],
-                        )
-                    )
                     current_thoughts.append(
                         ToolPromptMessage(
                             content=tool_response["tool_response"],
@@ -700,11 +605,6 @@ class FunctionCallingAgentStrategy(AgentStrategy):
             if tool_calls:
                 yield self.create_text_message("\n")
 
-            # update prompt tool
-            for prompt_tool in prompt_messages_tools:
-                self.update_prompt_message_tool(
-                    tool_instances[prompt_tool.name], prompt_tool
-                )
             yield self.finish_log_message(
                 log=round_log,
                 data={
@@ -771,24 +671,12 @@ class FunctionCallingAgentStrategy(AgentStrategy):
             }
         )
 
-    def check_tool_calls(self, llm_result_chunk: LLMResultChunk) -> bool:
-        """
-        Check if there is any tool call in llm result chunk
-        """
-        return bool(llm_result_chunk.delta.message.tool_calls)
-
-    def check_blocking_tool_calls(self, llm_result: LLMResult) -> bool:
-        """
-        Check if there is any blocking tool call in llm result
-        """
-        return bool(llm_result.message.tool_calls)
-
     @staticmethod
     def _parse_tool_call_arguments(arguments: str | None) -> dict[str, Any]:
         if not arguments:
             return {}
         try:
-            return json.loads(arguments)
+            args = json.loads(arguments)
         except json.JSONDecodeError as e:
             raise ValueError(
                 f"Failed to parse tool-call arguments as JSON (error at position {e.pos}). "
@@ -796,52 +684,17 @@ class FunctionCallingAgentStrategy(AgentStrategy):
                 f"If using Claude with Thinking enabled, try increasing your 'max_tokens' or "
                 f"reducing your 'thinking_budget' in model settings."
             ) from e
+        if not isinstance(args, dict):
+            raise ValueError("Tool-call arguments must be a JSON object.")
+        return args
 
     def extract_tool_calls(
-        self, llm_result_chunk: LLMResultChunk
+        self, result: LLMResult
     ) -> list[tuple[str, str, dict[str, Any]]]:
-        """
-        Extract tool calls from llm result chunk
-
-        Returns:
-            List[Tuple[str, str, Dict[str, Any]]]: [(tool_call_id, tool_call_name, tool_call_args)]
-        """
-        tool_calls = []
-        for prompt_message in llm_result_chunk.delta.message.tool_calls:
-            args = self._parse_tool_call_arguments(prompt_message.function.arguments)
-
-            tool_calls.append(
-                (
-                    prompt_message.id,
-                    prompt_message.function.name,
-                    args,
-                )
-            )
-
-        return tool_calls
-
-    def extract_blocking_tool_calls(
-        self, llm_result: LLMResult
-    ) -> list[tuple[str, str, dict[str, Any]]]:
-        """
-        Extract blocking tool calls from llm result
-
-        Returns:
-            List[Tuple[str, str, Dict[str, Any]]]: [(tool_call_id, tool_call_name, tool_call_args)]
-        """
-        tool_calls = []
-        for prompt_message in llm_result.message.tool_calls:
-            args = self._parse_tool_call_arguments(prompt_message.function.arguments)
-
-            tool_calls.append(
-                (
-                    prompt_message.id,
-                    prompt_message.function.name,
-                    args,
-                )
-            )
-
-        return tool_calls
+        return [
+            (call.id, call.function.name, self._parse_tool_call_arguments(call.function.arguments))
+            for call in result.message.tool_calls
+        ]
 
     def _init_system_message(
         self, prompt_template: str, prompt_messages: list[PromptMessage]
@@ -866,15 +719,7 @@ class FunctionCallingAgentStrategy(AgentStrategy):
     def _clear_user_prompt_image_messages(
         self, prompt_messages: list[PromptMessage]
     ) -> list[PromptMessage]:
-        """
-        Clear image messages from prompt messages.
-        Converts image content to "[image]" placeholder text.
-
-        This is needed because:
-        1. Some models don't support vision at all
-        2. Some models support vision in the first iteration but not in subsequent iterations
-            (when tool calls are involved)
-        """
+        """Replace images with placeholders for models without vision support."""
         prompt_messages = deepcopy(prompt_messages)
 
         for prompt_message in prompt_messages:
@@ -912,8 +757,7 @@ class FunctionCallingAgentStrategy(AgentStrategy):
             else False
         )
 
-        # Clear images if: model doesn't support vision OR it's not the first iteration
-        if not supports_vision or len(current_thoughts) != 0:
+        if not supports_vision:
             prompt_messages = self._clear_user_prompt_image_messages(prompt_messages)
 
         return prompt_messages

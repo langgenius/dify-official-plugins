@@ -209,21 +209,25 @@ def test_cohere_v2_tool_definitions():
 
 
 @pytest.mark.parametrize(
-    ("vendor", "calls", "expected"),
+    ("calls", "expected"),
     [
         # Cohere v1: parameters dict
-        ("cohere", [{"name": "get_weather", "parameters": {"city": "Paris"}}], ("get_weather", "get_weather", '{"city": "Paris"}')),
+        ([{"name": "get_weather", "parameters": {"city": "Paris"}}], (None, "get_weather", '{"city": "Paris"}')),
         # Cohere v2: nested function with JSON string arguments and a server id
-        ("cohere", [{"id": "get_weather_x1", "type": "FUNCTION", "function": {"name": "get_weather", "arguments": '{"city":"Paris"}'}}],
+        ([{"id": "get_weather_x1", "type": "FUNCTION", "function": {"name": "get_weather", "arguments": '{"city":"Paris"}'}}],
          ("get_weather_x1", "get_weather", '{"city":"Paris"}')),
         # Generic: flat name/arguments
-        ("xai", [{"type": "FUNCTION", "id": "call_1", "name": "get_weather", "arguments": '{"city":"Paris"}'}],
+        ([{"type": "FUNCTION", "id": "call_1", "name": "get_weather", "arguments": '{"city":"Paris"}'}],
          ("call_1", "get_weather", '{"city":"Paris"}')),
     ],
 )
-def test_convert_response_tool_calls(vendor, calls, expected):
-    [call] = Convertor().convert_response_tool_calls(calls, vendor)
-    assert (call.id, call.function.name, call.function.arguments) == expected
+def test_convert_response_tool_calls(calls, expected):
+    [call] = Convertor.convert_response_tool_calls(calls)
+    call_id, name, arguments = expected
+    assert call.id
+    if call_id is not None:
+        assert call.id == call_id
+    assert (call.function.name, call.function.arguments) == (name, arguments)
 
 
 # ---------------------------------------------------------------------------
