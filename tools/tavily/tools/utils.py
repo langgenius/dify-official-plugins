@@ -1,3 +1,6 @@
+from mimetypes import guess_extension
+from urllib.parse import urlsplit
+
 import requests
 from typing import Any, Generator, List, Dict
 from dify_plugin.entities.tool import ToolInvokeMessage
@@ -9,7 +12,7 @@ def process_images(
     tool: Any, image_urls: List[str]
 ) -> Generator[ToolInvokeMessage, None, None]:
     """Downloads images from a list of URLs and yields them as tool messages."""
-    for image_url in image_urls:
+    for idx, image_url in enumerate(image_urls):
         if not image_url:
             continue
 
@@ -18,7 +21,11 @@ def process_images(
             image_response.raise_for_status()
 
             content_type = image_response.headers.get("Content-Type", "image/jpeg")
-            filename = image_url.split("/")[-1].split("?")[0]
+            filename = urlsplit(image_url).path.rsplit("/", 1)[-1]
+            if not filename:
+                mime_type = content_type.partition(";")[0].strip().lower()
+                extension = guess_extension(mime_type) or ""
+                filename = f"image_{idx}{extension}"
 
             yield tool.create_blob_message(
                 blob=image_response.content,
@@ -46,7 +53,7 @@ def process_favicons(
             favicon_response.raise_for_status()
 
             content_type = favicon_response.headers.get("Content-Type", "image/png")
-            filename = favicon_url.split("/")[-1].split("?")[0]
+            filename = urlsplit(favicon_url).path.rsplit("/", 1)[-1]
             if not filename or "." not in filename:
                 if "svg" in content_type:
                     filename = f"favicon_{idx}.svg"
