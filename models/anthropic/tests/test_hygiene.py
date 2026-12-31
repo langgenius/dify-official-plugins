@@ -271,7 +271,7 @@ def _run_stream(events) -> list:
     generator = AnthropicLargeLanguageModel()._handle_chat_generate_stream_response(
         model="claude-opus-5",
         credentials={"anthropic_api_key": "test-key"},
-        response=iter(events),
+        response=(event for event in events),
         prompt_messages=[UserPromptMessage(content="Hello")],
     )
     return list(generator)

@@ -265,7 +265,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "anthropic", specifier = ">=2.11.0,<3" },
-    { name = "dify-plugin", specifier = ">=0.10.2,<0.11.0" },
+    { name = "dify-plugin", specifier = ">=0.11.0,<0.12.0" },
     { name = "pillow", specifier = ">=12.3.0" },
     { name = "requests", specifier = ">=2.34.2" },
 ]
@@ -278,7 +278,7 @@ dev = [
 
 [[package]]
 name = "dify-plugin"
-version = "0.10.2"
+version = "0.11.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "flask" },
@@ -295,9 +295,9 @@ dependencies = [
     { name = "werkzeug" },
     { name = "yarl" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/16/5a/885909338df3e32604f45c579457c5dcfe982d35857994805735e5487d4b/dify_plugin-0.10.2.tar.gz", hash = "sha256:e37e707b3903c439cd09924b2125ba794ffdc886bfdbcb8f75db28ba64cb795b", size = 320685, upload-time = "2026-08-10T07:04:08.454Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/b9/25/c6c54bb6d2f4b033e1eb2946eb4678429ab21ff798d3ceabc4c05c2ed60c/dify_plugin-0.11.2.tar.gz", hash = "sha256:41043a15c032137993ae364708aa4502b8cbd9f1cf790eee3abec255b029571f", size = 338421, upload-time = "2026-12-22T02:18:51.696Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/cf/26/5897c50381eb23a10fd7ab770288d8656f3325d3407e4ee4f6fb7e70f76a/dify_plugin-0.10.2-py3-none-any.whl", hash = "sha256:5a30db98cc4c3f36bdcc70ecd217b6bb37279c39fc0a843a985b05581dc461d3", size = 379282, upload-time = "2026-08-10T07:04:07.068Z" },
+    { url = "https://files.pythonhosted.org/packages/28/0b/17cb470f7b8c1d6edb9b0a85c22cc9b0f616ac61cc2f8b89baad9ed80393/dify_plugin-0.11.2-py3-none-any.whl", hash = "sha256:78c63a10e50b82f9111489c4110f93ae47c09a7cd6da1c2b6fd70d6f45bd9ff6", size = 388146, upload-time = "2026-12-22T02:18:50.378Z" },
 ]
 
 [[package]]

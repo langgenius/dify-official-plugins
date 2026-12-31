@@ -3,9 +3,10 @@ import io
 import json
 import re
 import copy
-from collections.abc import Generator, Iterable, Sequence
+from collections.abc import Generator, Sequence
 from decimal import Decimal
 from typing import Any, Mapping, Optional, Union, cast
+from uuid import uuid4
 import logging
 
 import anthropic
@@ -185,17 +186,55 @@ class PromptCachingHandler:
         return adjusted
 
 
-def _signed_content(message: Message | None) -> dict | None:
-    if message and any(
-        block.type in {"thinking", "redacted_thinking"} for block in message.content
-    ):
-        return {
-            "anthropic_content": [
-                block.model_dump(mode="json", exclude_none=True)
-                for block in message.content
-            ]
-        }
-    return None
+def _assistant_response(
+    message: Message,
+    stop_reason: str | None,
+    tool_input_parts: dict[int, list[str]] | None = None,
+) -> AssistantPromptMessage:
+    blocks = [block.model_dump(mode="json", exclude_none=True) for block in message.content]
+    tool_calls = []
+    seen_ids: set[str] = set()
+    for index, block in enumerate(blocks):
+        if block["type"] != "tool_use":
+            continue
+        if stop_reason == "max_tokens":
+            raise InvokeError(
+                "Anthropic returned incomplete tool arguments (stop_reason=max_tokens). Increase max_tokens and retry."
+            )
+        if stop_reason != "tool_use":
+            raise InvokeError(f"Anthropic stopped before completing its tool calls (stop_reason={stop_reason}).")
+        name = block.get("name")
+        if not isinstance(name, str) or not name.strip():
+            raise InvokeError("Anthropic returned a tool call without a function name.")
+        call_id = block.get("id")
+        if call_id is None or call_id == "":
+            call_id = block["id"] = f"toolu_{uuid4().hex}"
+        if not isinstance(call_id, str) or not call_id.strip() or call_id in seen_ids:
+            raise InvokeError("Anthropic returned an invalid or duplicate tool call ID.")
+        seen_ids.add(call_id)
+
+        parts = tool_input_parts.get(index) if tool_input_parts is not None else None
+        if parts:
+            # MessageStream accepts partial JSON when building its snapshot.
+            arguments = "".join(parts)
+            try:
+                block["input"] = json.loads(arguments)
+            except json.JSONDecodeError as ex:
+                raise InvokeError(f"Anthropic returned incomplete tool arguments (stop_reason={stop_reason}).") from ex
+        else:
+            arguments = json.dumps(block.get("input"))
+        if not isinstance(block.get("input"), dict):
+            raise InvokeError("Anthropic returned tool arguments that are not a JSON object.")
+        tool_calls.append(
+            AssistantPromptMessage.ToolCall(
+                id=call_id,
+                type="function",
+                function=AssistantPromptMessage.ToolCall.ToolCallFunction(name=name, arguments=arguments),
+            )
+        )
+    return AssistantPromptMessage(
+        content="", tool_calls=tool_calls, opaque_body={"anthropic_content": blocks} if blocks else None,
+    )
 
 
 def _message_events(response: Stream) -> Generator:
@@ -918,7 +957,7 @@ class AnthropicLargeLanguageModel(LargeLanguageModel):
 
         if stream:
             return self._handle_chat_generate_stream_response(
-                model, credentials, _message_events(response), prompt_messages
+                model, credentials, response, prompt_messages
             )
         
         if _debug_logging_enabled():
@@ -1219,9 +1258,7 @@ class AnthropicLargeLanguageModel(LargeLanguageModel):
         :return: llm response
         """
 
-        assistant_prompt_message = AssistantPromptMessage(
-            content="", tool_calls=[], opaque_body=_signed_content(response)
-        )
+        assistant_prompt_message = _assistant_response(response, response.stop_reason)
 
         visible_content = []
         for content in response.content:
@@ -1229,15 +1266,6 @@ class AnthropicLargeLanguageModel(LargeLanguageModel):
                 visible_content.append(content.text)
             elif content.type == "thinking" and content.thinking:
                 visible_content.extend((THINK_START, content.thinking, THINK_END))
-            elif content.type == "tool_use":
-                tool_call = AssistantPromptMessage.ToolCall(
-                    id=content.id,
-                    type="function",
-                    function=AssistantPromptMessage.ToolCall.ToolCallFunction(
-                        name=content.name, arguments=json.dumps(content.input)
-                    ),
-                )
-                assistant_prompt_message.tool_calls.append(tool_call)
         assistant_prompt_message.content = "".join(visible_content)
         
         reported = response.usage or Usage(
@@ -1271,7 +1299,7 @@ class AnthropicLargeLanguageModel(LargeLanguageModel):
         self,
         model: str,
         credentials: dict[str, Any],
-        response: Iterable[MessageStreamEvent],
+        response: Stream[MessageStreamEvent],
         prompt_messages: Sequence[PromptMessage],
     ) -> Generator:
         """
@@ -1283,19 +1311,17 @@ class AnthropicLargeLanguageModel(LargeLanguageModel):
         stop_details = None
         has_content = False
         index = 0
-        tool_calls: list[AssistantPromptMessage.ToolCall] = []
+        final_message = None
+        tool_input_parts: dict[int, list[str]] = {}
+        open_blocks: set[int] = set()
         current_block_index = None
         # The think tag opens on the first non-empty thinking text, not at block start:
         # with display "omitted" the only thinking_delta is empty.
         think_open = False
         
-        current_tool_name = None
-        current_tool_id = None
-        tool_params_by_id: dict[str, str] = {}
-        
-            
-        
-        for chunk in response:
+        for chunk in _message_events(response):
+            if final_message is not None:
+                raise InvokeError("Anthropic returned content after message_stop.")
             if _debug_logging_enabled():
                 # SDK stop events include the entire completed block or message.
                 include = {"type", "index"} if chunk.type in {"content_block_stop", "message_stop"} else None
@@ -1308,37 +1334,18 @@ class AnthropicLargeLanguageModel(LargeLanguageModel):
                     return_model = chunk.message.model
                     reported = chunk.message.usage
                     has_content = bool(chunk.message.content)
-            elif hasattr(chunk, "type") and chunk.type == "content_block_start":
+            elif chunk.type == "content_block_start":
                 has_content = True
-                if hasattr(chunk, "content_block"):
-                    content_block = chunk.content_block
-                    
-                    if getattr(content_block, 'type', None) == "tool_use":
-                        current_tool_name = getattr(content_block, 'name', None)
-                        current_tool_id = getattr(content_block, 'id', None)
-                        
-                        if current_tool_name and current_tool_id:
-                            tool_params_by_id[current_tool_id] = ""
-                            tool_call = AssistantPromptMessage.ToolCall(
-                                id=current_tool_id,
-                                type="function",
-                                function=AssistantPromptMessage.ToolCall.ToolCallFunction(
-                                    name=current_tool_name, arguments=""
-                                ),
-                            )
-                            
-                            tool_calls.append(tool_call)
+                open_blocks.add(chunk.index)
+                if chunk.content_block.type == "tool_use":
+                    tool_input_parts[chunk.index] = []
+            elif chunk.type == "content_block_stop":
+                open_blocks.discard(chunk.index)
             elif isinstance(chunk, ContentBlockDeltaEvent):
-                if hasattr(chunk.delta, "type") and chunk.delta.type == "input_json_delta":
-                    if hasattr(chunk.delta, "partial_json"):
-                        partial_json = chunk.delta.partial_json
-                        if partial_json and current_tool_id and current_tool_id in tool_params_by_id:
-                            tool_params_by_id[current_tool_id] += partial_json
-                            
-                            for tc in tool_calls:
-                                if tc.id == current_tool_id:
-                                    tc.function.arguments = tool_params_by_id[current_tool_id]
-                                    break
+                if chunk.delta.type == "input_json_delta" and chunk.index in tool_input_parts:
+                    if chunk.index not in open_blocks:
+                        raise InvokeError("Anthropic returned tool arguments after its content block stopped.")
+                    tool_input_parts[chunk.index].append(chunk.delta.partial_json)
                 
                 if chunk.index != current_block_index:
                     if think_open:
@@ -1410,58 +1417,33 @@ class AnthropicLargeLanguageModel(LargeLanguageModel):
             elif isinstance(chunk, MessageDeltaEvent):
                 # These counters replace earlier totals, including when a final value is zero.
                 reported = reported.model_copy(update=chunk.usage.model_dump(exclude_none=True))
-                finish_reason = chunk.delta.stop_reason
+                if chunk.delta.stop_reason is not None:
+                    finish_reason = chunk.delta.stop_reason
                 stop_details = chunk.delta.stop_details
             elif isinstance(chunk, MessageStopEvent):
-                if think_open:
-                    think_open = False
-                    assistant_prompt_message = AssistantPromptMessage(content=THINK_END)
-                    yield LLMResultChunk(
-                        model=return_model,
-                        prompt_messages=prompt_messages,
-                        delta=LLMResultChunkDelta(
-                            index=current_block_index, message=assistant_prompt_message
-                        ),
-                    )
-                
-                fallback_params = tool_params_by_id.get(current_tool_id or "", "")
-                if current_tool_name and current_tool_id and fallback_params and not tool_calls:
-                    fallback_tool_call = AssistantPromptMessage.ToolCall(
-                        id=current_tool_id,
-                        type="function",
-                        function=AssistantPromptMessage.ToolCall.ToolCallFunction(
-                            name=current_tool_name, arguments=fallback_params
-                        ),
-                    )
-                    tool_calls.append(fallback_tool_call)
+                final_message = getattr(chunk, "message", None)
 
-                usage = self._usage_with_cache(
-                    model,
-                    credentials,
-                    reported,
-                    stop_reason=finish_reason,
-                    stop_details=stop_details,
-                    has_content=has_content,
-                )
-                for tool_call in tool_calls:
-                    if not tool_call.function.arguments:
-                        tool_call.function.arguments = "{}"
-                yield LLMResultChunk(
-                    model=return_model,
-                    prompt_messages=prompt_messages,
-                    delta=LLMResultChunkDelta(
-                        index=index + 1,
-                        message=AssistantPromptMessage(
-                            content="",
-                            tool_calls=tool_calls,
-                            opaque_body=_signed_content(
-                                getattr(chunk, "message", None)
-                            ),
-                        ),
-                        finish_reason=finish_reason,
-                        usage=usage,
-                    ),
-                )
+        if final_message is None:
+            raise InvokeError("Anthropic stream ended before message_stop.")
+        if tool_input_parts and open_blocks:
+            raise InvokeError("Anthropic stopped before completing all content blocks in its tool response.")
+        assistant_prompt_message = _assistant_response(final_message, finish_reason, tool_input_parts)
+        if think_open:
+            yield LLMResultChunk(
+                model=return_model,
+                prompt_messages=prompt_messages,
+                delta=LLMResultChunkDelta(index=current_block_index, message=AssistantPromptMessage(content=THINK_END)),
+            )
+        usage = self._usage_with_cache(
+            model, credentials, reported, stop_reason=finish_reason, stop_details=stop_details, has_content=has_content
+        )
+        yield LLMResultChunk(
+            model=return_model,
+            prompt_messages=prompt_messages,
+            delta=LLMResultChunkDelta(
+                index=index + 1, message=assistant_prompt_message, finish_reason=finish_reason, usage=usage
+            ),
+        )
 
     def _to_credential_kwargs(
         self, credentials: Mapping[str, Any]
