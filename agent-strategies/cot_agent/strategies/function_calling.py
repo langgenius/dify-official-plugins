@@ -866,15 +866,7 @@ class FunctionCallingAgentStrategy(AgentStrategy):
     def _clear_user_prompt_image_messages(
         self, prompt_messages: list[PromptMessage]
     ) -> list[PromptMessage]:
-        """
-        Clear image messages from prompt messages.
-        Converts image content to "[image]" placeholder text.
-
-        This is needed because:
-        1. Some models don't support vision at all
-        2. Some models support vision in the first iteration but not in subsequent iterations
-            (when tool calls are involved)
-        """
+        """Replace images with placeholders for models without vision support."""
         prompt_messages = deepcopy(prompt_messages)
 
         for prompt_message in prompt_messages:
@@ -912,8 +904,7 @@ class FunctionCallingAgentStrategy(AgentStrategy):
             else False
         )
 
-        # Clear images if: model doesn't support vision OR it's not the first iteration
-        if not supports_vision or len(current_thoughts) != 0:
+        if not supports_vision:
             prompt_messages = self._clear_user_prompt_image_messages(prompt_messages)
 
         return prompt_messages
