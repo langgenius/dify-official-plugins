@@ -21,6 +21,7 @@ from dify_plugin.interfaces.agent import (
     AgentStrategy,
     ToolEntity
 )
+from dify_plugin.invocations.model.llm import merge_llm_result_chunk
 from pydantic import BaseModel, Field
 
 from prompt.templates import SELF_REFINE_TEMPLATES
@@ -436,7 +437,10 @@ class SelfRefineStrategy(AgentStrategy):
                     stop=[]
                 )
 
-                response_text, tool_calls, usage = self._collect_response(chunks, stream)
+                result = self._collect_response(chunks)
+                response_text = result.message.get_text_content()
+                tool_calls = self._parse_tool_calls(result.message.tool_calls)
+                usage = result.usage
 
             except Exception as e:
                 logger.error(f"LLM invocation failed: {e}")
@@ -471,25 +475,7 @@ class SelfRefineStrategy(AgentStrategy):
                 )
                 break
 
-            # Record what the model asked for, then hand the observations back to
-            # it. Without this the model never sees any tool output.
-            prompt_messages.append(
-                AssistantPromptMessage(
-                    content=response_text,
-                    tool_calls=[
-                        AssistantPromptMessage.ToolCall(
-                            id=call_id,
-                            type="function",
-                            function=AssistantPromptMessage.ToolCall.ToolCallFunction(
-                                name=tool_name,
-                                arguments=json.dumps(tool_params, ensure_ascii=False)
-                            )
-                        )
-                        for call_id, tool_name, tool_params in tool_calls
-                    ]
-                )
-            )
-
+            prompt_messages.append(result.message)
             observations = yield from self._execute_tools(
                 tool_calls=tool_calls,
                 tools=params.tools or []
@@ -516,38 +502,14 @@ class SelfRefineStrategy(AgentStrategy):
             "metadata": metadata
         }
 
-    def _collect_response(
-        self,
-        chunks: Generator[LLMResultChunk, None, None] | LLMResult,
-        stream: bool
-    ) -> tuple[str, list[tuple[str, str, dict[str, Any]]], Optional[LLMUsage]]:
-        """Collect text, tool calls and usage from a streaming or blocking result"""
-
-        response_text = ""
-        tool_calls: list[tuple[str, str, dict[str, Any]]] = []
-        usage: Optional[LLMUsage] = None
-
-        if stream and isinstance(chunks, Generator):
-            for chunk in chunks:
-                if chunk.delta and chunk.delta.message and chunk.delta.message.content:
-                    response_text += chunk.delta.message.get_text_content()
-
-                if chunk.delta and chunk.delta.message and chunk.delta.message.tool_calls:
-                    tool_calls.extend(self._parse_tool_calls(chunk.delta.message.tool_calls))
-
-                if chunk.delta and chunk.delta.usage:
-                    usage = chunk.delta.usage
-        else:
-            result = chunks if isinstance(chunks, LLMResult) else next(chunks)
-            if result.message and result.message.content:
-                response_text = result.message.get_text_content()
-
-            if result.message and result.message.tool_calls:
-                tool_calls.extend(self._parse_tool_calls(result.message.tool_calls))
-
-            usage = result.usage
-
-        return response_text, tool_calls, usage
+    @staticmethod
+    def _collect_response(chunks: Generator[LLMResultChunk, None, None] | LLMResult) -> LLMResult:
+        if isinstance(chunks, LLMResult):
+            return chunks
+        result = LLMResult(model="", message=AssistantPromptMessage(content=""), usage=LLMUsage.empty_usage())
+        for chunk in chunks:
+            merge_llm_result_chunk(result, chunk)
+        return result
 
     @staticmethod
     def _parse_tool_calls(
@@ -697,11 +659,6 @@ class SelfRefineStrategy(AgentStrategy):
     ) -> EvaluationResult:
         """Evaluate output quality using LLM as judge.
 
-        The call streams and is collected chunk-by-chunk: with ``stream=False``
-        the plugin SDK only accumulates ``str`` content and silently drops
-        list content, so judges on providers answering with content blocks
-        (e.g. Gemini) came back empty. ``_collect_response`` handles both.
-
         Every failure mode is reported through ``EvaluationResult.error``
         instead of a fabricated verdict, so the caller can stop refining
         instead of iterating on a generic fallback critique.
@@ -731,7 +688,7 @@ class SelfRefineStrategy(AgentStrategy):
         model_config = LLMModelConfig(**params.model.model_dump(mode="json"))
 
         try:
-            result = self.session.model.llm.invoke(
+            chunks = self.session.model.llm.invoke(
                 model_config=model_config,
                 prompt_messages=prompt_messages,
                 stream=True,
@@ -739,7 +696,9 @@ class SelfRefineStrategy(AgentStrategy):
                 stop=[]
             )
 
-            eval_text, _, usage = self._collect_response(result, stream=True)
+            result = self._collect_response(chunks)
+            eval_text = result.message.get_text_content()
+            usage = result.usage
 
         except Exception as e:
             logger.error(f"Evaluation LLM call failed: {e}")

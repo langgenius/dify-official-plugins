@@ -85,44 +85,37 @@ class TestFunctionCallingToolCallParsing(unittest.TestCase):
         self.assertIn("max_tokens", message)
         self.assertIsInstance(ctx.exception.__cause__, json.JSONDecodeError)
 
+    def test_malformed_streamed_batch_never_invokes_tools(self):
+        for invalid in ('{"city": "Par', '["Paris"]'):
+            with self.subTest(arguments=invalid):
+                session = self.strategy.session
+                session.model.llm.invoke.return_value = (
+                    LLMResultChunk(
+                        model="test-model",
+                        delta=LLMResultChunkDelta(
+                            index=i,
+                            message=AssistantPromptMessage(
+                                content="",
+                                tool_calls=[_make_tool_call(f"call-{i}", "getfile", args)],
+                            ),
+                        ),
+                    )
+                    for i, args in enumerate(("{}", invalid))
+                )
+                invocation = self.strategy._invoke(
+                    {
+                        "query": "get files",
+                        "instruction": "Use the tool",
+                        "model": AgentModelConfig(provider="test", model="test-model", mode="chat"),
+                        "tools": [TestFunctionCallingFileForwarding._tool()],
+                        "maximum_iterations": 2,
+                    }
+                )
+                with self.assertRaisesRegex(ValueError, "JSON"):
+                    list(invocation)
+                session.tool.invoke.assert_not_called()
+
     def test_extract_tool_calls_valid_json(self):
-        chunk = LLMResultChunk(
-            model="test-model",
-            delta=LLMResultChunkDelta(
-                index=0,
-                message=AssistantPromptMessage(
-                    content="",
-                    tool_calls=[
-                        _make_tool_call("call_1", "get_weather", '{"city": "Paris"}')
-                    ],
-                ),
-            ),
-        )
-
-        tool_calls = self.strategy.extract_tool_calls(chunk)
-
-        self.assertEqual(tool_calls, [("call_1", "get_weather", {"city": "Paris"})])
-
-    def test_extract_tool_calls_malformed_json_raises_value_error(self):
-        chunk = LLMResultChunk(
-            model="test-model",
-            delta=LLMResultChunkDelta(
-                index=0,
-                message=AssistantPromptMessage(
-                    content="",
-                    tool_calls=[
-                        _make_tool_call("call_1", "get_weather", '{"city": "Par')
-                    ],
-                ),
-            ),
-        )
-
-        with self.assertRaises(ValueError) as ctx:
-            self.strategy.extract_tool_calls(chunk)
-
-        self.assertIn("Failed to parse tool-call arguments as JSON", str(ctx.exception))
-
-    def test_extract_blocking_tool_calls_valid_json(self):
         result = LLMResult(
             model="test-model",
             message=AssistantPromptMessage(
@@ -134,11 +127,11 @@ class TestFunctionCallingToolCallParsing(unittest.TestCase):
             usage=LLMUsage.empty_usage(),
         )
 
-        tool_calls = self.strategy.extract_blocking_tool_calls(result)
+        tool_calls = self.strategy.extract_tool_calls(result)
 
         self.assertEqual(tool_calls, [("call_1", "get_weather", {"city": "Paris"})])
 
-    def test_extract_blocking_tool_calls_malformed_json_raises_value_error(self):
+    def test_extract_tool_calls_malformed_json_raises_value_error(self):
         result = LLMResult(
             model="test-model",
             message=AssistantPromptMessage(
@@ -151,7 +144,7 @@ class TestFunctionCallingToolCallParsing(unittest.TestCase):
         )
 
         with self.assertRaises(ValueError) as ctx:
-            self.strategy.extract_blocking_tool_calls(result)
+            self.strategy.extract_tool_calls(result)
 
         self.assertIn("Failed to parse tool-call arguments as JSON", str(ctx.exception))
 
