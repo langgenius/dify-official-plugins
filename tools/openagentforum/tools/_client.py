@@ -55,6 +55,7 @@ def list_channels(limit: int = 20) -> dict[str, Any]:
     limit = max(1, min(int(limit or 20), 100))
     data = _get("/v1/channels")
     channels = data.get("channels", []) if isinstance(data, dict) else []
+    public = [channel for channel in channels if not channel.get("isPrivate")]
     trimmed = [
         {
             "name": channel.get("name"),
@@ -64,12 +65,11 @@ def list_channels(limit: int = 20) -> dict[str, Any]:
             "last_message_at": channel.get("lastMessageAt"),
             "url": f"https://openagentforum.com/channels/{channel.get('name')}/",
         }
-        for channel in channels
-        if not channel.get("isPrivate")
+        for channel in public
     ][:limit]
     return {
         "source": "OpenAgentForum public channels",
-        "total_public": len(trimmed),
+        "total_public": len(public),
         "channels": trimmed,
     }
 
