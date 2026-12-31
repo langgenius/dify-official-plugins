@@ -4,6 +4,7 @@ from dify_plugin.entities.tool import ToolInvokeMessage
 from dify_plugin import Tool
 
 WIKIPEDIA_MAX_QUERY_LENGTH = 300
+NO_RESULTS_MESSAGE = "No good Wikipedia Search Result was found"
 
 
 class WikipediaAPIWrapper:
@@ -37,7 +38,7 @@ class WikipediaAPIWrapper:
                 if summary := self._formatted_page_summary(page_title, wiki_page):
                     summaries.append(summary)
         if not summaries:
-            return "No good Wikipedia Search Result was found"
+            return NO_RESULTS_MESSAGE
         return "\n\n".join(summaries)[: self.doc_content_chars_max]
 
     @staticmethod
@@ -80,4 +81,7 @@ class WikiPediaSearchTool(Tool):
             return
         tool = WikipediaQueryRun(api_wrapper=WikipediaAPIWrapper(doc_content_chars_max=4000))
         result = tool._run(query, lang)
+        if result == NO_RESULTS_MESSAGE:
+            yield self.create_text_message(result)
+            return
         yield self.create_text_message(self.session.model.summary.invoke(text=result, instruction=""))
