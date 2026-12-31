@@ -1,6 +1,6 @@
 import requests
 from typing import Any, Generator
-from yarl import URL
+from urllib.parse import quote
 from dify_plugin.entities.tool import ToolInvokeMessage
 from dify_plugin import Tool
 
@@ -26,12 +26,10 @@ class JinaSearchTool(Tool):
             headers["X-Proxy-Url"] = proxy_server
         if tool_parameters.get("no_cache", False):
             headers["X-No-Cache"] = "true"
-        # max_retries = tool_parameters.get("max_retries", 3)
+        # Keep search text in one path segment, including literal URL delimiters.
         response = requests.get(
-            str(
-                URL(self._jina_search_endpoint + query)),
-                headers=headers,
-                timeout=(10, 60),
-                # max_retries=max_retries
+            self._jina_search_endpoint + quote(query, safe=""),
+            headers=headers,
+            timeout=(10, 60),
         )
         yield self.create_text_message(response.text)
