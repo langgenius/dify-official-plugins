@@ -63,10 +63,10 @@ class MarkdownExtractor(BaseExtractor):
         for line in markdown_text.splitlines():
             fence = _FENCE_PATTERN.match(line)
             if fence:
-                marker = fence.group(1)[0]
+                marker = fence.group(1)
                 if active_fence is None:
                     active_fence = marker
-                elif active_fence == marker:
+                elif marker.startswith(active_fence) and not line[fence.end() :].strip(" \t"):
                     active_fence = None
                 current_lines.append(line)
                 continue
