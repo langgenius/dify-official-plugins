@@ -52,3 +52,18 @@ class WolframAlphaResultTests(unittest.TestCase):
             {"subpods": [{"plaintext": ""}, {"plaintext": "4"}, {"plaintext": "four"}]},
         ]
         self.assertEqual(self.invoke(pods=pods), [("text", "4")])
+
+    def test_blank_query_stops_before_request_or_credential_check(self):
+        for credentials in ({"appid": "test"}, {}):
+            tool = WolframAlphaTool.from_credentials(credentials)
+            for params in ({}, {"query": None}, {"query": ""}, {"query": "  \t\n"}):
+                with self.subTest(has_appid=bool(credentials), params=params):
+                    with patch("tools.wolframalpha.get") as get:
+                        get.return_value.json.return_value = {
+                            "queryresult": {"success": True}
+                        }
+                        messages = list(tool.invoke(params))
+                        get.assert_not_called()
+                    self.assertEqual(
+                        [m.message.text for m in messages], ["Please input query"]
+                    )
