@@ -366,3 +366,32 @@ def test_address_and_poi_keywords_are_separate_query_parameters():
             assert json.loads(search["postStr"])["keyWord"] == keyword
             assert search["type"] == "query"
             assert search["tk"] == "secret"
+
+
+def test_missing_coordinates_stop_after_geocoding():
+    for module in (staticmap, poisearch):
+        tool = _make_tool(module.PoiSearchTool, {"tianditu_api_key": "secret"})
+        for payload in (
+            {"status": "1"},
+            {"location": None},
+            {"location": {"lat": 40}},
+            {"location": {"lon": 116, "lat": None}},
+            {"location": {"lon": "", "lat": 40}},
+        ):
+            with mock.patch.object(module.requests, "get", return_value=_FakeResponse(payload)) as get:
+                messages = list(tool._invoke({"keyword": "park", "baseAddress": "city"}))
+            get.assert_called_once()
+            assert messages == [("text", "No coordinates found for the address.")]
+
+
+def test_zero_coordinates_reach_both_follow_up_requests():
+    for module in (staticmap, poisearch):
+        tool = _make_tool(module.PoiSearchTool, {"tianditu_api_key": "secret"})
+        response = _FakeResponse({"location": {"lon": 0, "lat": 0}})
+        with mock.patch.object(module.requests, "get", return_value=response) as get:
+            list(tool._invoke({"keyword": "park", "baseAddress": "city"}))
+        assert get.call_count == 2
+        if module is staticmap:
+            assert "center=0,0&markers=0,0" in get.call_args.args[0]
+        else:
+            assert json.loads(get.call_args.kwargs["params"]["postStr"])["pointLonlat"] == "0,0"

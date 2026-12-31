@@ -4,6 +4,8 @@ import requests
 from dify_plugin.entities.tool import ToolInvokeMessage
 from dify_plugin import Tool
 
+from tools.coordinates import get_coordinates
+
 _NETWORK_ERROR = (
     "An error occurred while invoking the tool (network or upstream failure). "
     "Please retry shortly."
@@ -43,14 +45,15 @@ class PoiSearchTool(Tool):
                 timeout=10,
             )
             geo_response.raise_for_status()
-            base_coords = geo_response.json()
+            coords = get_coordinates(geo_response.json())
+            if coords is None:
+                yield self.create_text_message("No coordinates found for the address.")
+                return
             params = {
                 "keyWord": keyword,
                 "queryRadius": 5000,
                 "queryType": 3,
-                "pointLonlat": str(base_coords["location"]["lon"])
-                + ","
-                + str(base_coords["location"]["lat"]),
+                "pointLonlat": coords,
                 "start": 0,
                 "count": 100,
             }
