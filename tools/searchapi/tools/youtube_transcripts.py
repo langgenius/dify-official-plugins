@@ -49,13 +49,14 @@ class SearchAPI:
         """Process response from SearchAPI."""
         if "error" in res:
             return res["error"]
-        toret = ""
-        if "transcripts" in res and "text" in res["transcripts"][0]:
-            for item in res["transcripts"]:
-                toret += item["text"] + " "
-        if toret == "":
-            toret = "No good search result found"
-        return toret
+        segments = []
+        for item in res.get("transcripts") or []:
+            if not isinstance(item, dict):
+                continue
+            text = item.get("text")
+            if isinstance(text, str) and text.strip():
+                segments.append(text + " ")
+        return "".join(segments) or "No good search result found"
 
 
 class YoutubeTranscriptsTool(Tool):
