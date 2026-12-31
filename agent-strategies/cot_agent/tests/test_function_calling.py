@@ -333,10 +333,13 @@ class TestFunctionCallingFileForwarding(unittest.TestCase):
             }
         )
 
-    def _invoke_with_tool_response(self, response: ToolInvokeMessage) -> list[ToolInvokeMessage]:
+    def _invoke_with_tool_response(
+        self, response: ToolInvokeMessage, **params
+    ) -> list[ToolInvokeMessage]:
         call = _make_tool_call("call-1", "getfile", '{"a":"get"}')
         session = Mock()
-        session.model.llm.invoke.side_effect = [
+        self.llm = session.model.llm
+        self.llm.invoke.side_effect = [
             LLMResult(
                 model="test-model",
                 message=AssistantPromptMessage(content="", tool_calls=[call]),
@@ -359,9 +362,42 @@ class TestFunctionCallingFileForwarding(unittest.TestCase):
                     "model": AgentModelConfig(provider="test", model="test-model", mode="chat"),
                     "tools": [self._tool()],
                     "maximum_iterations": 3,
+                    **params,
                 }
             )
         )
+
+    def test_image_input_across_tool_rounds(self):
+        response = ToolInvokeMessage(
+            type=ToolInvokeMessage.MessageType.TEXT,
+            message=ToolInvokeMessage.TextMessage(text="ok"),
+        )
+        for vision in (True, False):
+            with self.subTest(vision=vision):
+                model = {
+                    "provider": "test",
+                    "model": "test-model",
+                    "mode": "chat",
+                    "entity": {
+                        "model": "test-model",
+                        "label": {"en_US": "test"},
+                        "model_type": "llm",
+                        "features": ["vision"] if vision else [],
+                        "model_properties": {"mode": "chat"},
+                        "parameter_rules": [],
+                    },
+                }
+                self._invoke_with_tool_response(
+                    response, model=model, files=[TestFunctionCallingMultimodalPrompt._file()]
+                )
+                first, second = self.llm.invoke.call_args_list
+                for request in (first, second):
+                    content = request.kwargs["prompt_messages"][1].content
+                    if vision:
+                        self.assertIsInstance(content[0], ImagePromptMessageContent)
+                        self.assertEqual(base64.b64decode(content[0].base64_data), b"pngdata")
+                    else:
+                        self.assertEqual(content, "[image]\nget a file")
 
     def test_forwards_tool_file_link(self):
         response = ToolInvokeMessage(
