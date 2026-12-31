@@ -97,9 +97,8 @@ def _extract_action(payload: dict) -> "AgentScratchpadUnit.Action | None":
         # Tools without parameters may legitimately omit the input.
         action_input = {}
     elif not isinstance(action_input, (dict, str)):
-        # Malformed input (e.g. an array or a scalar) must never raise out of
-        # the parser; keep it as a JSON string so the strategy can still
-        # surface the failure (strategy-side policy is a follow-up).
+        # The SDK accepts only objects and strings. Preserve other JSON values
+        # as text so the strategy can check them against the tool parameters.
         try:
             action_input = json.dumps(action_input)
         except (TypeError, ValueError):

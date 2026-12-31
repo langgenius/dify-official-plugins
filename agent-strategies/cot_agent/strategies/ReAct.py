@@ -603,17 +603,31 @@ class ReActAgentStrategy(AgentStrategy):
 
         if isinstance(tool_call_args, str):
             try:
-                tool_call_args = json.loads(tool_call_args)
-            except json.JSONDecodeError as e:
+                decoded = json.loads(tool_call_args)
+            except json.JSONDecodeError:
+                decoded = tool_call_args
+            if isinstance(decoded, dict):
+                tool_call_args = decoded
+            else:
                 params = [
-                    param.name
+                    param
                     for param in tool_instance.parameters
                     if param.form == ToolParameter.ToolParameterForm.LLM
                 ]
-                if len(params) > 1:
-                    raise ValueError("tool call args is not a valid json string") from e
-                tool_call_args = {params[0]: tool_call_args} if len(params) == 1 else {}
-        tool_call_args = cast(dict[str, Any], tool_call_args)
+                if isinstance(decoded, str) and not params:
+                    tool_call_args = {}
+                elif len(params) == 1 and (
+                    isinstance(decoded, str)
+                    or (
+                        params[0].type == ToolParameter.ToolParameterType.STRING
+                        and not isinstance(decoded, list)
+                    )
+                ):
+                    # A text argument like "12e3" must keep its original spelling.
+                    tool_call_args = {params[0].name: tool_call_args}
+                else:
+                    error = "tool invoke error: expected a JSON object with named arguments"
+                    return error, tool_call_args, [], error
         tool_invoke_parameters = {**tool_instance.runtime_parameters, **tool_call_args}
         try:
             provider_type = ToolProviderType(tool_instance.provider_type)
