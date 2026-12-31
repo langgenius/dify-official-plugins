@@ -73,7 +73,6 @@ class GetTopStoriesTool(Tool):
 
             # Fetch story details
             stories = []
-            failed_fetches = 0
 
             for i, story_id in enumerate(story_ids):
                 try:
@@ -145,10 +144,7 @@ class GetTopStoriesTool(Tool):
                                 story_info["content"] = "No content available"
 
                             stories.append(story_info)
-                    else:
-                        failed_fetches += 1
-                except:
-                    failed_fetches += 1
+                except Exception:
                     continue
 
             if not stories:
@@ -179,6 +175,7 @@ class GetTopStoriesTool(Tool):
                     text_response += f"   • Content: {story['content'][:200]}{'...' if len(story.get('content', '')) > 200 else ''}\n"
                 text_response += "\n"
 
+            failed_fetches = len(story_ids) - len(stories)
             if failed_fetches > 0:
                 text_response += (
                     f"\n*Note: Failed to fetch details for {failed_fetches} stories*"
