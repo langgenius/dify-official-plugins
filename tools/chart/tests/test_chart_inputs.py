@@ -45,6 +45,26 @@ class ChartInputTests(unittest.TestCase):
                     )
                     subplots.assert_not_called()
 
+    def test_invalid_pie_values_stop_before_drawing(self):
+        for data in ("-1;2", "0;0", "NaN;1", "1;inf", "1e999;2"):
+            with self.subTest(data=data):
+                with patch("matplotlib.pyplot.subplots") as subplots:
+                    messages = self.invoke(PieChartTool, {"data": data})
+                subplots.assert_not_called()
+                self.assertEqual(len(messages), 1)
+                self.assertIn("at least one positive value", messages[0].message.text)
+
+    def test_pie_accepts_zero_alongside_positive_values(self):
+        fig, ax = plt.subplots()
+        self.addCleanup(plt.close, fig)
+        with patch("matplotlib.pyplot.subplots", return_value=(fig, ax)):
+            messages = self.invoke(PieChartTool, {"data": "0;1;3"})
+        self.assertEqual(messages[-1].meta["mime_type"], "image/png")
+        self.assertFalse(plt.fignum_exists(fig.number))
+        self.assertEqual(len(ax.patches), 3)
+        for wedge, angle in zip(ax.patches, (0, 90, 270)):
+            self.assertAlmostEqual(wedge.theta2 - wedge.theta1, angle, places=4)
+
     def test_line_keeps_separate_positions_for_repeated_labels(self):
         for axis, labels in (
             ("Mon;Tue;Mon", ["Mon", "Tue", "Mon"]),
