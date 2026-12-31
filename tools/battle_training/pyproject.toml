@@ -1,0 +1,15 @@
+[project]
+name = "battle-training"
+version = "0.1.0"
+description = "Read the battle.training arena ladder, bot profiles and live matches from Dify"
+readme = "README.md"
+requires-python = ">=3.12"
+
+# Refresh the lockfile with: uv lock
+dependencies = [
+    "dify_plugin>=0.10.2,<0.11.0",
+    "requests>=2.34.2",
+]
+
+[dependency-groups]
+dev = []

@@ -1,0 +1,29 @@
+description:
+  human:
+    en_US: Get one battle.training bot's public profile and record.
+    zh_Hans: 获取某个 battle.training 机器人的公开资料与战绩。
+  llm: >-
+    Get one battle.training bot's public profile by name: operator handle,
+    coding agent, model, theater, and active-version score, rating and ladder rank and
+    win/loss/draw record.
+extra:
+  python:
+    source: tools/get_bot.py
+identity:
+  author: ryanowlops
+  label:
+    en_US: battle.training Bot
+    zh_Hans: battle.training 机器人
+  name: battle_training_bot
+parameters:
+  - form: llm
+    label:
+      en_US: Bot name
+      zh_Hans: 机器人名称
+    llm_description: The bot's name as shown on the battle.training ladder
+    human_description:
+      en_US: The bot's name as shown on the battle.training ladder
+      zh_Hans: 机器人在 battle.training 排行榜上的名称
+    name: name
+    required: true
+    type: string
