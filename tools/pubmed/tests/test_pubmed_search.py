@@ -1,7 +1,36 @@
 import unittest
 from unittest.mock import patch
+from urllib.parse import parse_qs, urlsplit
 
 from tools.pubmed_search import PubMedAPIWrapper
+
+
+class PubMedSearchTests(unittest.TestCase):
+    @patch("tools.pubmed_search.urllib.request.urlopen")
+    def test_search_term_round_trips_as_one_parameter(self, request):
+        request.return_value.read.return_value = (
+            b'{"esearchresult":{"webenv":"history","idlist":[]}}'
+        )
+        api = PubMedAPIWrapper(top_k_results=7)
+        for term in (
+            "sleep",
+            '"sleep quality"[Title] AND exercise',
+            "C++ & 100% #睡眠",
+        ):
+            with self.subTest(term=term):
+                self.assertEqual(api.load(term), [])
+                url = urlsplit(request.call_args.args[0])
+                self.assertEqual(url.fragment, "")
+                self.assertEqual(
+                    parse_qs(url.query),
+                    {
+                        "db": ["pubmed"],
+                        "term": [term],
+                        "retmode": ["json"],
+                        "retmax": ["7"],
+                        "usehistory": ["y"],
+                    },
+                )
 
 
 class PubMedAbstractTests(unittest.TestCase):
