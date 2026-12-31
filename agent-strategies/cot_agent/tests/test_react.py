@@ -1,3 +1,4 @@
+import json
 import sys
 import unittest
 from pathlib import Path
@@ -9,7 +10,7 @@ sys.path.insert(0, str(PLUGIN_ROOT))
 from dify_plugin.entities.agent import AgentInvokeMessage
 from dify_plugin.entities.model.llm import LLMResultChunk, LLMResultChunkDelta
 from dify_plugin.entities.model.message import AssistantPromptMessage
-from dify_plugin.entities.tool import ToolInvokeMessage
+from dify_plugin.entities.tool import ToolInvokeMessage, ToolParameter
 from dify_plugin.interfaces.agent import (
     AgentModelConfig,
     AgentScratchpadUnit,
@@ -193,6 +194,59 @@ class TestReActSilentRoundTermination(unittest.TestCase):
         self.assertEqual(kwargs["tool_name"], "getfile")
         self.assertEqual(kwargs["parameters"], {"q": "x"})
         # the final answer is streamed chunk by chunk
+        self.assertEqual("".join(self._texts(messages)).strip(), "done")
+
+    def test_single_text_argument_preserves_json_scalars(self):
+        for value, expected in [
+            ("plain text", "plain text"),
+            ("123456", "123456"),
+            ("12e3", "12e3"),
+            ("true", "true"),
+            ("null", "null"),
+            ('{"q": "12e3"}', "12e3"),
+        ]:
+            with self.subTest(value=value):
+                raw = json.dumps({"action": "getfile", "action_input": value})
+                strategy = self._strategy(
+                    [self._llm_chunks(raw), self._llm_chunks("FinalAnswer: done")]
+                )
+                messages = self._run(strategy, maximum_iterations=2)
+
+                strategy.session.tool.invoke.assert_called_once()
+                self.assertEqual(
+                    strategy.session.tool.invoke.call_args.kwargs["parameters"], {"q": expected}
+                )
+                self.assertEqual("".join(self._texts(messages)).strip(), "done")
+
+    def test_unnamed_number_requires_one_text_parameter(self):
+        tool = self._tool()
+        query = tool.parameters[0]
+        number = query.model_copy(update={"type": ToolParameter.ToolParameterType.NUMBER})
+        other = query.model_copy(update={"name": "other"})
+        strategy = self._strategy([])
+        for params in ([], [number], [query, other]):
+            with self.subTest(params=params):
+                tool.parameters = params
+                _, _, _, error = strategy._handle_invoke_action(
+                    action=AgentScratchpadUnit.Action(action_name="getfile", action_input="12e3"),
+                    tool_instances={"getfile": tool},
+                    message_file_ids=[],
+                )
+                self.assertIn("JSON object", error)
+                strategy.session.tool.invoke.assert_not_called()
+
+    def test_array_input_is_a_tool_error_and_allows_the_next_round(self):
+        strategy = self._strategy(
+            [
+                self._llm_chunks('{"action": "getfile", "action_input": ["x"]}'),
+                self._llm_chunks("FinalAnswer: done"),
+            ]
+        )
+        messages = self._run(strategy, maximum_iterations=2)
+
+        strategy.session.tool.invoke.assert_not_called()
+        self.assertCountEqual(_tool_counts(messages), [("tool_calls", 1), ("tool_errors", 1)])
+        self.assertIn("JSON object", self._error_logs(messages)[0].message.error)
         self.assertEqual("".join(self._texts(messages)).strip(), "done")
 
     def test_only_the_explicit_action_reaches_the_tool(self):
