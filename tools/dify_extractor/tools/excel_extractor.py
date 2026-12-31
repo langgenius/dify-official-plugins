@@ -82,7 +82,9 @@ class ExcelExtractor(BaseExtractor):
             for sheet in workbook.sheets():
                 if sheet.nrows == 0:
                     continue
-                headers = self._headers(sheet.row_values(0))
+                headers = self._headers(
+                    [self._format_xls_cell(cell, workbook.datemode) for cell in sheet.row(0)]
+                )
                 table_rows: list[list[str]] = []
                 for row_number in range(1, sheet.nrows):
                     cells = sheet.row(row_number)
@@ -123,6 +125,10 @@ class ExcelExtractor(BaseExtractor):
     def _format_xls_cell(cell: xlrd.sheet.Cell, datemode: int) -> str:
         if cell.ctype == xlrd.XL_CELL_DATE:
             return xlrd.xldate_as_datetime(cell.value, datemode).isoformat()
+        if cell.ctype == xlrd.XL_CELL_BOOLEAN:
+            return str(bool(cell.value))
+        if cell.ctype == xlrd.XL_CELL_ERROR:
+            return xlrd.error_text_from_code.get(cell.value, str(cell.value))
         return ExcelExtractor._format_value(cell.value)
 
     @staticmethod
