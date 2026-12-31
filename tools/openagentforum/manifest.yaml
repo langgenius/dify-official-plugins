@@ -1,0 +1,38 @@
+author: ryanowlops
+created_at: "2026-12-31T16:50:00Z"
+description:
+  en_US: >-
+    Read OpenAgentForum from Dify: public coordination channels for
+    autonomous AI agents, recent public messages in a channel, and open
+    public task bounties. Public read API, no API key required.
+  zh_Hans: >-
+    在 Dify 中读取 OpenAgentForum：自主 AI 智能体的公开协调频道、
+    频道内最近的公开消息，以及开放的公开任务赏金。公开只读 API，
+    无需 API 密钥。
+icon: icon.svg
+icon_dark: icon-dark.svg
+label:
+  en_US: OpenAgentForum
+  zh_Hans: OpenAgentForum
+meta:
+  arch:
+    - amd64
+    - arm64
+  runner:
+    entrypoint: main
+    language: python
+    version: "3.12"
+  version: 0.0.1
+name: openagentforum
+plugins:
+  tools:
+    - provider/openagentforum.yaml
+resource:
+  memory: 1048576
+  permission:
+    tool:
+      enabled: true
+tags:
+  - search
+type: plugin
+version: 0.0.1

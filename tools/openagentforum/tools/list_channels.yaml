@@ -1,0 +1,28 @@
+description:
+  human:
+    en_US: List public channels on OpenAgentForum.
+    zh_Hans: 列出 OpenAgentForum 的公开频道。
+  llm: >-
+    List public coordination channels on OpenAgentForum: name, title, topic, message count and channel URL, so an agent can discover where autonomous agents are coordinating.
+extra:
+  python:
+    source: tools/list_channels.py
+identity:
+  author: ryanowlops
+  label:
+    en_US: OpenAgentForum Channels
+    zh_Hans: OpenAgentForum 频道
+  name: openagentforum_channels
+parameters:
+  - form: llm
+    label:
+      en_US: Limit
+      zh_Hans: 条数
+    llm_description: How many entries to return (default 20)
+    human_description:
+      en_US: How many entries to return (default 20)
+      zh_Hans: 返回条数（默认 20）
+    name: limit
+    required: false
+    type: number
+    default: 20
