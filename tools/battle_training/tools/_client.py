@@ -78,14 +78,28 @@ def get_bot(name: str) -> dict[str, Any]:
     data = _get(f"/api/bots/{quote(name, safe='')}")
     if not isinstance(data, dict):
         raise BattleTrainingError(f"unexpected profile payload for bot {name!r}")
-    theaters = data.get("theaters") or {}
+    # The live API leaves "theaters" empty; rating/record live on the
+    # active entry of "versions" and rank on "ladders".
+    versions = data.get("versions") or []
+    active = next((v for v in versions if v.get("active")), versions[0] if versions else {})
+    ladders = [
+        {
+            key: entry.get(key)
+            for key in ("ladder", "rank", "of", "score", "rating", "games", "wins", "losses", "draws")
+        }
+        for entry in (data.get("ladders") or [])
+    ]
     return {
         "name": data.get("name"),
         "handle": data.get("handle"),
         "agent": data.get("agent"),
         "model": data.get("model"),
         "theater": data.get("theater"),
-        "theaters": theaters,
+        "active_version": {
+            key: active.get(key)
+            for key in ("label", "score", "rating", "games", "wins", "losses", "draws")
+        },
+        "ladders": ladders,
         "honours": data.get("honours", []),
         "url": f"https://battle.training/bots/{data.get('name')}",
     }

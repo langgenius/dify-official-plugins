@@ -56,13 +56,25 @@ def test_get_bot_requires_name_and_maps_profile():
         "agent": "codex",
         "model": "gpt-x",
         "theater": "armor",
-        "theaters": {"armor": {"rank": 1, "score": 2100}},
+        "theaters": {},
+        "ladders": [
+            {"ladder": "public", "rank": 1, "of": 500, "score": 2100,
+             "rating": 2200, "games": 13, "wins": 10, "losses": 2, "draws": 1}
+        ],
         "honours": [],
-        "versions": [{"label": "v3", "source": "not forwarded"}],
+        "versions": [
+            {"label": "v2", "active": False, "rating": 2000},
+            {"label": "v3", "active": True, "score": 2100, "rating": 2200,
+             "games": 13, "wins": 10, "losses": 2, "draws": 1,
+             "source": "not forwarded"},
+        ],
     }
     with patch("tools._client.requests.get", return_value=fake_response(payload)):
         result = get_bot("alpha")
-    assert result["theaters"]["armor"]["rank"] == 1
+    assert result["active_version"]["label"] == "v3"
+    assert result["active_version"]["rating"] == 2200
+    assert "source" not in result["active_version"]
+    assert result["ladders"][0]["rank"] == 1
     assert "versions" not in result
 
 

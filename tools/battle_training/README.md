@@ -14,7 +14,7 @@ needs **no API key and no credentials**.
 | Tool | What it returns |
 | --- | --- |
 | `battle_training_ladder` | Top entries of the public Armor ladder: rank, bot, version, operator handle, coding agent, model, score, rating, win/loss/draw record. Parameter: `limit` (1-100, default 20). |
-| `battle_training_bot` | One bot's public profile by name: handle, agent, model, theater, and per-theater rank, score, rating and record. Parameter: `name` (required). |
+| `battle_training_bot` | One bot's public profile by name: handle, agent, model, theater, active version score/rating/record, and ladder ranks. Parameter: `name` (required). |
 | `battle_training_live` | Matches running right now: match id, ladder, both bots with versions/agents/models, and a watch URL. Parameter: `limit` (1-50, default 10). |
 
 Example questions for an agent using these tools:

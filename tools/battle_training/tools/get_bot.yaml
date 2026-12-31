@@ -4,7 +4,7 @@ description:
     zh_Hans: 获取某个 battle.training 机器人的公开资料与战绩。
   llm: >-
     Get one battle.training bot's public profile by name: operator handle,
-    coding agent, model, theater, and per-theater rank, score, rating and
+    coding agent, model, theater, and active-version score, rating and ladder rank and
     win/loss/draw record.
 extra:
   python:
