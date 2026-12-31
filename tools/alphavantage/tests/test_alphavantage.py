@@ -150,3 +150,24 @@ def test_alphavantage_daily_data_takes_priority_over_notices():
         msgs = list(tool._invoke({"code": "IBM"}))
     assert msgs[0][0] == "json"
     assert msgs[0][1]["2024-01-01"]["close"] == "1.5"
+
+
+def test_http_error_reports_status_without_request_details():
+    tool = _make_tool({"api_key": "test-key"})
+    error = query_stock.requests.exceptions.RequestException("request details")
+    error.response = SimpleNamespace(status_code=503)
+    response = mock.Mock(spec=_FakeResponse)
+    response.raise_for_status.side_effect = error
+    with mock.patch.object(query_stock.requests, "get", return_value=response):
+        messages = list(tool._invoke({"code": "IBM"}))
+    assert messages == [("text", "Alpha Vantage request failed (HTTP 503).")]
+    response.json.assert_not_called()
+
+
+def test_transport_error_without_response_returns_one_message():
+    tool = _make_tool({"api_key": "test-key"})
+    error = query_stock.requests.exceptions.RequestException("request details")
+    error.response = None
+    with mock.patch.object(query_stock.requests, "get", side_effect=error):
+        messages = list(tool._invoke({"code": "IBM"}))
+    assert messages == [("text", "Alpha Vantage request failed. Please try again later.")]
