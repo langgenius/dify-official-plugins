@@ -1080,14 +1080,12 @@ class OpenAILargeLanguageModel(OAICompatLargeLanguageModel):
         credentials: dict,
         response: requests.Response,
         prompt_messages: list[PromptMessage],
+        tools: list[PromptMessageTool] | None = None,
     ) -> LLMResult:
         """
         Handle non-streaming chat responses that need OpenAI-compatible normalization.
 
-        Some OpenAI-compatible gateways, including LiteLLM-backed Azure deployments, may
-        legitimately return tool calls without a `content` field. The SDK base class indexes
-        `message["content"]` directly, which raises `KeyError('content')` in that case.
-        vLLM/SGLang-compatible reasoning models can also return thinking traces in
+        vLLM/SGLang-compatible reasoning models can return thinking traces in
         `message.reasoning` or `message.reasoning_content`, while the final answer remains in
         `message.content`.
         """
@@ -1133,29 +1131,22 @@ class OpenAILargeLanguageModel(OAICompatLargeLanguageModel):
                 function_call = self._extract_response_function_call(tool_calls)
                 assistant_message.tool_calls = [function_call] if function_call else []
 
-        usage = response_json.get("usage")
-        if usage:
-            # Gateways differ here: most report prompt_tokens/completion_tokens,
-            # Anthropic-compatible proxies report input_tokens/output_tokens, and
-            # some report only total_tokens. Indexing the OpenAI names raised
-            # KeyError on a response whose content was perfectly usable.
-            prompt_tokens = usage.get("prompt_tokens", usage.get("input_tokens"))
-            completion_tokens = usage.get("completion_tokens", usage.get("output_tokens"))
-            if prompt_tokens is None:
-                prompt_tokens = self._num_tokens_from_messages(prompt_messages, credentials=credentials)
-            if completion_tokens is None:
-                completion_tokens = self._num_tokens_from_string(assistant_message.content or "")
-        else:
-            prompt_tokens = self._num_tokens_from_messages(prompt_messages, credentials=credentials)
-            completion_tokens = self._num_tokens_from_string(assistant_message.content or "")
-
-        usage = self._calc_response_usage(model, credentials, prompt_tokens, completion_tokens)
-
+        usage = response_json.get("usage") or {}
         return LLMResult(
             id=message_id,
             model=response_json.get("model", model),
             message=assistant_message,
-            usage=usage,
+            usage=self._get_response_usage(
+                model,
+                credentials,
+                prompt_messages,
+                assistant_message,
+                {
+                    "prompt_tokens": usage.get("prompt_tokens", usage.get("input_tokens")),
+                    "completion_tokens": usage.get("completion_tokens", usage.get("output_tokens")),
+                },
+                tools,
+            ),
         )
 
     @staticmethod
@@ -1328,18 +1319,17 @@ class OpenAILargeLanguageModel(OAICompatLargeLanguageModel):
                     if parts:
                         input_messages.append({"role": "user", "content": parts})
             elif isinstance(message, AssistantPromptMessage):
-                if message.tool_calls:
-                    for tc in message.tool_calls:
-                        input_messages.append(
-                            {
-                                "type": "function_call",
-                                "call_id": tc.id,
-                                "name": tc.function.name,
-                                "arguments": tc.function.arguments,
-                            }
-                        )
-                elif message.content:
+                if message.content:
                     input_messages.append({"role": "assistant", "content": message.content})
+                for tc in message.tool_calls:
+                    input_messages.append(
+                        {
+                            "type": "function_call",
+                            "call_id": tc.id,
+                            "name": tc.function.name,
+                            "arguments": tc.function.arguments,
+                        }
+                    )
             elif isinstance(message, ToolPromptMessage):
                 input_messages.append(
                     {

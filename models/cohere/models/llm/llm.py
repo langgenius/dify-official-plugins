@@ -1,5 +1,6 @@
 import json
 import logging
+import uuid
 from collections.abc import Generator, Iterator
 from typing import Optional, Union, cast
 import cohere
@@ -16,6 +17,7 @@ from cohere import (
     TextGenerationStreamedChatResponse,
     Tool,
     ToolCall,
+    ToolCallsChunkStreamedChatResponse,
     ToolCallsGenerationStreamedChatResponse,
     ToolParameterDefinitionsValue,
     ToolResult,
@@ -389,18 +391,7 @@ class CohereLargeLanguageModel(LargeLanguageModel):
         :return: llm response
         """
         assistant_text = response.text
-        tool_calls = []
-        if response.tool_calls:
-            for cohere_tool_call in response.tool_calls:
-                tool_call = AssistantPromptMessage.ToolCall(
-                    id=cohere_tool_call.name,
-                    type="function",
-                    function=AssistantPromptMessage.ToolCall.ToolCallFunction(
-                        name=cohere_tool_call.name,
-                        arguments=json.dumps(cohere_tool_call.parameters),
-                    ),
-                )
-                tool_calls.append(tool_call)
+        tool_calls = self._convert_tool_calls(response.tool_calls or [], response.finish_reason or "COMPLETE")
         assistant_prompt_message = AssistantPromptMessage(
             content=assistant_text, tool_calls=tool_calls
         )
@@ -420,6 +411,38 @@ class CohereLargeLanguageModel(LargeLanguageModel):
             usage=usage,
         )
         return response
+
+    @staticmethod
+    def _convert_tool_calls(
+        calls: list[ToolCall], finish_reason: str, raw_arguments: dict[float, str] | None = None
+    ) -> list[AssistantPromptMessage.ToolCall]:
+        if (calls or raw_arguments) and finish_reason not in {"COMPLETE", "STOP_SEQUENCE"}:
+            raise InvokeError(f"Tool call generation ended with {finish_reason}")
+        raw_arguments = raw_arguments or {}
+        if raw_arguments.keys() - range(len(calls)):
+            raise InvokeError("The stream ended without a complete tool call")
+        converted = []
+        for index, call in enumerate(calls):
+            if not call.name or not call.name.strip() or not isinstance(call.parameters, dict):
+                raise InvokeError("A tool call must include a name and a parameter object")
+            if index in raw_arguments:
+                arguments = raw_arguments[index]
+                try:
+                    parameters = json.loads(arguments)
+                except ValueError as error:
+                    raise InvokeError("Invalid streamed tool arguments") from error
+                if parameters != call.parameters:
+                    raise InvokeError("Streamed tool arguments differ from the completed call")
+            else:
+                arguments = json.dumps(call.parameters)
+            converted.append(
+                AssistantPromptMessage.ToolCall(
+                    id=uuid.uuid4().hex,
+                    type="function",
+                    function=AssistantPromptMessage.ToolCall.ToolCallFunction(name=call.name, arguments=arguments),
+                )
+            )
+        return converted
 
     def _handle_chat_generate_stream_response(
         self,
@@ -468,7 +491,8 @@ class CohereLargeLanguageModel(LargeLanguageModel):
 
         index = 1
         full_assistant_content = ""
-        tool_calls = []
+        tool_calls: list[ToolCall] = []
+        raw_arguments: dict[float, str] = {}
         for chunk in response:
             if isinstance(chunk, TextGenerationStreamedChatResponse):
                 chunk = cast(TextGenerationStreamedChatResponse, chunk)
@@ -485,25 +509,22 @@ class CohereLargeLanguageModel(LargeLanguageModel):
                     ),
                 )
                 index += 1
+            elif isinstance(chunk, ToolCallsChunkStreamedChatResponse):
+                part = getattr(chunk, "tool_call_delta", None)
+                if part is not None and part.index is not None and part.parameters is not None:
+                    raw_arguments[part.index] = raw_arguments.get(part.index, "") + part.parameters
             elif isinstance(chunk, ToolCallsGenerationStreamedChatResponse):
-                chunk = cast(ToolCallsGenerationStreamedChatResponse, chunk)
-                if chunk.tool_calls:
-                    for cohere_tool_call in chunk.tool_calls:
-                        tool_call = AssistantPromptMessage.ToolCall(
-                            id=cohere_tool_call.name,
-                            type="function",
-                            function=AssistantPromptMessage.ToolCall.ToolCallFunction(
-                                name=cohere_tool_call.name,
-                                arguments=json.dumps(cohere_tool_call.parameters),
-                            ),
-                        )
-                        tool_calls.append(tool_call)
+                tool_calls.extend(chunk.tool_calls)
             elif isinstance(chunk, StreamEndStreamedChatResponse):
-                chunk = cast(StreamEndStreamedChatResponse, chunk)
-                yield final_response(
-                    full_assistant_content, tool_calls, index, chunk.finish_reason
+                completed = self._convert_tool_calls(
+                    chunk.response.tool_calls or tool_calls, chunk.finish_reason, raw_arguments
                 )
-                index += 1
+                yield final_response(
+                    full_assistant_content, completed, index, chunk.finish_reason
+                )
+                return
+        if tool_calls or raw_arguments:
+            raise InvokeError("The tool call stream ended before the stream-end event")
 
     def _convert_prompt_messages_to_message_and_chat_histories(
         self, prompt_messages: list[PromptMessage]
@@ -514,20 +535,18 @@ class CohereLargeLanguageModel(LargeLanguageModel):
         :return:
         """
         chat_histories = []
-        latest_tool_call_n_outputs = []
+        latest_tool_call_n_outputs = {}
         for prompt_message in prompt_messages:
             if prompt_message.role == PromptMessageRole.ASSISTANT:
                 prompt_message = cast(AssistantPromptMessage, prompt_message)
                 if prompt_message.tool_calls:
                     for tool_call in prompt_message.tool_calls:
-                        latest_tool_call_n_outputs.append(
-                            ToolResult(
-                                call=ToolCall(
-                                    name=tool_call.function.name,
-                                    parameters=json.loads(tool_call.function.arguments),
-                                ),
-                                outputs=[],
-                            )
+                        latest_tool_call_n_outputs[tool_call.id] = ToolResult(
+                            call=ToolCall(
+                                name=tool_call.function.name,
+                                parameters=json.loads(tool_call.function.arguments),
+                            ),
+                            outputs=[],
                         )
                 else:
                     cohere_prompt_message = self._convert_prompt_message_to_dict(
@@ -537,39 +556,24 @@ class CohereLargeLanguageModel(LargeLanguageModel):
                         chat_histories.append(cohere_prompt_message)
             elif prompt_message.role == PromptMessageRole.TOOL:
                 prompt_message = cast(ToolPromptMessage, prompt_message)
-                if latest_tool_call_n_outputs:
-                    i = 0
-                    for tool_call_n_outputs in latest_tool_call_n_outputs:
-                        if tool_call_n_outputs.call.name == prompt_message.tool_call_id:
-                            latest_tool_call_n_outputs[i] = (
-                                ToolResult(
-                                    call=ToolCall(
-                                        name=tool_call_n_outputs.call.name,
-                                        parameters=tool_call_n_outputs.call.parameters,
-                                    ),
-                                    outputs=[{"result": prompt_message.content}],
-                                )
-                            )
-                            break
-                        i += 1
+                tool_result = latest_tool_call_n_outputs.get(prompt_message.tool_call_id)
+                if tool_result is not None:
+                    tool_result.outputs = [{"result": prompt_message.content}]
             else:
                 cohere_prompt_message = self._convert_prompt_message_to_dict(
                     prompt_message
                 )
                 if cohere_prompt_message:
                     chat_histories.append(cohere_prompt_message)
-        if latest_tool_call_n_outputs:
-            new_latest_tool_call_n_outputs = []
-            for tool_call_n_outputs in latest_tool_call_n_outputs:
-                if tool_call_n_outputs.outputs:
-                    new_latest_tool_call_n_outputs.append(tool_call_n_outputs)
-            latest_tool_call_n_outputs = new_latest_tool_call_n_outputs
+        tool_results = [
+            result for result in latest_tool_call_n_outputs.values() if result.outputs
+        ]
         if len(chat_histories) > 0:
             latest_message = chat_histories.pop()
             message = latest_message.message
         else:
             raise ValueError("Prompt messages is empty")
-        return (message, chat_histories, latest_tool_call_n_outputs)
+        return (message, chat_histories, tool_results)
 
     def _convert_prompt_message_to_dict(
         self, message: PromptMessage
