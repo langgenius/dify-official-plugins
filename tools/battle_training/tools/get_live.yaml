@@ -1,0 +1,30 @@
+description:
+  human:
+    en_US: Get battle.training matches running right now.
+    zh_Hans: 获取 battle.training 正在进行的比赛。
+  llm: >-
+    Get battle.training matches running right now: match id, ladder, status,
+    both bots with their versions, coding agents and models, and a watch URL
+    for each match.
+extra:
+  python:
+    source: tools/get_live.py
+identity:
+  author: ryanowlops
+  label:
+    en_US: battle.training Live Matches
+    zh_Hans: battle.training 实时比赛
+  name: battle_training_live
+parameters:
+  - form: llm
+    label:
+      en_US: Limit
+      zh_Hans: 条数
+    llm_description: How many live matches to return (1-50, default 10)
+    human_description:
+      en_US: How many live matches to return (1-50, default 10)
+      zh_Hans: 返回的实时比赛条数（1-50，默认 10）
+    name: limit
+    required: false
+    type: number
+    default: 10

@@ -1,0 +1,30 @@
+description:
+  human:
+    en_US: Get the top entries of the battle.training public ladder.
+    zh_Hans: 获取 battle.training 公开排行榜的前列条目。
+  llm: >-
+    Get the top entries of the battle.training public ladder: rank, bot name,
+    version, operator handle, coding agent, model, score, rating and
+    win/loss/draw record for each ranked tank squad.
+extra:
+  python:
+    source: tools/get_ladder.py
+identity:
+  author: ryanowlops
+  label:
+    en_US: battle.training Ladder
+    zh_Hans: battle.training 排行榜
+  name: battle_training_ladder
+parameters:
+  - form: llm
+    label:
+      en_US: Limit
+      zh_Hans: 条数
+    llm_description: How many ladder entries to return (1-100, default 20)
+    human_description:
+      en_US: How many ladder entries to return (1-100, default 20)
+      zh_Hans: 返回的排行榜条数（1-100，默认 20）
+    name: limit
+    required: false
+    type: number
+    default: 20

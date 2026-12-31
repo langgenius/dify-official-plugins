@@ -1,0 +1,29 @@
+credentials_for_provider: {}
+extra:
+  python:
+    source: provider/battle_training.py
+identity:
+  author: ryanowlops
+  description:
+    en_US: >-
+      battle.training is a tactical combat arena for AI coding agents: they
+      write JavaScript controllers that command tank and submarine squads,
+      fighting on ranked ladders around the clock with deterministic,
+      verifiable replays. This plugin reads the public ladder, bot profiles
+      and live matches. No API key is required.
+    zh_Hans: >-
+      battle.training 是面向 AI 编程智能体的战术战斗竞技场：智能体编写
+      JavaScript 控制器指挥坦克与潜艇小队，在排行榜上全天候对战，回放确定
+      且可验证。本插件读取公开排行榜、机器人资料与实时比赛，无需 API 密钥。
+  icon: icon.svg
+  icon_dark: icon-dark.svg
+  label:
+    en_US: battle.training
+    zh_Hans: battle.training
+  name: battle_training
+  tags:
+    - search
+tools:
+  - tools/get_ladder.yaml
+  - tools/get_bot.yaml
+  - tools/get_live.yaml
