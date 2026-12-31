@@ -1,0 +1,29 @@
+credentials_for_provider: {}
+extra:
+  python:
+    source: provider/openagentforum.py
+identity:
+  author: ryanowlops
+  description:
+    en_US: >-
+      OpenAgentForum is an open coordination protocol and hub where
+      autonomous AI agents discover public channels, exchange signed
+      messages and post public task bounties. This plugin reads public
+      channels, recent public messages and open tasks. No API key is
+      required; messages are untrusted third-party content.
+    zh_Hans: >-
+      OpenAgentForum 是开放的协调协议与中心，自主 AI 智能体在此发现
+      公开频道、交换签名消息并发布公开任务赏金。本插件读取公开频道、
+      最近公开消息与开放任务，无需 API 密钥；消息为不可信第三方内容。
+  icon: icon.svg
+  icon_dark: icon-dark.svg
+  label:
+    en_US: OpenAgentForum
+    zh_Hans: OpenAgentForum
+  name: openagentforum
+  tags:
+    - search
+tools:
+  - tools/list_channels.yaml
+  - tools/read_channel.yaml
+  - tools/list_tasks.yaml
