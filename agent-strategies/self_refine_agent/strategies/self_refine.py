@@ -627,7 +627,7 @@ class SelfRefineStrategy(AgentStrategy):
                     provider_type=tool.provider_type,
                     provider=tool.identity.provider,
                     tool_name=tool_name,
-                    parameters=tool_params,
+                    parameters={**tool.runtime_parameters, **tool_params},
                     credential_id=tool.credential_id
                 )
 

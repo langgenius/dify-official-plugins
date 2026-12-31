@@ -295,6 +295,27 @@ class TestSelfRefineTools(unittest.TestCase):
         )
         self.assertEqual(results, ['42{"answer": 42}'])
 
+    def test_runtime_parameters_are_merged_only_when_invoking_the_tool(self):
+        tool = _tool_entity()
+        tool.runtime_parameters = {"topic": "news", "max_results": 5}
+        args = {"query": "weather", "max_results": 2}
+        self.strategy.session.tool.invoke = Mock(return_value=iter([_text_tool_message("sunny")]))
+
+        messages = list(
+            self.strategy._execute_tools(
+                tool_calls=[("call-1", "search", args)],
+                tools=[tool],
+            )
+        )
+
+        self.assertEqual(
+            self.strategy.session.tool.invoke.call_args.kwargs["parameters"],
+            {"topic": "news", "query": "weather", "max_results": 2},
+        )
+        self.assertEqual(tool.runtime_parameters, {"topic": "news", "max_results": 5})
+        self.assertEqual(args, {"query": "weather", "max_results": 2})
+        self.assertEqual(json.loads(messages[0].message.data["parameters"]), args)
+
     def test_execute_agent_feeds_tool_results_back_to_the_model(self):
         model = AgentModelConfig(provider="openai", model="gpt-4o", mode="chat")
         self.strategy.session.model.llm.invoke = Mock(
