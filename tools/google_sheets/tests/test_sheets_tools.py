@@ -99,6 +99,32 @@ def test_upsert_appends_the_unmatched(http):
     assert http.calls[-1].json == {"values": [["Zed", 1, ""]]}
 
 
+@pytest.mark.parametrize("tool_class", [GoogleSheetsUpdateRowsTool, GoogleSheetsUpsertRowsTool])
+def test_missing_key_in_later_row_leaves_headers_untouched(http, tool_class):
+    http.on("PUT", "/values/", {})
+    result = run(make_tool(tool_class, OAUTH), {
+        "spreadsheet_id": "s1", "key_column": "Name", "add_missing_columns": True,
+        "rows": '[{"Name": "Bob", "Age": 32}, {"Age": 29}]',
+    })
+
+    assert "needs a value for the key column" in result.vars["error"]
+    assert all(call.method == "GET" for call in http.calls)
+
+
+def test_update_adds_columns_before_writing_cells(http):
+    http.on("PUT", "/values/", {})
+    http.on("POST", "values:batchUpdate", {})
+    result = run(make_tool(GoogleSheetsUpdateRowsTool, OAUTH), {
+        "spreadsheet_id": "s1", "key_column": "Name", "add_missing_columns": True,
+        "rows": '[{"Name": "Bob", "Age": 32}]',
+    })
+
+    assert result.vars["updated"] == 1
+    header, update = [call for call in http.calls if call.method != "GET"]
+    assert header.json == {"values": [["Name", "Score", "Team", "Age"]]}
+    assert update.json["data"][-1] == {"range": "'Sheet1'!D4", "values": [[32]]}
+
+
 def test_update_needs_key_values_and_valid_json(http):
     assert "needs a value for the key column" in run(make_tool(GoogleSheetsUpdateRowsTool, OAUTH),
                                                      {"spreadsheet_id": "s1", "key_column": "Name", "rows": '[{"Score": 1}]'}).vars["error"]
