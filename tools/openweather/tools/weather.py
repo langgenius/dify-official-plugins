@@ -25,29 +25,39 @@ class OpenweatherTool(Tool):
             return
         units = tool_parameters.get("units", "metric")
         lang = tool_parameters.get("lang", "zh_cn")
+        url = "https://api.openweathermap.org/data/2.5/weather"
+        params = {
+            "q": city,
+            "appid": self.runtime.credentials.get("api_key"),
+            "units": units,
+            "lang": lang,
+        }
         try:
-            url = "https://api.openweathermap.org/data/2.5/weather"
-            params = {
-                "q": city,
-                "appid": self.runtime.credentials.get("api_key"),
-                "units": units,
-                "lang": lang,
-            }
             response = requests.get(url, params=params, timeout=10)
-            if response.status_code == 200:
-                data = response.json()
-                yield self.create_text_message(
-                    self.session.model.summary.invoke(
-                        text=json.dumps(data, ensure_ascii=False), instruction=""
-                    )
-                )
-            else:
-                error_message = {
-                    "error": f"failed:{response.status_code}",
-                    "data": response.text,
-                }
-                yield self.create_json_message(error_message)
-        except Exception as e:
-            yield self.create_text_message(
-                "Openweather API Key is invalid. {}".format(e)
+        except requests.Timeout:
+            yield self.create_text_message("OpenWeather request timed out. Please try again.")
+            return
+        except requests.RequestException:
+            yield self.create_text_message("Could not connect to OpenWeather. Please try again.")
+            return
+
+        if response.status_code != 200:
+            yield self.create_json_message(
+                {"error": f"failed:{response.status_code}", "data": response.text}
             )
+            return
+
+        try:
+            data = response.json()
+        except ValueError:
+            yield self.create_text_message("OpenWeather returned an invalid response.")
+            return
+
+        try:
+            summary = self.session.model.summary.invoke(
+                text=json.dumps(data, ensure_ascii=False), instruction=""
+            )
+        except Exception:
+            yield self.create_text_message("Could not summarize the OpenWeather response.")
+            return
+        yield self.create_text_message(summary)
