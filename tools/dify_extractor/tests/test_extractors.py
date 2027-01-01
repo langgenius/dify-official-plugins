@@ -140,6 +140,27 @@ def test_markdown_extractor_splits_sections_and_ignores_headings_in_fences():
     assert all(document.metadata == {"source": "readme.md"} for document in result.documents)
 
 
+@pytest.mark.parametrize(
+    "opening,inner,closing",
+    [
+        ("````", "```", "````"),
+        ("~~~~", "~~~", "~~~~~\t"),
+        ("```", "```python", "```"),
+        ("~~~", "~~~~ caption", "~~~"),
+    ],
+)
+def test_markdown_extractor_keeps_fence_like_lines_inside_examples(opening, inner, closing):
+    example = f"{opening}markdown\n{inner}\n# Example\n{closing}"
+    markdown = f"# Guide\n{example}\n## Next\nend"
+    result = MarkdownExtractor(_context(markdown.encode(), "guide.md", ".md")).extract()
+
+    assert result.md_content == markdown
+    assert [document.page_content for document in result.documents] == [
+        f"Guide\n{example.rstrip()}",
+        "Next\nend",
+    ]
+
+
 def test_markdown_remote_image_failure_preserves_original_link():
     class FailedImageService:
         def download_and_upload(self, _url):
