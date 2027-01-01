@@ -28,15 +28,18 @@ class QRCodeGeneratorTool(Tool):
         """
         invoke tools
         """
-        content = tool_parameters.get("content", "")
-        if not content:
+        content = tool_parameters.get("content")
+        if not isinstance(content, str) or not content:
             yield self.create_text_message("Invalid parameter content")
-        border = tool_parameters.get("border", 0)
-        if border < 0 or border > 100:
+            return
+        border = tool_parameters.get("border", 2)
+        if type(border) not in (int, float) or not 0 <= border <= 100:
             yield self.create_text_message("Invalid parameter border")
-        error_correction = tool_parameters.get("error_correction", "")
-        if error_correction not in self.error_correction_levels:
+            return
+        error_correction = tool_parameters.get("error_correction", "M")
+        if not isinstance(error_correction, str) or error_correction not in self.error_correction_levels:
             yield self.create_text_message("Invalid parameter error_correction")
+            return
 
         embedded_image: Optional[File] = tool_parameters.get("embedded_image")
         embedded_image_path: Optional[str] = None
@@ -62,7 +65,7 @@ class QRCodeGeneratorTool(Tool):
                 },
             )
         except Exception:
-            logging.exception(f"Failed to generate QR code for content: {content}")
+            logging.exception("Failed to generate QR code")
             yield self.create_text_message("Failed to generate QR code")
         finally:
             if embedded_image_path:

@@ -67,12 +67,14 @@ def test_embedded_image_completes(tool: Tool, image_url: str) -> None:
         assert qr.convert("RGB").getpixel((qr.width // 2, qr.height // 2)) == (255, 0, 0)
 
 
-def test_invalid_image_preserves_error_message(tool: Tool, image_url: str) -> None:
+def test_invalid_image_preserves_error_message(
+    tool: Tool, image_url: str, caplog: pytest.LogCaptureFixture
+) -> None:
     image = File(url=f"{image_url}/invalid.png", type=FileType.IMAGE, mime_type="image/png")
     messages = list(
         tool.invoke(
             {
-                "content": "hello",
+                "content": "private QR payload",
                 "border": 2,
                 "error_correction": "M",
                 "embedded_image": image,
@@ -81,6 +83,7 @@ def test_invalid_image_preserves_error_message(tool: Tool, image_url: str) -> No
     )
     assert len(messages) == 1
     assert messages[0].message.text == "Failed to generate QR code"
+    assert "private QR payload" not in caplog.text
 
 
 @pytest.mark.parametrize("error_correction", ["L", "M", "Q", "H"])
@@ -122,3 +125,34 @@ def test_output_filename(tool: Tool, filename: str, expected: str) -> None:
         )
     )
     assert messages[0].meta == {"mime_type": "image/png", "filename": expected}
+
+
+def test_omitted_form_settings_use_declared_defaults(tool: Tool) -> None:
+    (default,) = tool.invoke({"content": "hello"})
+    (explicit,) = tool.invoke({"content": "hello", "border": 2, "error_correction": "M"})
+    assert default.type.value == "blob"
+    assert default.message.blob == explicit.message.blob
+
+
+@pytest.mark.parametrize(
+    ("parameter", "value"),
+    [
+        ("content", ""),
+        ("content", 42),
+        ("border", -1),
+        ("border", 101),
+        ("border", None),
+        ("border", False),
+        ("error_correction", "INVALID"),
+        ("error_correction", ["M"]),
+    ],
+)
+def test_invalid_parameters_stop_before_generating_qrcode(
+    tool: Tool, parameter: str, value: object
+) -> None:
+    params: dict[str, object] = {"content": "hello", "border": 2, "error_correction": "M"}
+    params[parameter] = value
+    messages = list(tool.invoke(params))
+    assert len(messages) == 1
+    assert messages[0].type.value == "text"
+    assert messages[0].message.text == f"Invalid parameter {parameter}"
