@@ -77,23 +77,55 @@ class SearchAPI:
             if toret == "":
                 toret = "No good search result found"
         elif type == "link":
-            if "answer_box" in res and "organic_result" in res["answer_box"]:
-                if "title" in res["answer_box"]["organic_result"]:
-                    toret = f"[{res['answer_box']['organic_result']['title']}]({res['answer_box']['organic_result']['link']})\n"
-            elif res.get("organic_results") and "link" in res["organic_results"][0]:
-                toret = ""
-                for item in res["organic_results"]:
-                    toret += f"[{item['title']}]({item['link']})\n"
-            elif res.get("related_questions") and "link" in res["related_questions"][0]:
-                toret = ""
-                for item in res["related_questions"]:
-                    toret += f"[{item['title']}]({item['link']})\n"
-            elif res.get("related_searches") and "link" in res["related_searches"][0]:
-                toret = ""
-                for item in res["related_searches"]:
-                    toret += f"[{item['title']}]({item['link']})\n"
+            answer_box = res.get("answer_box") or {}
+            answer_result = (
+                answer_box.get("organic_result")
+                if isinstance(answer_box, dict)
+                else None
+            )
+
+            if (
+                isinstance(answer_result, dict)
+                and answer_result.get("title")
+                and answer_result.get("link")
+            ):
+                toret = (
+                    f"[{answer_result['title']}]"
+                    f"({answer_result['link']})\n"
+                )
             else:
-                toret = "No good search result found"
+                for result_key in (
+                    "organic_results",
+                    "related_questions",
+                    "related_searches",
+                ):
+                    items = res.get(result_key) or []
+                    if not isinstance(items, list):
+                        continue
+
+                    links = []
+                    for item in items:
+                        if not isinstance(item, dict):
+                            continue
+
+                        title = item.get("title")
+                        link = item.get("link")
+
+                        if (
+                            isinstance(title, str)
+                            and title.strip()
+                            and isinstance(link, str)
+                            and link.strip()
+                        ):
+                            links.append(f"[{title}]({link})")
+
+                    if links:
+                        toret = "\n".join(links) + "\n"
+                        break
+
+                if not toret:
+                    toret = "No good search result found"
+
         return toret
 
 
