@@ -23,6 +23,7 @@ class GmicloudModelProvider(ModelProvider):
                 raise CredentialsValidateFailedError("GMI Cloud API key is required")
             
             endpoint_url = credentials.get("endpoint_url", "https://api.gmi-serving.com")
+            endpoint_url = endpoint_url.rstrip("/").removesuffix("/v1")
             
             # Make a simple request to verify credentials
             headers = {
