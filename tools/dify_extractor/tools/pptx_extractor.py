@@ -1,13 +1,25 @@
 """PPTX document extractor."""
 
+from collections.abc import Iterable, Iterator
 from io import BytesIO
 from urllib.parse import urlparse
 
 from pptx import Presentation
+from pptx.shapes.base import BaseShape
+from pptx.shapes.group import GroupShape
 
 from tools.document import Document, ExtractorResult
 from tools.extractor_base import BaseExtractor
 from tools.helpers import render_markdown_table
+
+
+def _iter_leaf_shapes(shapes: Iterable[BaseShape]) -> Iterator[BaseShape]:
+    """Visit grouped shapes in place, preserving slide order at every level."""
+    for shape in shapes:
+        if isinstance(shape, GroupShape):
+            yield from _iter_leaf_shapes(shape.shapes)
+        else:
+            yield shape
 
 
 class PPTXExtractor(BaseExtractor):
@@ -32,7 +44,7 @@ class PPTXExtractor(BaseExtractor):
             return image_map, image_files
 
         for slide_index, slide in enumerate(presentation.slides):
-            for shape in slide.shapes:
+            for shape in _iter_leaf_shapes(slide.shapes):
                 image = getattr(shape, "image", None)
                 if image is None:
                     continue
@@ -61,7 +73,7 @@ class PPTXExtractor(BaseExtractor):
 
         for slide_index, slide in enumerate(presentation.slides):
             slide_content: list[str] = []
-            for shape in slide.shapes:
+            for shape in _iter_leaf_shapes(slide.shapes):
                 if shape.has_text_frame:
                     for paragraph in shape.text_frame.paragraphs:
                         paragraph_parts: list[str] = []
