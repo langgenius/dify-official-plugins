@@ -507,3 +507,22 @@ def test_google_jobs_link_empty_jobs_returns_no_result():
         {"jobs": []}, type="link"
     )
     assert result == "No good search result found"
+
+
+def test_google_link_skips_results_without_title():
+    result = google.SearchAPI._process_response(
+        {
+            "organic_results": [
+                {
+                    "title": "First result",
+                    "link": "https://example.com/first",
+                },
+                {
+                    "link": "https://example.com/second",
+                },
+            ]
+        },
+        type="link",
+    )
+
+    assert result == "[First result](https://example.com/first)\n"
