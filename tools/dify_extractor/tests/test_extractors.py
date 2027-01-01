@@ -290,6 +290,66 @@ def test_pptx_extractor_supports_http_hyperlinks_and_escaped_tables():
     assert "a\\|b" in result.md_content
 
 
+def test_pptx_extracts_nested_groups_in_place_and_skips_empty_children():
+    presentation = Presentation()
+    empty = presentation.slides.add_slide(presentation.slide_layouts[6])
+    empty.shapes.add_group_shape().shapes.add_group_shape()
+    slide = presentation.slides.add_slide(presentation.slide_layouts[6])
+
+    def add_text(shapes, text, top):
+        shapes.add_textbox(Inches(1), Inches(top), Inches(4), Inches(1)).text = text
+
+    add_text(slide.shapes, "Start", 5)
+    group = slide.shapes.add_group_shape().shapes
+    add_text(group, "Overview", 4)
+    nested = group.add_group_shape().shapes
+    nested.add_group_shape()
+    add_text(nested, "  ", 1)
+    add_text(nested, "Budget\n\nApril", 3)
+    add_text(group, "Summary", 2)
+    add_text(slide.shapes, "End", 1)
+
+    result = PPTXExtractor(_context(_save_workbook(presentation), "slides.pptx", ".pptx")).extract()
+
+    assert result.md_content == "# Slide 2\nStart\nOverview\nBudget\nApril\nSummary\nEnd"
+    assert result.documents[0].page_content == result.md_content
+
+
+def test_pptx_uploads_grouped_picture_once_and_keeps_it_between_text_boxes():
+    image = BytesIO()
+    Image.new("RGB", (1, 1), "white").save(image, format="PNG")
+    presentation = Presentation()
+    slide = presentation.slides.add_slide(presentation.slide_layouts[6])
+    nested = slide.shapes.add_group_shape().shapes.add_group_shape().shapes
+    nested.add_textbox(Inches(1), Inches(1), Inches(4), Inches(1)).text = "Before"
+    nested.add_picture(image, Inches(1), Inches(2))
+    nested.add_textbox(Inches(1), Inches(3), Inches(4), Inches(1)).text = "After"
+
+    uploaded = UploadFileResponse(
+        id="image-1",
+        name="diagram.png",
+        size=len(image.getvalue()),
+        extension="png",
+        mime_type="image/png",
+        preview_url="https://dify.example/diagram.png",
+    )
+    calls = []
+
+    class ImageService:
+        def upload_embedded(self, content, *, extension, source):
+            calls.append((content, extension, source))
+            return ImageAsset(file=uploaded, markdown="![diagram](diagram.png)")
+
+    context = _context(
+        _save_workbook(presentation), "deck.pptx", ".pptx", image_service=ImageService()
+    )
+    result = PPTXExtractor(context).extract()
+
+    assert calls == [(image.getvalue(), "png", "deck.pptx:slide-1")]
+    assert result.img_list == [uploaded]
+    assert result.md_content == "# Slide 1\nBefore\n![diagram](diagram.png)\nAfter"
+
+
 def test_pdf_extractor_returns_page_documents_and_closes_resources():
     result = PdfExtractor(_context(_minimal_pdf("Hello PDF"), "report.pdf", ".pdf")).extract()
 
