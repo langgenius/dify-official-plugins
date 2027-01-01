@@ -1,0 +1,48 @@
+identity:
+  name: seltz_fetch
+  author: langgenius
+  label:
+    en_US: Seltz Fetch
+    zh_Hans: Seltz 网页抓取
+    ja_JP: Seltz フェッチ
+    pt_BR: Seltz Fetch
+description:
+  human:
+    en_US: Get the main content of up to 20 web pages as Markdown using Seltz.
+    zh_Hans: 使用 Seltz 以 Markdown 格式获取最多 20 个网页的主要内容。
+    ja_JP: Seltz を使用して最大 20 件のウェブページの本文を Markdown で取得します。
+    pt_BR: Obtenha o conteúdo principal de até 20 páginas web em Markdown usando Seltz.
+  llm: Fetch the main content of up to 20 known URLs as Markdown, with boilerplate removed. Use it when you already have a URL and need its content, not to search. Returns one result per URL, with status ok and the markdown, or status error and the reason.
+parameters:
+  - name: urls
+    type: string
+    required: true
+    label:
+      en_US: URLs
+      zh_Hans: 网址
+      ja_JP: URL
+      pt_BR: URLs
+    human_description:
+      en_US: The pages to fetch, as absolute http or https URLs separated by commas or new lines. At most 20.
+      zh_Hans: 要抓取的网页，使用以逗号或换行分隔的完整 http 或 https 网址，最多 20 个。
+      ja_JP: 取得するページの URL（http または https）。カンマまたは改行で区切り、最大 20 件。
+      pt_BR: As páginas a buscar, como URLs http ou https absolutas separadas por vírgulas ou novas linhas. No máximo 20.
+    llm_description: Comma-separated list of absolute http or https URLs to fetch, at most 20.
+    form: llm
+  - name: max_age_seconds
+    type: number
+    required: false
+    label:
+      en_US: Max Age (Seconds)
+      zh_Hans: 最大缓存时间（秒）
+      ja_JP: 最大経過時間（秒）
+      pt_BR: Idade Máxima (Segundos)
+    human_description:
+      en_US: How old a stored copy of a page may be before Seltz fetches it live. 0 always fetches live. Leave empty to accept a stored copy of any age.
+      zh_Hans: 页面存储副本的最大可接受时长，超过则 Seltz 实时抓取。0 表示始终实时抓取。留空则接受任意时长的存储副本。
+      ja_JP: 保存済みコピーを使う上限の経過時間。超えると Seltz がライブで取得します。0 は常にライブ取得。空欄なら経過時間を問わず保存済みコピーを使います。
+      pt_BR: Idade máxima de uma cópia armazenada antes que a Seltz busque a página ao vivo. 0 sempre busca ao vivo. Deixe vazio para aceitar uma cópia de qualquer idade.
+    form: form
+extra:
+  python:
+    source: tools/seltz_fetch.py

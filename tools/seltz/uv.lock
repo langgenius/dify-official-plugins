@@ -253,7 +253,7 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "dify-plugin", specifier = ">=0.9.0,<0.11.0" },
-    { name = "seltz", specifier = ">=0.2.0,<0.3.0" },
+    { name = "seltz", specifier = ">=1.21.0,<2.0.0" },
 ]
 
 [package.metadata.requires-dev]
@@ -1238,15 +1238,16 @@ wheels = [
 
 [[package]]
 name = "seltz"
-version = "0.2.0"
+version = "1.21.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "grpcio" },
     { name = "protobuf" },
+    { name = "typing-extensions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/9e/9a/fb73753caabb67f59daabb4eef1dea39c8309161d2ceba325963967e3118/seltz-0.2.0.tar.gz", hash = "sha256:6549ab29507195231af180d0d665f6b90490f1d6cbd8bc2cdba1561139f3a82d", size = 9504, upload-time = "2026-03-04T19:02:23.543Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/b2/18/9c79f1f19c189ea85f731643d81793430f0c77ec873fde45f4438ddf59d9/seltz-1.21.0.tar.gz", hash = "sha256:6513249ff1d77cacf94eff2ac66f63beaae2190f1ccf91a85818f40395029f42", size = 75099, upload-time = "2026-12-03T19:20:40.127Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/fa/27/26d7d21f44a559b7a99dce66f61db294b868f1e0f646cd954f751bb63af8/seltz-0.2.0-py3-none-any.whl", hash = "sha256:c0bc5399f48d3284dadf7860e0682e5f013ce0bc14abbd731d4491fb4b6843e5", size = 10223, upload-time = "2026-03-04T19:02:22.137Z" },
+    { url = "https://files.pythonhosted.org/packages/5a/72/339cc5362843e43da6ce4cf5f7205cf13661fbcfbb2f0abe1bfd2563029a/seltz-1.21.0-py3-none-any.whl", hash = "sha256:249e0455f6e631b915f70869a94ba67d40129576336da815b15525a77a674109", size = 61114, upload-time = "2026-12-03T19:20:38.686Z" },
 ]
 
 [[package]]
