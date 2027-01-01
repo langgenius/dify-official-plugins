@@ -6,6 +6,7 @@ from io import BytesIO
 
 from docx import Document as DocxDocument
 from docx.oxml.ns import qn
+from docx.table import Table
 from docx.text.run import Run
 
 from tools.document import Document, ExtractorResult
@@ -55,41 +56,43 @@ class WordExtractor(BaseExtractor):
         return image_map, img_list
 
     def _table_to_markdown(self, table, image_map):
-        if not table.rows:
-            return ""
-        total_cols = max(len(row.cells) for row in table.rows)
-        header_row = table.rows[0]
-        headers = self._parse_row(header_row, image_map, total_cols)
-        rows = [self._parse_row(row, image_map, total_cols) for row in table.rows[1:]]
-        return render_markdown_table(headers, rows)
+        rows = self._table_rows(table, image_map)
+        return render_markdown_table(rows[0], rows[1:]) if rows else ""
 
-    def _parse_row(self, row, image_map, total_cols):
-        # Initialize a row, all of which are empty by default
-        row_cells = [""] * total_cols
-        col_index = 0
-        for cell in row.cells:
-            # make sure the col_index is not out of range
-            while col_index < total_cols and row_cells[col_index] != "":
-                col_index += 1
-            # if col_index is out of range the loop is jumped
-            if col_index >= total_cols:
-                break
-            cell_content = self._parse_cell(cell, image_map).strip()
-            cell_colspan = cell.grid_span or 1
-            for i in range(cell_colspan):
-                if col_index + i < total_cols:
-                    row_cells[col_index + i] = cell_content if i == 0 else ""
-            col_index += cell_colspan
-        return row_cells
+    def _table_rows(self, table, image_map):
+        rows = []
+        for row in table.rows:
+            values = [""] * row.grid_cols_before
+            previous = None
+            for cell in row.cells:
+                # python-docx already repeats the same cell for each column in a span.
+                values.append("" if cell is previous else self._parse_cell(cell, image_map))
+                previous = cell
+            values.extend([""] * row.grid_cols_after)
+            rows.append(values)
+        # Some producers end a short row without declaring its omitted columns.
+        width = max(map(len, rows), default=0)
+        for values in rows:
+            values.extend([""] * (width - len(values)))
+        return rows
 
     def _parse_cell(self, cell, image_map):
-        cell_content = []
-        for paragraph in cell.paragraphs:
-            parsed_paragraph = self._parse_cell_paragraph(paragraph, image_map)
-            if parsed_paragraph:
-                cell_content.append(parsed_paragraph)
-        unique_content = list(dict.fromkeys(cell_content))
-        return " ".join(unique_content)
+        parts = []
+        seen_paragraphs = set()
+        for block in cell.iter_inner_content():
+            if isinstance(block, Table):
+                # Keep child rows inside the parent cell. Only the outer table
+                # should escape pipes and turn line breaks into Markdown breaks.
+                rows = self._table_rows(block, image_map)
+                text = "\n".join(" | ".join(row) for row in rows)
+            else:
+                text = self._parse_cell_paragraph(block, image_map)
+                if text in seen_paragraphs:
+                    continue
+                seen_paragraphs.add(text)
+            if text:
+                parts.append(text)
+        return " ".join(parts)
 
     def _parse_cell_paragraph(self, paragraph, image_map):
         paragraph_content = []

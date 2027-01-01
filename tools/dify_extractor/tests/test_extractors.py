@@ -3,6 +3,8 @@ from io import BytesIO
 import pytest
 import xlwt
 from docx import Document as WordDocument
+from docx.oxml import OxmlElement
+from docx.oxml.ns import qn
 from dify_plugin.invocations.file import UploadFileResponse
 from openpyxl import Workbook
 from openpyxl.worksheet.hyperlink import Hyperlink
@@ -246,6 +248,70 @@ def test_docx_extractor_handles_text_and_escaped_tables():
     assert "Hello DOCX" in result.md_content
     assert "a\\|b" in result.md_content
     assert result.documents[0].metadata == {"source": "report.docx"}
+
+
+def test_docx_keeps_columns_after_horizontal_merges():
+    document = WordDocument()
+    table = document.add_table(rows=2, cols=4)
+    table.cell(0, 0).merge(table.cell(0, 1)).text = "Item"
+    table.cell(0, 2).text = "Owner"
+    table.cell(0, 3).text = "Total"
+    table.cell(1, 0).text = "A"
+    table.cell(1, 1).text = "A"
+    table.cell(1, 2).merge(table.cell(1, 3)).text = "Pending"
+
+    result = WordExtractor(_context(_save_workbook(document), "order.docx", ".docx")).extract()
+
+    assert result.md_content.splitlines() == [
+        "| Item |  | Owner | Total |",
+        "| --- | --- | --- | --- |",
+        "| A | A | Pending |  |",
+    ]
+    assert result.documents[0].page_content == result.md_content
+
+
+def test_docx_leaves_missing_grid_positions_empty():
+    document = WordDocument()
+    table = document.add_table(rows=2, cols=3)
+    for cell, value in zip(table.rows[0].cells, ["Item", "Price", "Notes"], strict=True):
+        cell.text = value
+    table.cell(1, 1).text = "42"
+
+    # python-docx does not expose a public setter for Word's skipped grid positions.
+    row = table.rows[1]._tr
+    for name, index in (("gridBefore", 0), ("gridAfter", -1)):
+        skipped = OxmlElement(f"w:{name}")
+        skipped.set(qn("w:val"), "1")
+        row.get_or_add_trPr().append(skipped)
+        row.remove(row.tc_lst[index])
+
+    result = WordExtractor(_context(_save_workbook(document), "order.docx", ".docx")).extract()
+
+    assert result.md_content.splitlines()[-1] == "|  | 42 |  |"
+
+
+def test_docx_keeps_nested_rows_between_cell_paragraphs():
+    document = WordDocument()
+    table = document.add_table(rows=2, cols=2)
+    table.cell(0, 0).text = "Order"
+    table.cell(0, 1).text = "Status"
+    cell = table.cell(1, 0)
+    cell.text = "Invoice"
+    items = cell.add_table(rows=2, cols=2)
+    items.cell(0, 0).text = "Part"
+    items.cell(0, 1).text = "Price"
+    items.cell(1, 0).text = "A|B"
+    items.cell(1, 1).text = "42"
+    cell.add_paragraph("Paid")
+    table.cell(1, 1).text = "Ready"
+
+    result = WordExtractor(_context(_save_workbook(document), "order.docx", ".docx")).extract()
+
+    assert (
+        result.md_content.splitlines()[-1]
+        == r"| Invoice Part \| Price<br>A\|B \| 42 Paid | Ready |"
+    )
+    assert result.documents[0].page_content == result.md_content
 
 
 def test_docx_embedded_image_failure_does_not_discard_text():
