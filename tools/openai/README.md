@@ -39,7 +39,7 @@ OpenAI shut down DALL-E 2 and 3 on May 12, 2026. Existing DALL-E actions require
 
 ### Model selection
 
-Both tools default to `gpt-image-2`. OpenAI schedules it to shut down on February 10, 2027, and recommends GPT Image 2.6 Flare or Sunburst. [OpenAI deprecations](https://developers.openai.com/api/docs/deprecations)
+Both tools default to **Auto**, which selects `gpt-image-2.6-flare` on the native OpenAI API and keeps `gpt-image-2` as the fallback on compatible endpoints. Explicit model selections are unchanged. If an existing OpenAI workflow uses `gpt-image-2`, select **Auto** or a supported model before the native API retires it on February 10, 2027. [OpenAI deprecations](https://developers.openai.com/api/docs/deprecations)
 Choose a GPT Image 2.5 model explicitly in the **Model** field to use the new models introduced with [ChatGPT Images 2.5](https://openai.com/index/introducing-chatgpt-images-2-5/) on September 8, 2026.
 
 | API model ID | Use case | Published snapshot |
@@ -50,7 +50,7 @@ Choose a GPT Image 2.5 model explicitly in the **Model** field to use the new mo
 | [`gpt-image-2.6-flare`](https://developers.openai.com/api/docs/models/gpt-image-2.6-flare) | Fast iteration. | `gpt-image-2.6-flare` |
 | [`gpt-image-2.6-sunburst`](https://developers.openai.com/api/docs/models/gpt-image-2.6-sunburst) | Detailed images and precise edits. | `gpt-image-2.6-sunburst` |
 
-The model selector uses the API model IDs; the snapshot IDs are reference metadata.
+Apart from **Auto**, the model selector uses API model IDs; snapshot IDs are reference metadata.
 The Generate tool sends a text prompt to the Images API, while Edit sends a prompt and image files.
 For another editing pass, feed a previous image output into the next Edit call.
 
@@ -59,7 +59,7 @@ For another editing pass, feed a previous image output into the next Edit call.
 | Parameter | Default | Values and behavior |
 | --- | --- | --- |
 | `prompt` | Required | Describe the image to create or the changes to make. |
-| `model` | `gpt-image-2` | One of the API model IDs listed above. |
+| `model` | `auto` | Choose the endpoint fallback or an explicit API model ID. |
 | `size` | `auto` | Automatic dimensions or a `WIDTHxHEIGHT` string meeting the limits below. |
 | `quality` | `auto` | `auto`, `low`, `medium`, `high`; 2.5 and 2.6 also accept `xhigh` and `max`. |
 | `n` | `1` | Integer from 1 to 10. |
