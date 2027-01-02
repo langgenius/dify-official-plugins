@@ -1,14 +1,34 @@
 import json
-from typing import Any, Generator
-from jsonpath_ng import parse
-from dify_plugin.entities.tool import ToolInvokeMessage
+from collections.abc import Generator
+from typing import Any
+
 from dify_plugin import Tool
+from dify_plugin.entities.tool import ToolInvokeMessage
+from jsonpath_ng import parse
+from jsonpath_ng.jsonpath import Child, Fields, Index, JSONPath, Root
+
+
+def _ensure_path(data: Any, path: JSONPath, default: Any) -> Any:
+    """Return the value at a concrete JSONPath, creating only missing steps."""
+    if isinstance(path, Root):
+        return data
+    if isinstance(path, Child):
+        parent = _ensure_path(data, path.left, [] if isinstance(path.right, Index) else {})
+        return _ensure_path(parent, path.right, default)
+    if isinstance(path, Fields) and len(path.fields) == 1 and isinstance(data, dict):
+        return data.setdefault(path.fields[0], default)
+    if isinstance(path, Index) and len(path.indices) == 1 and isinstance(data, list):
+        index = path.indices[0]
+        while len(data) < index:
+            data.append({})
+        if index == len(data):
+            data.append(default)
+        return data[index]
+    raise ValueError("Cannot create a path without a single object key or array index")
 
 
 class JSONParseTool(Tool):
-    def _invoke(
-        self, tool_parameters: dict[str, Any]
-    ) -> Generator[ToolInvokeMessage, None, None]:
+    def _invoke(self, tool_parameters: dict[str, Any]) -> Generator[ToolInvokeMessage, None, None]:
         """
         invoke tools
         """
@@ -30,13 +50,22 @@ class JSONParseTool(Tool):
         value_decode = tool_parameters.get("value_decode", False)
         ensure_ascii = tool_parameters.get("ensure_ascii", True)
         try:
-            result = self._insert(content, query, new_value, ensure_ascii, value_decode, index, create_path)
+            result = self._insert(
+                content, query, new_value, ensure_ascii, value_decode, index, create_path
+            )
             yield self.create_text_message(str(result))
         except Exception:
             yield self.create_text_message("Failed to insert JSON content")
 
     def _insert(
-        self, origin_json, query, new_value, ensure_ascii: bool, value_decode: bool, index=None, create_path=False
+        self,
+        origin_json,
+        query,
+        new_value,
+        ensure_ascii: bool,
+        value_decode: bool,
+        index=None,
+        create_path=False,
     ):
         try:
             input_data = json.loads(origin_json)
@@ -48,25 +77,7 @@ class JSONParseTool(Tool):
                     return "Cannot decode new value to json object"
             matches = expr.find(input_data)
             if not matches and create_path:
-                path_parts = query.strip("$").strip(".").split(".")
-                current = input_data
-                for i, part in enumerate(path_parts):
-                    if "[" in part and "]" in part:
-                        (array_name, index) = part.split("[")
-                        index = int(index.rstrip("]"))
-                        if array_name not in current:
-                            current[array_name] = []
-                        while len(current[array_name]) <= index:
-                            current[array_name].append({})
-                        if i == len(path_parts) - 1:
-                            current[array_name][index] = new_value
-                        current = current[array_name][index]
-                    else:
-                        if i == len(path_parts) - 1:
-                            current[part] = new_value
-                        elif part not in current:
-                            current[part] = {}
-                        current = current[part]
+                _ensure_path(input_data, expr, new_value)
             else:
                 for match in matches:
                     if isinstance(match.value, dict):
