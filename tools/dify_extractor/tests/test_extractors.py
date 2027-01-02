@@ -8,6 +8,7 @@ from openpyxl import Workbook
 from openpyxl.worksheet.hyperlink import Hyperlink
 from PIL import Image
 from pptx import Presentation
+from pptx.oxml.xmlchemy import OxmlElement
 from pptx.util import Inches
 
 from tools.context import ExtractionContext
@@ -281,13 +282,36 @@ def test_pptx_extractor_supports_http_hyperlinks_and_escaped_tables():
     run.text = "Example"
     run.hyperlink.address = "http://example.com"
     table = slide.shapes.add_table(2, 1, Inches(1), Inches(2), Inches(4), Inches(1)).table
-    table.cell(0, 0).text = "heading"
-    table.cell(1, 0).text = "a|b"
+    header = table.cell(0, 0).text_frame.paragraphs[0].add_run()
+    header.text = "Example"
+    header.hyperlink.address = "http://example.com"
+    cell = table.cell(1, 0)
+    cell.text = "a|b\nsecond"
+    paragraph = cell.text_frame.paragraphs[1]
+    paragraph.add_line_break()
+    run = paragraph.add_run()
+    run.text = "mail"
+    run.hyperlink.address = "mailto:test@example.com"
+    unsafe = paragraph.add_run()
+    unsafe.text = " unsafe"
+    unsafe.hyperlink.address = "javascript:alert(1)"
+    malformed = paragraph.add_run()
+    malformed.text = " malformed"
+    malformed.hyperlink.address = "https://[broken"
+    navigation = paragraph.add_run()
+    navigation.text = " next slide"
+    action = OxmlElement("a:hlinkClick")
+    action.set("action", "ppaction://hlinkshowjump?jump=nextslide")
+    navigation._r.get_or_add_rPr().append(action)
 
     result = PPTXExtractor(_context(_save_workbook(presentation), "slides.pptx", ".pptx")).extract()
 
-    assert "[Example](http://example.com)" in result.md_content
-    assert "a\\|b" in result.md_content
+    assert result.md_content == (
+        "# Slide 1\n[Example](http://example.com)\n"
+        "| [Example](http://example.com) |\n| --- |\n"
+        "| a\\|b<br>second\v[mail](mailto:test@example.com) unsafe malformed next slide |"
+    )
+    assert result.documents[0].page_content == result.md_content
 
 
 def test_pdf_extractor_returns_page_documents_and_closes_resources():

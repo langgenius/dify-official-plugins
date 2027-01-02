@@ -4,6 +4,7 @@ from io import BytesIO
 from urllib.parse import urlparse
 
 from pptx import Presentation
+from pptx.oxml.ns import qn
 
 from tools.document import Document, ExtractorResult
 from tools.extractor_base import BaseExtractor
@@ -46,12 +47,25 @@ class PPTXExtractor(BaseExtractor):
                     image_files.append(asset.file)
         return image_map, image_files
 
-    @staticmethod
-    def _table_to_markdown(table) -> str:
+    @classmethod
+    def _table_to_markdown(cls, table) -> str:
         if not table.rows:
             return ""
-        headers = [cell.text.strip() for cell in table.rows[0].cells]
-        rows = [[cell.text.strip() for cell in row.cells] for row in list(table.rows)[1:]]
+
+        def cell_text(cell):
+            paragraphs = []
+            for paragraph in cell.text_frame.paragraphs:
+                runs = iter(paragraph.runs)
+                paragraphs.append(
+                    "".join(
+                        cls._format_run(next(runs)) if child.tag == qn("a:r") else child.text
+                        for child in paragraph._p.content_children
+                    )
+                )
+            return "\n".join(paragraphs).strip()
+
+        headers = [cell_text(cell) for cell in table.rows[0].cells]
+        rows = [[cell_text(cell) for cell in row.cells] for row in list(table.rows)[1:]]
         return render_markdown_table(headers, rows)
 
     def _parse_pptx(self) -> tuple[str, list]:
@@ -64,15 +78,9 @@ class PPTXExtractor(BaseExtractor):
             for shape in slide.shapes:
                 if shape.has_text_frame:
                     for paragraph in shape.text_frame.paragraphs:
-                        paragraph_parts: list[str] = []
-                        for run in paragraph.runs:
-                            run_text = run.text or ""
-                            address = run.hyperlink.address if run.hyperlink else None
-                            if address and self._is_safe_hyperlink(address):
-                                paragraph_parts.append(f"[{run_text}]({address})")
-                            else:
-                                paragraph_parts.append(run_text)
-                        paragraph_text = "".join(paragraph_parts).strip()
+                        paragraph_text = "".join(
+                            self._format_run(run) for run in paragraph.runs
+                        ).strip()
                         if paragraph_text:
                             slide_content.append(paragraph_text)
 
@@ -89,9 +97,23 @@ class PPTXExtractor(BaseExtractor):
                 content.append(f"# Slide {slide_index + 1}\n" + "\n".join(slide_content))
         return "\n\n".join(content), image_files
 
+    @classmethod
+    def _format_run(cls, run) -> str:
+        run_text = run.text or ""
+        try:
+            address = run.hyperlink.address
+        except KeyError:
+            address = None
+        if address and cls._is_safe_hyperlink(address):
+            return f"[{run_text}]({address})"
+        return run_text
+
     @staticmethod
     def _is_safe_hyperlink(url: str) -> bool:
-        parsed = urlparse(url)
+        try:
+            parsed = urlparse(url)
+        except ValueError:
+            return False
         if parsed.scheme.casefold() == "mailto":
             return bool(parsed.path)
         return parsed.scheme.casefold() in {"http", "https"} and bool(parsed.netloc)
