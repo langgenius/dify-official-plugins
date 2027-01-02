@@ -49,20 +49,36 @@ class GoogleCloudStorageDataSource(OnlineDriveDatasource):
         else:
             if not next_page_parameters and prefix:
                 max_keys = max_keys + 1
-            blobs = client.list_blobs(bucket_name, 
-                                      prefix=prefix, 
-                                      max_results=max_keys, 
-                                      page_token=next_page_parameters.get("page_token"), 
-                                      delimiter="/")
-            is_truncated = blobs.next_page_token is not None
-            next_page_parameters = {"page_token": blobs.next_page_token} if blobs.next_page_token else {}
-            files = []
-            files.extend([OnlineDriveFile(id=blob.name, name=os.path.basename(blob.name), size=blob.size, type="file") for blob in blobs if blob.name!=prefix])
-            for prefix in blobs.prefixes:
-                if next_page_parameters and next_page_parameters == prefix:
-                    continue
-                files.append(OnlineDriveFile(id=prefix, name=os.path.basename(prefix.rstrip('/')), size=0, type="folder"))
-            file_bucket = OnlineDriveFileBucket(bucket=bucket_name, files=sorted(files, key=lambda x: x.id), is_truncated=is_truncated, next_page_parameters=next_page_parameters)
+            blobs = client.list_blobs(
+                bucket_name,
+                prefix=prefix,
+                page_size=max_keys,
+                page_token=next_page_parameters.get("page_token"),
+                delimiter="/",
+            )
+            # GCS only updates the token when it fetches a page. Iterating blobs
+            # instead would read past pages containing only folder prefixes.
+            page = next(blobs.pages)
+            next_token = blobs.next_page_token
+            files = [
+                OnlineDriveFile(
+                    id=blob.name, name=os.path.basename(blob.name), size=blob.size, type="file"
+                )
+                for blob in page
+                if blob.name != prefix
+            ]
+            for folder in page.prefixes:
+                files.append(
+                    OnlineDriveFile(
+                        id=folder, name=os.path.basename(folder.rstrip("/")), size=0, type="folder"
+                    )
+                )
+            file_bucket = OnlineDriveFileBucket(
+                bucket=bucket_name,
+                files=sorted(files, key=lambda x: x.id),
+                is_truncated=bool(next_token),
+                next_page_parameters={"page_token": next_token} if next_token else {},
+            )
             return OnlineDriveBrowseFilesResponse(result=[file_bucket])
 
     def _download_file(self, request: OnlineDriveDownloadFileRequest) -> Generator[DatasourceMessage, None, None]:
