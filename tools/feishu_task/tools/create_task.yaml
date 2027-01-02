@@ -4,7 +4,7 @@ description:
     zh_Hans: 创建飞书任务
     ja_JP: Feishu タスクを作成
     ko_KR: Feishu 작업 생성
-  llm: A tool for creating tasks in Feishu.(创建飞书任务)
+  llm: Create a Feishu task, optionally in a tasklist and section. 创建飞书任务，可指定任务清单及其分组。
 extra:
   python:
     source: tools/create_task.py
@@ -96,5 +96,35 @@ parameters:
     ko_KR: 완료 시간
   llm_description: 任务完成时间，格式为：2006-01-02 15:04:05，不填写表示创建一个未完成任务；填写一个具体的时间表示创建一个已完成任务。
   name: completed_time
+  required: false
+  type: string
+- form: llm
+  human_description:
+    en_US: GUID of a tasklist you can edit. Omit to create a task without a tasklist.
+    zh_Hans: 你有编辑权限的任务清单 GUID。留空时不加入清单。
+    ja_JP: 編集権限のあるタスクリストの GUID。空欄の場合はリストに追加しません。
+    ko_KR: 편집할 수 있는 작업 목록의 GUID입니다. 비워 두면 목록에 추가하지 않습니다.
+  label:
+    en_US: Tasklist GUID
+    zh_Hans: 任务清单 GUID
+    ja_JP: タスクリスト GUID
+    ko_KR: 작업 목록 GUID
+  llm_description: 目标任务清单的 GUID。仅在已知目标清单时填写，不要猜测。
+  name: tasklist_guid
+  required: false
+  type: string
+- form: llm
+  human_description:
+    en_US: GUID of a section in the selected tasklist. Omit to use its default section.
+    zh_Hans: 所选任务清单下的分组 GUID。留空时使用该清单的默认分组。
+    ja_JP: 選択したタスクリスト内のセクション GUID。空欄の場合は既定のセクションを使用します。
+    ko_KR: 선택한 작업 목록에 속한 섹션의 GUID입니다. 비워 두면 기본 섹션을 사용합니다.
+  label:
+    en_US: Section GUID
+    zh_Hans: 分组 GUID
+    ja_JP: セクション GUID
+    ko_KR: 섹션 GUID
+  llm_description: 必须同时提供 tasklist_guid。仅填写该清单内已知的分组 GUID，不要猜测。
+  name: section_guid
   required: false
   type: string
