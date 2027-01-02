@@ -1,0 +1,100 @@
+identity:
+  name: "kie_music"
+  author: "langgenius"
+  label:
+    en_US: "Kie AI Music Generation"
+    zh_Hans: "Kie AI 音乐生成"
+description:
+  human:
+    en_US: "Generate full songs or instrumental tracks via Kie AI (ai-music-api/generate)."
+    zh_Hans: "通过 Kie AI（ai-music-api/generate）生成完整歌曲或纯音乐音轨。"
+  llm: "Generate a music track (vocals or instrumental) from a description or custom lyrics using Kie AI."
+parameters:
+  - name: prompt
+    type: string
+    required: true
+    label:
+      en_US: Prompt or Lyrics
+      zh_Hans: 音乐描述或自定义歌词
+    human_description:
+      en_US: "Topic/mood description (standard mode) or full song lyrics (when Custom Lyrics Mode is enabled)."
+      zh_Hans: "普通模式下填写歌曲主题/风格描述；开启自定义歌词模式时填写完整歌词。"
+    llm_description: "Song description or custom lyrics."
+    form: llm
+  - name: model
+    type: select
+    required: true
+    default: "V5"
+    label:
+      en_US: Music Model Version
+      zh_Hans: 音乐模型版本
+    human_description:
+      en_US: "Kie AI ai-music-api generation model version."
+      zh_Hans: "选择 Kie AI 音乐模型版本。"
+    form: form
+    options:
+      - value: "V5"
+        label:
+          en_US: "V5"
+          zh_Hans: "V5"
+      - value: "V4_5PLUS"
+        label:
+          en_US: "V4.5 Plus"
+          zh_Hans: "V4.5 Plus"
+      - value: "V4_5"
+        label:
+          en_US: "V4.5"
+          zh_Hans: "V4.5"
+      - value: "V4"
+        label:
+          en_US: "V4"
+          zh_Hans: "V4"
+      - value: "V3_5"
+        label:
+          en_US: "V3.5"
+          zh_Hans: "V3.5"
+  - name: instrumental
+    type: boolean
+    required: false
+    default: false
+    label:
+      en_US: Instrumental Only
+      zh_Hans: 纯音乐（无人声）
+    human_description:
+      en_US: "Generate an instrumental track without vocals."
+      zh_Hans: "开启后生成无演唱人声的纯音乐。"
+    form: form
+  - name: custom_mode
+    type: boolean
+    required: false
+    default: false
+    label:
+      en_US: Custom Lyrics & Style Mode
+      zh_Hans: 自定义歌词与曲风模式
+    human_description:
+      en_US: "Treat Prompt as literal lyrics and apply optional Style & Title fields."
+      zh_Hans: "开启后将提示词作为自定义歌词，并应用曲风与标题参数。"
+    form: form
+  - name: style
+    type: string
+    required: false
+    label:
+      en_US: Musical Style / Genre (Custom Mode)
+      zh_Hans: 曲风标签（自定义模式可选）
+    human_description:
+      en_US: "Genre, tempo, and instrumentation tags (e.g. 'synthwave, 118 bpm, warm analog bass')."
+      zh_Hans: "曲风、节奏与配器标签（如 synthwave, acoustic folk）。"
+    form: llm
+  - name: title
+    type: string
+    required: false
+    label:
+      en_US: Track Title (Custom Mode)
+      zh_Hans: 歌曲标题（自定义模式可选）
+    human_description:
+      en_US: "Optional song title used in Custom Mode."
+      zh_Hans: "可选歌曲标题。"
+    form: llm
+extra:
+  python:
+    source: tools/kie_music.py

@@ -1,0 +1,119 @@
+identity:
+  name: "kie_video"
+  author: "langgenius"
+  label:
+    en_US: "Kie AI Video Generation"
+    zh_Hans: "Kie AI 视频生成"
+description:
+  human:
+    en_US: "Generate text-to-video or image-to-video clips via Kie AI."
+    zh_Hans: "通过 Kie AI 生成文生视频或图生视频片段。"
+  llm: "Generate a video clip from a text prompt (and optional start-frame image URL) using Kie AI."
+parameters:
+  - name: prompt
+    type: string
+    required: true
+    label:
+      en_US: Prompt
+      zh_Hans: 提示词
+    human_description:
+      en_US: "Scene, subject, and motion description for video generation."
+      zh_Hans: "视频画面主体、镜头与运动描述。"
+    llm_description: "Detailed scene and motion prompt for video generation."
+    form: llm
+  - name: model
+    type: select
+    required: true
+    default: "veo3_fast"
+    label:
+      en_US: Model
+      zh_Hans: 模型
+    human_description:
+      en_US: "Select a preset Kie AI video model or override with Custom Model ID."
+      zh_Hans: "选择预设视频模型，或在下方填写自定义模型 ID。"
+    form: form
+    options:
+      - value: "veo3_fast"
+        label:
+          en_US: "Google Veo 3.1 Fast"
+          zh_Hans: "Google Veo 3.1 Fast"
+      - value: "kling-2.6/text-to-video"
+        label:
+          en_US: "Kling 2.6 (Text-to-Video)"
+          zh_Hans: "Kling 2.6（文生视频）"
+      - value: "kling-2.6/image-to-video"
+        label:
+          en_US: "Kling 2.6 (Image-to-Video)"
+          zh_Hans: "Kling 2.6（图生视频）"
+      - value: "wan/2-6-text-to-video"
+        label:
+          en_US: "Wan 2.6 (Text-to-Video)"
+          zh_Hans: "Wan 2.6（文生视频）"
+  - name: custom_model
+    type: string
+    required: false
+    label:
+      en_US: Custom Model ID (Optional)
+      zh_Hans: 自定义模型 ID（可选）
+    human_description:
+      en_US: "Optional exact video model slug from https://kie.ai/market."
+      zh_Hans: "可选：填写 https://kie.ai/market 上的精确视频模型 ID。"
+    form: form
+  - name: image_url
+    type: string
+    required: false
+    label:
+      en_US: Start Frame / Reference Image URL (Optional)
+      zh_Hans: 首帧 / 参考图 URL（可选）
+    human_description:
+      en_US: "Optional public HTTPS image URL for image-to-video generation."
+      zh_Hans: "可选：用于图生视频的首帧图片 URL。"
+    form: llm
+  - name: aspect_ratio
+    type: select
+    required: false
+    default: "16:9"
+    label:
+      en_US: Aspect Ratio
+      zh_Hans: 画面比例
+    human_description:
+      en_US: "Output video aspect ratio."
+      zh_Hans: "输出视频宽高比。"
+    form: form
+    options:
+      - value: "16:9"
+        label:
+          en_US: "16:9 (Landscape)"
+          zh_Hans: "16:9（横屏）"
+      - value: "9:16"
+        label:
+          en_US: "9:16 (Vertical)"
+          zh_Hans: "9:16（竖屏）"
+      - value: "1:1"
+        label:
+          en_US: "1:1 (Square)"
+          zh_Hans: "1:1（方形）"
+  - name: wait_for_completion
+    type: boolean
+    required: false
+    default: true
+    label:
+      en_US: Wait for Completion
+      zh_Hans: 等待生成完成
+    human_description:
+      en_US: "Poll until the MP4 finishes rendering. Disable to return taskId immediately (useful with Callback URL)."
+      zh_Hans: "开启则轮询直到返回 MP4 视频；关闭则立即返回 taskId（适合配合回调 URL 异步处理）。"
+    form: form
+  - name: callback_url
+    type: string
+    required: false
+    label:
+      en_US: Webhook Callback URL (Optional)
+      zh_Hans: Webhook 回调 URL（可选）
+    human_description:
+      en_US: "Optional HTTPS webhook notified by Kie AI when the task completes."
+      zh_Hans: "可选：任务完成后由 Kie AI 主动推送结果的 HTTPS 回调地址。"
+    form: form
+extra:
+  python:
+    source: tools/kie_video.py

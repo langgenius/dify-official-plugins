@@ -1,0 +1,106 @@
+identity:
+  name: "kie_image"
+  author: "langgenius"
+  label:
+    en_US: "Kie AI Image Generation"
+    zh_Hans: "Kie AI 图像生成"
+description:
+  human:
+    en_US: "Generate or reference-edit images via Kie AI unified task models."
+    zh_Hans: "通过 Kie AI 统一任务接口生成或编辑图像。"
+  llm: "Generate an image from a text prompt (and optional reference image URL) using Kie AI."
+parameters:
+  - name: prompt
+    type: string
+    required: true
+    label:
+      en_US: Prompt
+      zh_Hans: 提示词
+    human_description:
+      en_US: "Text prompt describing the image to generate."
+      zh_Hans: "描述要生成图像的文本提示词。"
+    llm_description: "Detailed visual prompt for image generation."
+    form: llm
+  - name: model
+    type: select
+    required: true
+    default: "z-image"
+    label:
+      en_US: Model
+      zh_Hans: 模型
+    human_description:
+      en_US: "Select a preset Kie AI image model or override with Custom Model ID below."
+      zh_Hans: "选择预设图像模型，或在下方填写自定义模型 ID。"
+    form: form
+    options:
+      - value: "z-image"
+        label:
+          en_US: "Z-Image (Fast bilingual text rendering)"
+          zh_Hans: "Z-Image（中英文文字渲染）"
+      - value: "google/imagen4"
+        label:
+          en_US: "Google Imagen 4"
+          zh_Hans: "Google Imagen 4"
+      - value: "seedream/5.0-lite-text-to-image"
+        label:
+          en_US: "Seedream 5.0 Lite (Text-to-Image)"
+          zh_Hans: "Seedream 5.0 Lite（文生图）"
+      - value: "flux-2/pro-text-to-image"
+        label:
+          en_US: "Flux 2 Pro (Text-to-Image)"
+          zh_Hans: "Flux 2 Pro（文生图）"
+  - name: custom_model
+    type: string
+    required: false
+    label:
+      en_US: Custom Model ID (Optional)
+      zh_Hans: 自定义模型 ID（可选）
+    human_description:
+      en_US: "Optional exact model slug from https://kie.ai/market (overrides the dropdown)."
+      zh_Hans: "可选：填写 https://kie.ai/market 上的精确模型 ID（优先于下拉选项）。"
+    form: form
+  - name: aspect_ratio
+    type: select
+    required: false
+    default: "1:1"
+    label:
+      en_US: Aspect Ratio
+      zh_Hans: 画面比例
+    human_description:
+      en_US: "Target image aspect ratio."
+      zh_Hans: "输出图像宽高比。"
+    form: form
+    options:
+      - value: "1:1"
+        label:
+          en_US: "1:1 (Square)"
+          zh_Hans: "1:1（方形）"
+      - value: "16:9"
+        label:
+          en_US: "16:9 (Landscape)"
+          zh_Hans: "16:9（横屏）"
+      - value: "9:16"
+        label:
+          en_US: "9:16 (Portrait)"
+          zh_Hans: "9:16（竖屏）"
+      - value: "4:3"
+        label:
+          en_US: "4:3"
+          zh_Hans: "4:3"
+      - value: "3:4"
+        label:
+          en_US: "3:4"
+          zh_Hans: "3:4"
+  - name: image_url
+    type: string
+    required: false
+    label:
+      en_US: Reference Image URL (Optional)
+      zh_Hans: 参考图片 URL（可选）
+    human_description:
+      en_US: "Optional public HTTPS image URL for image-to-image models."
+      zh_Hans: "可选：用于图生图模型的公开图片 URL。"
+    form: llm
+extra:
+  python:
+    source: tools/kie_image.py

@@ -1,0 +1,25 @@
+[project]
+name = "kie"
+version = "0.0.1"
+description = "Kie AI multimodal image, video, and music generation plugin for Dify"
+readme = "README.md"
+authors = [
+    { name = "Kie AI", email = "172752364+kie-ai-dev@users.noreply.github.com" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "dify_plugin>=0.10.2,<0.11.0",
+    "requests>=2.32.3",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0.0",
+]
+
+[build-system]
+requires = ["hatchling>=1.27,<2"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+only-include = ["main.py", "manifest.yaml", "_assets", "provider", "tools"]
