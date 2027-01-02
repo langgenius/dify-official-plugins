@@ -3,6 +3,7 @@ from io import BytesIO
 import pytest
 import xlwt
 from docx import Document as WordDocument
+from docx.oxml import OxmlElement
 from dify_plugin.invocations.file import UploadFileResponse
 from openpyxl import Workbook
 from openpyxl.worksheet.hyperlink import Hyperlink
@@ -246,6 +247,33 @@ def test_docx_extractor_handles_text_and_escaped_tables():
     assert "Hello DOCX" in result.md_content
     assert "a\\|b" in result.md_content
     assert result.documents[0].metadata == {"source": "report.docx"}
+
+
+def test_docx_body_content_control_blocks_keep_order():
+    document = WordDocument()
+    document.add_paragraph("before")
+    paragraph = document.add_paragraph("inside")
+    table = document.add_table(rows=1, cols=1)
+    table.cell(0, 0).text = "table value"
+    control = OxmlElement("w:sdt")
+    properties = OxmlElement("w:sdtPr")
+    properties.append(OxmlElement("w:alias"))
+    display = OxmlElement("w:sdtContent")
+    paragraph._p.addprevious(control)
+    control.append(properties)
+    control.append(display)
+    display.append(paragraph._p)
+    nested = OxmlElement("w:sdt")
+    nested_display = OxmlElement("w:sdtContent")
+    display.append(nested)
+    nested.append(nested_display)
+    nested_display.append(table._element)
+    document.add_paragraph("after")
+
+    result = WordExtractor(_context(_save_workbook(document), "report.docx", ".docx")).extract()
+
+    assert result.md_content == "before\ninside\n| table value |\n| --- |\n\nafter"
+    assert result.documents[0].page_content == result.md_content
 
 
 def test_docx_embedded_image_failure_does_not_discard_text():

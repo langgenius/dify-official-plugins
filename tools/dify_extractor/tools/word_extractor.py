@@ -6,6 +6,8 @@ from io import BytesIO
 
 from docx import Document as DocxDocument
 from docx.oxml.ns import qn
+from docx.table import Table
+from docx.text.paragraph import Paragraph
 from docx.text.run import Run
 
 from tools.document import Document, ExtractorResult
@@ -285,18 +287,19 @@ class WordExtractor(BaseExtractor):
                     process_hyperlink(child, paragraph_content)
             return "".join(paragraph_content).strip() if paragraph_content else ""
 
-        paragraphs = doc.paragraphs.copy()
-        tables = doc.tables.copy()
-        for element in doc.element.body:
-            if hasattr(element, "tag"):
-                if isinstance(element.tag, str) and element.tag.endswith("p"):  # paragraph
-                    para = paragraphs.pop(0)
-                    parsed_paragraph = parse_paragraph(para)
-                    if parsed_paragraph.strip():
-                        content.append(parsed_paragraph)
-                    else:
-                        content.append("\n")
-                elif isinstance(element.tag, str) and element.tag.endswith("tbl"):  # table
-                    table = tables.pop(0)
-                    content.append(self._table_to_markdown(table, image_map))
+        def body_blocks(container):
+            for element in container:
+                if element.tag in (qn("w:p"), qn("w:tbl")):
+                    yield element
+                elif element.tag == qn("w:sdt"):
+                    display = element.find(qn("w:sdtContent"))
+                    if display is not None:
+                        yield from body_blocks(display)
+
+        for element in body_blocks(doc.element.body):
+            if element.tag == qn("w:p"):
+                parsed_paragraph = parse_paragraph(Paragraph(element, doc._body))
+                content.append(parsed_paragraph if parsed_paragraph.strip() else "\n")
+            else:
+                content.append(self._table_to_markdown(Table(element, doc._body), image_map))
         return "\n".join(content).strip(), img_list
