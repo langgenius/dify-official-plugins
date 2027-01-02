@@ -122,12 +122,41 @@ parameters:
         value: high
     required: false
     type: select
+  - default: auto
+    form: form
+    human_description:
+      en_US: Background type. Transparent output requires PNG.
+      pt_BR: Tipo de fundo. A saída transparente requer PNG.
+      zh_Hans: 背景类型。透明输出需要 PNG。
+    label:
+      en_US: Background
+      pt_BR: Fundo
+      zh_Hans: 背景
+    name: background
+    options:
+      - label:
+          en_US: Auto
+          pt_BR: Automático
+          zh_Hans: 自动
+        value: auto
+      - label:
+          en_US: Opaque
+          pt_BR: Opaco
+          zh_Hans: 不透明
+        value: opaque
+      - label:
+          en_US: Transparent
+          pt_BR: Transparente
+          zh_Hans: 透明
+        value: transparent
+    required: false
+    type: select
   - default: png
     form: form
     human_description:
-      en_US: Select the output image format.
-      pt_BR: Selecione o formato da imagem de saída.
-      zh_Hans: 选择输出图像格式。
+      en_US: Select the output image format. Use PNG for a transparent background.
+      pt_BR: Selecione o formato da imagem de saída. Use PNG para fundo transparente.
+      zh_Hans: 选择输出图像格式。透明背景请使用 PNG。
     label:
       en_US: Output Format
       pt_BR: Formato de Saída

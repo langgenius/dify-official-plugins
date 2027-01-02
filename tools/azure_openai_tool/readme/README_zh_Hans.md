@@ -42,6 +42,8 @@ Azure OpenAI 提供了 GPT-image 系列模型，可根据文本和图像输入�
 
 Chatflow 和 Workflow 都支持添加已安装的 Azure OpenAI 图像工具节点，例如 `Azure OpenAI Image Generate` 和 `Azure OpenAI Image Edit`。添加节点后，你需要为必要输入项（如 “Prompt”）填写引用用户输入或前序节点输出的变量。最后，在 “End” 节点或后续节点中引用该工具输出的图像变量即可。如果你的部署支持自定义 GPT-image 尺寸，请先将“图像大小”设置为“自定义”，再填写 `custom_size`，例如 `1024x1024`。
 
+如需透明 PNG，请将 **Background** 设为 `transparent`，并将 **Output Format** 设为 `png`。JPEG 无法保存透明通道，因此工具会拒绝 `transparent` 与 JPEG 的组合。提示词应要求主体独立、背景完全透明；棋盘格图案不是透明效果。Dify 对话预览使用实心底色，请下载文件后用支持查看透明通道的编辑器确认。
+
 #### Agent 应用
 
 在 Agent 应用设置中添加所需的 Azure OpenAI 图像工具。随后，在对话框中输入相应提示词（例如图像生成描述，或图像加编辑指令）来调用对应工具。如果你的 provider 配置指向 `gpt-image-2` 部署，仍然可以继续使用同一套工具；当你需要预设尺寸之外的分辨率时，请先将“图像大小”设置为“自定义”，再填写 `custom_size`。Azure 官方文档将 variation 风格的能力归入图像编辑与 inpainting 工作流中，因此该插件提供的是生成与编辑工具，而不是单独的 variation endpoint 工具。

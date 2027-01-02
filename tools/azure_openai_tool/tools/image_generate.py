@@ -61,6 +61,16 @@ class ImageGenerateTool(Tool):
         if output_format == "jpeg":
             generation_args["output_compression"] = tool_parameters.get("output_compression", 100)
 
+        background = tool_parameters.get("background", "auto")
+        if background not in {"auto", "opaque", "transparent"}:
+            yield self.create_text_message("Invalid background. Choose auto, opaque, or transparent.")
+            return
+        if background == "transparent" and output_format != "png":
+            yield self.create_text_message("Transparent background requires png output format.")
+            return
+        if background != "auto":
+            generation_args["background"] = background
+
         # N (optional, defaults to 1)
         n_str = tool_parameters.get("n")
         n = 1  # Default to 1

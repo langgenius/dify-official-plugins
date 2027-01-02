@@ -55,7 +55,53 @@ def test_generate_routes_to_selected_azure_api(version, path):
     payload = json.loads(request.content)
     assert payload["model"] == "my-deployment"
     assert payload["output_format"] == "jpeg"
+    assert "background" not in payload
     assert result.type == ToolInvokeMessage.MessageType.BLOB
+
+
+def test_generate_sends_transparent_png():
+    requests = []
+
+    def capture(request):
+        requests.append(request)
+        return response(request)
+
+    with (
+        httpx2.Client(transport=httpx2.MockTransport(capture)) as transport,
+        patch("openai._base_client.SyncHttpxClientWrapper", return_value=transport),
+    ):
+        tool = ImageGenerateTool.from_credentials(CREDENTIALS)
+        (result,) = list(
+            tool.invoke(
+                {
+                    "prompt": "A ceramic mug, isolated on a transparent background",
+                    "background": "transparent",
+                    "output_format": "png",
+                }
+            )
+        )
+
+    (request,) = requests
+    payload = json.loads(request.content)
+    assert payload["background"] == "transparent"
+    assert payload["output_format"] == "png"
+    assert result.type == ToolInvokeMessage.MessageType.BLOB
+    assert result.meta["mime_type"] == "image/png"
+
+
+def test_generate_rejects_transparent_jpeg():
+    tool = ImageGenerateTool.from_credentials(CREDENTIALS)
+    (result,) = list(
+        tool.invoke(
+            {
+                "prompt": "A ceramic mug",
+                "background": "transparent",
+                "output_format": "jpeg",
+            }
+        )
+    )
+    assert result.type == ToolInvokeMessage.MessageType.TEXT
+    assert "png" in result.message.text
 
 
 def test_edit_sends_deployment_in_v1_multipart_payload():
@@ -86,7 +132,48 @@ def test_edit_sends_deployment_in_v1_multipart_payload():
     assert request.url.params["api-version"] == "preview"
     assert b'name="model"\r\n\r\nmy-deployment' in request.content
     assert b'name="image"; filename="image.png"' in request.content
+    assert b'name="output_format"\r\n\r\npng' in request.content
+    assert b'name="background"' not in request.content
     assert result.type == ToolInvokeMessage.MessageType.BLOB
+
+
+def test_edit_sends_transparent_png():
+    requests = []
+
+    def capture(request):
+        requests.append(request)
+        return response(request)
+
+    with (
+        httpx2.Client(transport=httpx2.MockTransport(capture)) as transport,
+        patch("openai._base_client.SyncHttpxClientWrapper", return_value=transport),
+        patch.object(
+            File, "blob", new_callable=lambda: property(lambda self: b"image")
+        ),
+    ):
+        image = File(
+            type="image",
+            filename="image.png",
+            mime_type="image/png",
+            url="https://example.com/image.png",
+        )
+        tool = ImageEditTool.from_credentials(CREDENTIALS)
+        (result,) = list(
+            tool.invoke(
+                {
+                    "prompt": "Isolate the product on a transparent background",
+                    "image": image,
+                    "background": "transparent",
+                    "output_format": "png",
+                }
+            )
+        )
+
+    (request,) = requests
+    assert b'name="background"\r\n\r\ntransparent' in request.content
+    assert b'name="output_format"\r\n\r\npng' in request.content
+    assert result.type == ToolInvokeMessage.MessageType.BLOB
+    assert result.meta["mime_type"] == "image/png"
 
 
 def test_credential_validation_propagates_error_messages():
