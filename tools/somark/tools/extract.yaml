@@ -8,8 +8,8 @@ identity:
 
 description:
   human:
-    en_US: Convert various document types—including PDFs, images, and more—into structured Markdown or JSON using the SoMark Document Parser.
-    zh_Hans: 使用 SoMark 文档解析将各种文档（如 PDF、图片等）转换为结构化的 Markdown 或 JSON 格式。
+    en_US: Parse PDF, images, Word and PPT into Markdown or JSON, with cross-page merging, image understanding, page rotation and word tracing. Works with the SoMark API, the OXR Free API or a private deployment.
+    zh_Hans: 将 PDF、图片、Word、PPT 解析为 Markdown 或 JSON，支持跨页拼接、图片理解、页面方向矫正、字符级回溯等。可选 SoMark API、OXR Free API 和私有化部署。
   llm: A precise and reliable tool that utilizes the SoMark Document Parser to convert various document formats (PDF, PNG, JPG, etc.) into clean, structured Markdown or JSON format, preserving the original layout and content hierarchy.
 
 parameters:
@@ -183,11 +183,11 @@ parameters:
     form: form
     label:
       en_US: 'Enable Inline Image'
-      zh_Hans: '返回文中图'
+      zh_Hans: '行内图片还原'
     human_description:
       en_US: 'Return images contained in text paragraphs.'
       zh_Hans: '返回文字段落中的图片。'
-    default: false
+    default: true
 
   - name: feature_config_enable_table_image
     type: boolean
@@ -195,7 +195,7 @@ parameters:
     form: form
     label:
       en_US: 'Enable Table Image'
-      zh_Hans: '返回表中图'
+      zh_Hans: '表中图片还原'
     human_description:
       en_US: 'Return images contained in table cells.'
       zh_Hans: '返回表格单元格内的图片。'
@@ -225,12 +225,36 @@ parameters:
       zh_Hans: '默认过滤了页眉页脚，如果使用页眉页脚可开启保留。'
     default: false
 
+  - name: feature_config_enable_page_rotate
+    type: boolean
+    required: false
+    form: form
+    label:
+      en_US: 'Enable Page Rotation'
+      zh_Hans: '页面方向矫正'
+    human_description:
+      en_US: 'Turn sideways or upside-down pages upright before parsing. For scans and photos. Coordinates still refer to the original page.'
+      zh_Hans: '解析前先把横置或倒置的页面转正，适合扫描件和拍照文件。返回的坐标仍以原页面为准。'
+    default: false
+
+  - name: feature_config_enable_word_tracing
+    type: boolean
+    required: false
+    form: form
+    label:
+      en_US: 'Enable Word Tracing'
+      zh_Hans: '字符级回溯'
+    human_description:
+      en_US: 'Add the coordinates of every character (chars) to json_str, for highlighting text in the original. Always returns JSON, several times larger; pass markdown, not json_str, to an LLM node.'
+      zh_Hans: '在 json_str 里返回每个字符的坐标（chars），用于在原文上定位和高亮。开启后总会输出 JSON，且体积增大数倍；接大模型节点时请用 markdown，不要用 json_str。'
+    default: false
+
 output_schema:
   type: object
   properties:
     json_str:
       type: string
-      description: 'The parsed content in JSON format'
+      description: 'The parsed content in JSON format. With word tracing on, text blocks carry the coordinates of their characters (chars)'
     markdown:
       type: string
       description: 'The parsed content in Markdown format'

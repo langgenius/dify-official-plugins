@@ -1,4 +1,4 @@
-version: 0.1.7
+version: 0.2.0
 created_at: '2026-01-30T03:17:37.000000000Z'
 type: plugin
 author: langgenius
@@ -7,8 +7,8 @@ label:
   en_US: SoMark
   zh_Hans: SoMark 
 description:
-  en_US: SoMark is a DocAI that can convert diverse documents—such as PDFs, images, and more—into structured Markdown or JSON. It is designed to work seamlessly across all scenarios.
-  zh_Hans: SoMark 是一款 DocAI 产品，能够将各种文档（如 PDF、图片等）转换为结构化的 Markdown 或 JSON 格式。它旨在无缝适用于所有场景。
+  en_US: Parse PDF, images, Word and PPT into Markdown or JSON, with cross-page merging, image understanding, page rotation and word tracing. Works with the SoMark API, the OXR Free API or a private deployment.
+  zh_Hans: 将 PDF、图片、Word、PPT 解析为 Markdown 或 JSON，支持跨页拼接、图片理解、页面方向矫正、字符级回溯等。可选 SoMark API、OXR Free API 和私有化部署。
 icon: icon.png
 resource:
   memory: 268435456
@@ -32,3 +32,5 @@ meta:
     language: python
     version: "3.12"
     entrypoint: main
+  minimum_dify_version: 1.7.1
+privacy: PRIVACY.md

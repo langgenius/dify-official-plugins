@@ -1,0 +1,82 @@
+identity:
+  name: get_usage
+  author: SoulCode
+  label:
+    en_US: SoMark Usage
+    zh_Hans: SoMark 用量查询
+  icon: icon.png
+
+description:
+  human:
+    en_US: Remaining pages of the SoMark account, and the pages each project used. Consumes no quota.
+    zh_Hans: 查询 SoMark 账户的剩余页数，以及各项目的已用页数。不消耗额度。
+  llm: >-
+    Remaining pages of the whole SoMark account, and the pages each project used (successful parses, by submission date).
+    The result names every project of the account, so call it only when the user asks about balance or usage.
+    Consumes no quota. project_id and the dates filter the used pages only, never the remaining pages.
+
+parameters:
+  - name: project_id
+    type: string
+    required: false
+    form: llm
+    label:
+      en_US: Project ID
+      zh_Hans: 项目 ID
+    human_description:
+      en_US: Limit the used pages to this project. Leave blank to list every project.
+      zh_Hans: 只统计这个项目的已用页数。留空则列出所有项目。
+    llm_description: Limit the used pages to this project. Omit to list every project.
+
+  - name: start_date
+    type: string
+    required: false
+    form: llm
+    label:
+      en_US: Start Date
+      zh_Hans: 开始日期
+    human_description:
+      en_US: 'YYYY-MM-DD. Leave blank to count all history.'
+      zh_Hans: 'YYYY-MM-DD。留空则统计全部历史。'
+    llm_description: 'YYYY-MM-DD. Omit to count all history.'
+
+  - name: end_date
+    type: string
+    required: false
+    form: llm
+    label:
+      en_US: End Date
+      zh_Hans: 结束日期
+    human_description:
+      en_US: 'YYYY-MM-DD. Leave blank to count through today.'
+      zh_Hans: 'YYYY-MM-DD。留空则统计到今天。'
+    llm_description: 'YYYY-MM-DD. Omit to count through today.'
+
+output_schema:
+  type: object
+  properties:
+    remaining_paid_pages:
+      type: number
+      description: 'Paid pages remaining on the account'
+    remaining_free_pages_today:
+      type: number
+      description: 'Free pages remaining today'
+    remaining_free_pages_this_month:
+      type: number
+      description: 'Free pages remaining this month'
+    daily_free_limit:
+      type: number
+      description: 'Free pages per day (only when the service reports it)'
+    monthly_free_limit:
+      type: number
+      description: 'Free pages per month (only when the service reports it)'
+    dashboard_url:
+      type: string
+      description: 'Link to the SoMark workbench, to top up'
+    usage:
+      type: object
+      description: 'Pages used in the date range: range, total_pages and projects (project_id, project_name, total_pages)'
+
+extra:
+  python:
+    source: tools/get_usage.py
