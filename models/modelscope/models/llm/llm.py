@@ -1,5 +1,6 @@
 from collections.abc import Generator, Mapping
 from typing import Optional, Union, cast
+from urllib.parse import urlsplit
 
 import requests
 from openai import (
@@ -38,6 +39,8 @@ from dify_plugin.errors.model import (
     InvokeServerUnavailableError,
 )
 from dify_plugin.interfaces.model.large_language_model import LargeLanguageModel
+
+DEFAULT_BASE_URL = "https://api-inference.modelscope.cn/v1"
 
 
 class ModelScopeLargeLanguageModel(LargeLanguageModel):
@@ -209,10 +212,23 @@ class ModelScopeLargeLanguageModel(LargeLanguageModel):
         client_kwargs = {
             "timeout": Timeout(315.0, read=300.0, write=10.0, connect=5.0),
             "api_key": credentials.get('api_key', 'ollama'),
-            "base_url": credentials.get('base_url', 'https://api-inference.modelscope.cn/v1'),
+            "base_url": self._get_base_url(credentials),
         }
 
         return client_kwargs
+
+    @staticmethod
+    def _get_base_url(credentials: dict) -> str:
+        # The provider form saves the API Base URL as endpoint_url. Earlier versions ignored it,
+        # so a saved address may lack https:// or /v1, or be the full chat completions URL.
+        base_url = (credentials.get("endpoint_url") or "").strip().rstrip("/")
+        if not base_url:
+            return DEFAULT_BASE_URL
+        if "://" not in base_url:
+            base_url = f"https://{base_url}"
+        if not urlsplit(base_url).path:
+            base_url += "/v1"
+        return base_url.removesuffix("/chat/completions")
 
     def _handle_chat_generate_stream_response(
         self,
