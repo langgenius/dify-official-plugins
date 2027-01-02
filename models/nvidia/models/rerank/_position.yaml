@@ -1,1 +1,3 @@
-- nv-rerank-qa-mistral-4b
+- nvidia/llama-3.2-nv-rerankqa-1b-v2
+- nvidia/llama-nemotron-rerank-1b-v2
+- nv-rerank-qa-mistral-4b:1

@@ -1,0 +1,4 @@
+model: nvidia/llama-3.2-nv-rerankqa-1b-v2
+model_type: rerank
+model_properties:
+  context_size: 512

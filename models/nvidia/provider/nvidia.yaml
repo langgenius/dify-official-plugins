@@ -1,6 +1,7 @@
 background: '#FFFFFF'
 configurate_methods:
   - predefined-model
+  - customizable-model
 description:
   en_US: API Catalog
   zh_Hans: API Catalog
@@ -27,6 +28,87 @@ icon_small_dark:
   en_US: icon-dark.svg
 label:
   en_US: API Catalog
+model_credential_schema:
+  credential_form_schemas:
+    - label:
+        en_US: API Base URL
+      placeholder:
+        en_US: Leave empty to auto-detect (NVIDIA Build default https://integrate.api.nvidia.com/v1; partner embedding/rerank models route to their own endpoints)
+      required: false
+      type: text-input
+      variable: endpoint_url
+      show_on:
+        - value: llm
+          variable: __model_type
+        - value: text-embedding
+          variable: __model_type
+    - default: chat
+      label:
+        en_US: Completion mode
+      options:
+        - label:
+            en_US: Completion
+          value: completion
+        - label:
+            en_US: Chat
+          value: chat
+      placeholder:
+        en_US: Select completion mode
+      required: false
+      show_on:
+        - value: llm
+          variable: __model_type
+      type: select
+      variable: mode
+    - label:
+        en_US: Model context size
+      placeholder:
+        en_US: Enter the model context size in tokens (leave empty for the catalog/default value)
+      required: false
+      type: text-input
+      variable: context_size
+      show_on:
+        - value: llm
+          variable: __model_type
+        - value: text-embedding
+          variable: __model_type
+    - default: '4096'
+      label:
+        en_US: Upper bound for max tokens
+      placeholder:
+        en_US: Upper bound for max tokens
+      required: false
+      show_on:
+        - value: llm
+          variable: __model_type
+      type: text-input
+      variable: max_tokens_to_sample
+    - default: https://ai.api.nvidia.com/v1
+      label:
+        en_US: Rerank API Base URL
+      placeholder:
+        en_US: Base URL of the rerank API (leave empty to auto-detect the per-model rerank endpoint)
+      required: false
+      show_on:
+        - value: rerank
+          variable: __model_type
+      type: text-input
+      variable: rerank_endpoint_url
+    - label:
+        en_US: Embeddings Endpoint URL
+      placeholder:
+        en_US: Full embeddings endpoint URL (leave empty to auto-detect from the model name)
+      required: false
+      show_on:
+        - value: text-embedding
+          variable: __model_type
+      type: text-input
+      variable: embedding_endpoint_url
+  model:
+    label:
+      en_US: Model Name
+    placeholder:
+      en_US: Enter full model name
 models:
   llm:
     position: models/llm/_position.yaml

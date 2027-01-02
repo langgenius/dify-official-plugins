@@ -35,3 +35,4 @@ parameter_rules:
     default: 0
     min: 0
     max: 2147483647
+deprecated: true

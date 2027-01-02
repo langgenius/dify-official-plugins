@@ -1,3 +1,15 @@
+- moonshotai/kimi-k3.1-pro
+- qwen/qwen4-35b-a3b
+- nvidia/nemotron-3-ultra-550b-a55b
+- nvidia/nemotron-3-nano-omni-30b-a3b-reasoning
+- z-ai/glm-5.3-flash
+- nvidia/nemotron-3.5-super-vl-120b-a12b
+- minimaxai/minimax-m3.1-flash
+- nvidia/nemotron-3.5-lightning-30b-a3b
+- nvidia/nemotron-3.5-bolt-e4b
+- poolside/laguna-xs-2.1
+- stepfun-ai/step-5-preview
+- thinkingmachines/inkling-2-mini
 - deepseek-ai/deepseek-r1
 - google/gemma-7b
 - google/codegemma-7b
