@@ -43,7 +43,8 @@ from dify_plugin.errors.model import InvokeBadRequestError
 from models.llm import llm
 
 MODEL = "claude-sonnet-5"
-CREDENTIALS = {"vertex_project_id": "test-project", "vertex_location": "us-east5"}
+# Sonnet 5 is online only on us/eu/global endpoints (us-east5 is batch-only).
+CREDENTIALS = {"vertex_project_id": "test-project", "vertex_location": "us"}
 TOOL = PromptMessageTool(
     name="get_weather",
     description="Get the weather",
@@ -81,6 +82,52 @@ def _mock_client(monkeypatch, final_message=None, events=()):
     return vertex, messages
 
 
+@pytest.mark.parametrize(
+    ("name", "label", "input", "output", "tools"),
+    [
+        # (name, label, input, output, declares tool features)
+        # Tool features are only declared where the thinking-history gap
+        # on tool turns is mitigated (thinking can be disabled):
+        # claude-opus-5 and claude-haiku-5-5. The always-on models
+        # (opus-5-5, opus-5-6, sonnet-5-6, fable-*) and claude-sonnet-5-5
+        # (rejects disabled thinking) keep the pre-existing feature set.
+        # Pricing is the US multi-region rate (the no-location default
+        # endpoint); Haiku 5.5 uses the >100K-input tier of that rate.
+        ("opus-5-6", "Claude Opus 5.6", "0.0044", "0.0220", False),
+        ("opus-5-5", "Claude Opus 5.5", "0.0044", "0.0220", False),
+        ("opus-5", "Claude Opus 5", "0.0055", "0.0275", True),
+        ("sonnet-5-6", "Claude Sonnet 5.6", "0.0022", "0.0110", False),
+        ("sonnet-5-5", "Claude Sonnet 5.5", "0.0022", "0.0110", False),
+        ("haiku-5-5", "Claude Haiku 5.5", "0.00055", "0.00275", True),
+        ("fable-5-2", "Claude Fable 5.2", "0.0088", "0.0440", False),
+        ("fable-5-1", "Claude Fable 5.1", "0.0110", "0.0550", False),
+        ("fable-5", "Claude Fable 5", "0.0110", "0.0550", False),
+    ],
+)
+def test_new_claude_models_catalog(name, label, input, output, tools):
+    # New Claude generations on Vertex AI: 1M-token context, 128K max output,
+    # US multi-region Partner Models pricing (input/output per 1K tokens).
+    path = Path(__file__).parents[1] / f"models/llm/anthropic.claude-{name}.yaml"
+    schema = yaml.safe_load(path.read_text())
+    assert schema["model"] == f"claude-{name}"
+    assert schema["label"]["en_US"] == label
+    assert schema["model_type"] == "llm"
+    expected_features = ["agent-thought", "vision"]
+    if tools:
+        expected_features += ["tool-call", "multi-tool-call", "stream-tool-call"]
+    expected_features.append("document")
+    assert schema["features"] == expected_features
+    assert schema["model_properties"]["context_size"] == 1000000
+    rules = {r["name"]: r for r in schema["parameter_rules"]}
+    assert rules["max_tokens"]["default"] == 4096
+    assert rules["max_tokens"]["max"] == 128000
+    assert not {"temperature", "top_p", "top_k"} & rules.keys()
+    assert schema["pricing"]["input"] == input
+    assert schema["pricing"]["output"] == output
+    assert schema["pricing"]["unit"] == "0.001"
+    assert schema["pricing"]["currency"] == "USD"
+
+
 @pytest.mark.parametrize("name", ["sonnet-5", "opus-4-7", "opus-4-8"])
 def test_no_sampling_parameter_rules(name):
     path = Path(__file__).parents[1] / f"models/llm/anthropic.claude-{name}.yaml"
@@ -107,9 +154,17 @@ def test_document_feature_declared(path):
 
 
 def test_missing_anthropic_location_falls_back(monkeypatch):
+    # Without vertex_anthropic_location, the general vertex_location is
+    # used (legacy models such as Opus 4.6 are online in us-east5).
     vertex, _ = _mock_client(monkeypatch, final_message=_message([TextBlock(type="text", text="hi")]))
     model = llm.VertexAiLargeLanguageModel([])
-    model._generate_anthropic(MODEL, CREDENTIALS, [UserPromptMessage(content="Hi")], {"max_tokens": 10}, stream=False)
+    model._generate_anthropic(
+        "claude-opus-4-6",
+        {"vertex_project_id": "test-project", "vertex_location": "us-east5"},
+        [UserPromptMessage(content="Hi")],
+        {"max_tokens": 10},
+        stream=False,
+    )
     assert vertex.call_args.kwargs["region"] == "us-east5"
 
 
@@ -243,10 +298,12 @@ def test_tool_round_trip_messages():
     assert kwargs["thinking"] == {"type": "disabled"}
 
 
-def test_thinking_left_default_without_tool_results():
+def test_thinking_disabled_from_first_tool_request():
+    # Thinking is disabled from the first request that carries tools so
+    # the mode stays stable across the whole tool loop.
     model = llm.VertexAiLargeLanguageModel([])
     kwargs = model._build_claude_request_kwargs(MODEL, [UserPromptMessage(content="Hi")], {"max_tokens": 10}, [TOOL])
-    assert "thinking" not in kwargs
+    assert kwargs["thinking"] == {"type": "disabled"}
 
 
 def _document(mime_type, data, filename="file"):
@@ -597,10 +654,19 @@ def test_plugin_bad_request_errors_stay_bad_requests():
     [
         ("claude-sonnet-5", True),
         ("claude-sonnet-5@20260101", True),
+        ("claude-opus-5", True),
+        ("claude-haiku-5-5", True),
         # Claude Sonnet 5.5 rejects disabled thinking, so the prefix must not match it.
         ("claude-sonnet-5-5", False),
         ("claude-opus-4-8", False),
         ("claude-sonnet-4-6", False),
+        # Adaptive thinking is always on for these, so disabling is not accepted.
+        ("claude-opus-5-5", False),
+        ("claude-opus-5-6", False),
+        ("claude-sonnet-5-6", False),
+        ("claude-fable-5", False),
+        ("claude-fable-5-1", False),
+        ("claude-fable-5-2", False),
     ],
 )
 def test_thinking_disabled_only_for_matching_models(model_name, thinking_disabled):
@@ -611,6 +677,27 @@ def test_thinking_disabled_only_for_matching_models(model_name, thinking_disable
         ToolPromptMessage(content="Sunny", tool_call_id="toolu_1", name="get_weather"),
     ]
     kwargs = model._build_claude_request_kwargs(model_name, prompt_messages, {"max_tokens": 10}, [TOOL])
+    assert ("thinking" in kwargs) is thinking_disabled
+
+
+@pytest.mark.parametrize(
+    ("model_name", "thinking_disabled"),
+    [
+        ("claude-sonnet-5", True),
+        ("claude-opus-5", True),
+        ("claude-haiku-5-5", True),
+        ("claude-opus-5-6", False),
+        ("claude-fable-5-2", False),
+    ],
+)
+def test_thinking_disabled_from_first_tool_capable_request(model_name, thinking_disabled):
+    # Thinking is disabled from the first request that carries tools, so
+    # the mode stays stable across the whole tool loop (no mid-loop
+    # thinking-type switch).
+    model = llm.VertexAiLargeLanguageModel([])
+    kwargs = model._build_claude_request_kwargs(
+        model_name, [UserPromptMessage(content="Weather?")], {"max_tokens": 10}, [TOOL]
+    )
     assert ("thinking" in kwargs) is thinking_disabled
 
 

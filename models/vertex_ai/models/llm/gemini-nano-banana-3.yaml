@@ -1,0 +1,87 @@
+# https://docs.cloud.google.com/gemini/platform/models/gemini/nano-banana-3
+# Note: 8K output is documented for Nano Banana 3 but not exposed here yet —
+# the google-genai SDK ImageSize enum has no 8K value in the locked version.
+model: gemini-nano-banana-3
+label:
+  en_US: Nano Banana 3
+model_type: llm
+features:
+  - vision
+  - document
+  - video
+model_properties:
+  mode: chat
+  context_size: 131072
+parameter_rules:
+  - name: aspect_ratio
+    type: string
+    required: true
+    default: "Auto"
+    options:
+      - "Auto"
+      - "1:1"
+      - "9:16"
+      - "16:9"
+      - "3:4"
+      - "4:3"
+      - "3:2"
+      - "2:3"
+      - "5:4"
+      - "4:5"
+      - "21:9"
+      - "1:4"
+      - "4:1"
+      - "1:8"
+      - "8:1"
+    label:
+      en_US: Aspect ratio
+      zh_Hans: 宽高比
+    help:
+      en_US: Aspect ratio of the generated images.
+      zh_Hans: 生成图片的宽高比。
+  - name: resolution
+    type: string
+    required: true
+    default: "1K"
+    options:
+      - "1K"
+      - "2K"
+      - "4K"
+    label:
+      en_US: Resolution
+      zh_Hans: 分辨率
+    help:
+      en_US: Resolution of the generated images. Defaults to 1K.
+      zh_Hans: 生成图片的分辨率。默认为 1K。
+  - name: grounding
+    type: boolean
+    required: true
+    default: false
+    label:
+      en_US: Grounding
+      zh_Hans: 事实核查
+      ja_JP: 事実チェック
+    help:
+      en_US: Use Google Search
+      zh_Hans: 使用 Google 搜索
+      ja_JP: 事実チェック
+  - name: max_output_tokens
+    type: int
+    required: true
+    default: 32768
+    min: 1
+    max: 65536
+    label:
+        en_US: Output length
+        zh_Hans: 输出长度
+    help:
+      en_US: Maximum output tokens, including thinking.
+      zh_Hans: 输出上限，包含思考 token。
+# https://cloud.google.com/model-garden/pricing (Nano Banana, Standard, global)
+# Text output is $7.50 per 1,000,000 tokens; image output is $30 per 1,000,000 tokens.
+# Output is priced at the image rate (image models emit mostly image tokens).
+pricing:
+  input: '1.50'
+  output: '30.0'
+  unit: '0.000001'
+  currency: USD

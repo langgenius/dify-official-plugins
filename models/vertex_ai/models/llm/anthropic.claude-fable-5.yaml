@@ -1,0 +1,28 @@
+model: claude-fable-5
+label:
+  en_US: Claude Fable 5
+model_type: llm
+features:
+  - agent-thought
+  - vision
+  - document
+model_properties:
+  mode: chat
+  context_size: 1000000
+parameter_rules:
+  - name: max_tokens
+    use_template: max_tokens
+    required: true
+    type: int
+    default: 4096
+    min: 1
+    max: 128000
+    help:
+      zh_Hans: 停止前生成的最大令牌数。请注意，Anthropic Claude 模型可能会在达到 max_tokens 的值之前停止生成令牌。不同的 Anthropic Claude 模型对此参数具有不同的最大值。
+      en_US: The maximum number of tokens to generate before stopping. Note that Anthropic Claude models might stop generating tokens before reaching the value of max_tokens. Different Anthropic Claude models have different maximum values for this parameter.
+# US multi-region rates (the no-location default endpoint).
+pricing:
+  input: '0.0110'
+  output: '0.0550'
+  unit: '0.001'
+  currency: USD
