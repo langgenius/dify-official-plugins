@@ -5,6 +5,7 @@ import re
 from io import BytesIO
 
 from docx import Document as DocxDocument
+from docx.opc.constants import RELATIONSHIP_TYPE
 from docx.oxml.ns import qn
 from docx.text.run import Run
 
@@ -33,7 +34,7 @@ class WordExtractor(BaseExtractor):
             return image_map, img_list
 
         for relationship_id, relationship in doc.part.rels.items():
-            if "image" not in relationship.target_ref:
+            if relationship.reltype != RELATIONSHIP_TYPE.IMAGE:
                 continue
             if relationship.is_external:
                 asset = image_service.download_and_upload(relationship.target_ref)
@@ -93,27 +94,25 @@ class WordExtractor(BaseExtractor):
 
     def _parse_cell_paragraph(self, paragraph, image_map):
         paragraph_content = []
-        for run in paragraph.runs:
-            if run.element.xpath(".//a:blip"):
-                for blip in run.element.xpath(".//a:blip"):
-                    image_id = blip.get(
-                        "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}embed"
-                    )
-                    if not image_id:
-                        continue
-
-                    if image_id in paragraph.part.rels:
+        runs = (
+            run
+            for item in paragraph.iter_inner_content()
+            for run in ([item] if isinstance(item, Run) else item.runs)
+        )
+        text_tags = {qn(f"w:{tag}") for tag in ("t", "tab", "ptab", "br", "cr", "noBreakHyphen")}
+        for run in runs:
+            for item in run.element:
+                if item.tag in text_tags:
+                    paragraph_content.append(str(item))
+                else:
+                    for blip in item.iter(qn("a:blip")):
+                        image_id = blip.get(qn("r:embed"))
+                        if not image_id or image_id not in paragraph.part.rels:
+                            continue
                         rel = paragraph.part.rels[image_id]
-                        if rel.is_external:
-                            if image_id in image_map:
-                                paragraph_content.append(image_map[image_id])
-                        else:
-                            image_part = rel.target_part
-                            if image_part in image_map:
-                                image_link = image_map[image_part]
-                                paragraph_content.append(image_link)
-            else:
-                paragraph_content.append(run.text)
+                        key = image_id if rel.is_external else rel.target_part
+                        if key in image_map:
+                            paragraph_content.append(image_map[key])
         return "".join(paragraph_content).strip()
 
     def parse_docx(self, file_bytes):

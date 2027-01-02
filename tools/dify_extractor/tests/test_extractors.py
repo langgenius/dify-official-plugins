@@ -1,9 +1,14 @@
+from copy import deepcopy
 from io import BytesIO
 
 import pytest
 import xlwt
 from docx import Document as WordDocument
+from docx.opc.constants import RELATIONSHIP_TYPE
+from docx.oxml import OxmlElement
+from docx.oxml.ns import qn
 from dify_plugin.invocations.file import UploadFileResponse
+from lxml import etree
 from openpyxl import Workbook
 from openpyxl.worksheet.hyperlink import Hyperlink
 from PIL import Image
@@ -246,6 +251,84 @@ def test_docx_extractor_handles_text_and_escaped_tables():
     assert "Hello DOCX" in result.md_content
     assert "a\\|b" in result.md_content
     assert result.documents[0].metadata == {"source": "report.docx"}
+
+
+def test_docx_table_preserves_internal_hyperlink_text_in_order(tmp_path):
+    uploaded = UploadFileResponse(
+        id="image-1", name="image.png", size=1, extension="png", mime_type="image/png"
+    )
+
+    class ImageService:
+        def upload_embedded(self, *_args, **_kwargs):
+            return ImageAsset(file=uploaded, markdown="![image](uploaded)")
+
+    document = WordDocument()
+    body = document.add_paragraph("Before ")
+    table = document.add_table(rows=1, cols=1)
+    paragraph = table.cell(0, 0).paragraphs[0]
+    paragraph.add_run("Before ")
+    hyperlink = OxmlElement("w:hyperlink")
+    hyperlink.set(qn("w:anchor"), "section")
+    image = BytesIO()
+    Image.new("RGB", (1, 1), "white").save(image, format="PNG")
+    image.seek(0)
+    linked_run = paragraph.add_run("linked")
+    linked_run.add_picture(image)
+    image.seek(0)
+    linked_run.add_picture(image)
+    drawing = linked_run._r[-1]
+    mc = "http://schemas.openxmlformats.org/markup-compatibility/2006"
+    alternate = etree.Element(f"{{{mc}}}AlternateContent")
+    choice = etree.SubElement(alternate, f"{{{mc}}}Choice")
+    choice.set("Requires", "w")
+    choice.append(drawing)
+    linked_run._r.append(alternate)
+    hyperlink.append(linked_run._r)
+    run = OxmlElement("w:r")
+    node = OxmlElement("w:t")
+    node.text = "|text"
+    run.append(node)
+    hyperlink.append(run)
+    paragraph._p.append(hyperlink)
+    paragraph.add_run(" after")
+    body._p.append(deepcopy(hyperlink))
+    body.add_run(" after")
+    path = tmp_path / "internal-link.docx"
+    document.save(path)
+
+    result = WordExtractor(
+        _context(path.read_bytes(), path.name, ".docx", image_service=ImageService())
+    ).extract()
+
+    assert r"Before linked![image](uploaded)![image](uploaded)\|text after" in result.md_content
+    assert "Before linked|text after" in result.md_content
+    assert result.documents[0].page_content == result.md_content
+    assert result.img_list == [uploaded]
+
+
+def test_docx_does_not_download_hyperlink_destinations():
+    class ImageService:
+        def download_and_upload(self, url):
+            raise AssertionError(f"Downloaded hyperlink destination: {url}")
+
+    document = WordDocument()
+    paragraph = document.add_table(rows=1, cols=1).cell(0, 0).paragraphs[0]
+    hyperlink = OxmlElement("w:hyperlink")
+    hyperlink.set(
+        qn("r:id"),
+        document.part.relate_to("https://example.com/image", RELATIONSHIP_TYPE.HYPERLINK, True),
+    )
+    run = OxmlElement("w:r")
+    node = OxmlElement("w:t")
+    node.text = "link"
+    run.append(node)
+    hyperlink.append(run)
+    paragraph._p.append(hyperlink)
+
+    result = WordExtractor(
+        _context(_save_workbook(document), "link.docx", ".docx", image_service=ImageService())
+    ).extract()
+    assert "link" in result.md_content
 
 
 def test_docx_embedded_image_failure_does_not_discard_text():
