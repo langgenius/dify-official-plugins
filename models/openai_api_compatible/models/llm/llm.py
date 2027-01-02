@@ -45,6 +45,8 @@ from dify_plugin.interfaces.model.openai_compatible.llm import OAICompatLargeLan
 
 from openai import APIConnectionError, APIError, OpenAI
 
+from models.llm.thinking import ThinkFilter
+
 DIFY_APP_ID_HEADER = "x-dify-app-id"
 DIFY_USER_ID_HEADER = "x-dify-user-id"
 
@@ -63,12 +65,15 @@ def _current_app_id() -> Optional[str]:
 
 
 class OpenAILargeLanguageModel(OAICompatLargeLanguageModel):
+    # The SDK counts wrapped text for fallback usage. Keep the current delta's
+    # original answer separately so reasoning fields never enter the inline parser.
+    _unwrapped_content: str | None = None
+
     # Pre-compiled regex for better performance
     _THINK_PATTERN = re.compile(r"<think>.*?</think>\s*", re.DOTALL)
     _PREFILLED_THINK_END = re.compile(r"(?:^|\n)[ \t]*</think>[ \t]*(?:\r?\n|$)")
     # A Markdown fence opens a code block with three or more backticks or tildes on its own line.
-    _FENCE_PATTERN = re.compile(r"(?:^|\n)[ \t]*(`{3,}|~{3,})")
-    _THINK_END = re.compile(r"</think>")
+    _FENCE_PATTERN = re.compile(r"(?:^|\n)[ \t]*(`{3,}|~{3,})([ \t]*\r?(?=\n|$))?")
     # Models that require max_completion_tokens (OpenAI Responses API family)
     # Dotted provider/geo prefixes are allowed because Amazon Bedrock's
     # OpenAI-compatible endpoints take IDs like openai.gpt-6-sol / us.openai.gpt-6-sol.
@@ -87,6 +92,7 @@ class OpenAILargeLanguageModel(OAICompatLargeLanguageModel):
         # Prefer the new key when present, otherwise fall back to legacy
         reasoning_piece = delta.get("reasoning") or delta.get("reasoning_content") or ""
         content_piece = delta.get("content") or ""
+        self._unwrapped_content = content_piece if is_reasoning or reasoning_piece else None
         output = ""
         if len(reasoning_piece) > 0:
             if not is_reasoning:
@@ -111,13 +117,13 @@ class OpenAILargeLanguageModel(OAICompatLargeLanguageModel):
 
         return output, is_reasoning
 
-    @staticmethod
-    def _wrap_non_stream_reasoning_content(message: dict, content: str) -> str:
+    def _wrap_non_stream_reasoning_content(self, message: dict, content: str) -> str:
         reasoning_piece = message.get("reasoning") or message.get("reasoning_content")
         if not reasoning_piece:
             return content
         if content.startswith("<think>"):
             return content
+        self._unwrapped_content = content
         return f"<think>\n{reasoning_piece}\n</think>{content or ''}"
 
     # Timeout for validation requests: (connect_timeout, read_timeout) in seconds
@@ -859,6 +865,7 @@ class OpenAILargeLanguageModel(OAICompatLargeLanguageModel):
                 cache_control["ttl"] = "1h"
             model_parameters.setdefault("cache_control", cache_control)
 
+        self._unwrapped_content = None
         result = super()._invoke(
             model, credentials, prompt_messages, model_parameters, tools, stop, stream, user
         )
@@ -867,6 +874,8 @@ class OpenAILargeLanguageModel(OAICompatLargeLanguageModel):
         # output starts with reasoning and only contains the closing tag. This can happen
         # even when thinking is disabled here, because strict mode does not send the switch.
         if is_chat and not stream:
+            if enable_thinking_value is False and self._unwrapped_content is not None:
+                result.message.content = self._unwrapped_content
             result = self._restore_prefilled_think_tag(result)
 
         # Filter thinking content from responses if thinking mode is disabled
@@ -874,8 +883,7 @@ class OpenAILargeLanguageModel(OAICompatLargeLanguageModel):
         if enable_thinking_value is False:
             if stream:
                 return self._filter_thinking_stream(result)
-            else:
-                return self._filter_thinking_result(result)
+            return self._filter_thinking_result(result)
 
         # A stream must decide before the closing tag arrives, so only trust an explicit
         # switch: hybrid models may default to non-thinking when it is left unset.
@@ -903,22 +911,17 @@ class OpenAILargeLanguageModel(OAICompatLargeLanguageModel):
             marker = match.group(1)
             if open_start < 0:
                 open_start, open_marker = match.start(), marker
-            elif marker[0] == open_marker[0] and len(marker) >= len(open_marker):
+            elif (
+                marker[0] == open_marker[0]
+                and len(marker) >= len(open_marker)
+                and match.group(2) is not None
+            ):
                 regions.append((open_start, match.end()))
                 open_start, open_marker = -1, ""
             pos = match.end()
         if open_start >= 0:
             regions.append((open_start, len(content)))
         return regions
-
-    @classmethod
-    def _find_think_end(cls, content: str, start: int) -> int | None:
-        """Index just past the first `</think>` outside a code fence, or None."""
-        regions = cls._fenced_regions(content)
-        for match in cls._THINK_END.finditer(content, start):
-            if not any(begin <= match.start() < end for begin, end in regions):
-                return match.end()
-        return None
 
     @classmethod
     def _find_prefilled_think_end(cls, content: str) -> re.Match | None:
@@ -949,30 +952,9 @@ class OpenAILargeLanguageModel(OAICompatLargeLanguageModel):
             result.message.content = "<think>\n" + content
         return result
 
-    @classmethod
-    def _strip_think_blocks(cls, content: str) -> str:
-        """Drop every `<think>...</think>` block, ending each at a real delimiter.
-
-        Restoration and filtering have to agree on where reasoning ends, otherwise a
-        closing tag quoted inside a fenced example truncates the block early and leaves
-        the rest of the reasoning in the answer.
-        """
-        parts: list[str] = []
-        pos = 0
-        while True:
-            opening = content.find("<think>", pos)
-            if opening < 0:
-                parts.append(content[pos:])
-                return "".join(parts)
-            end = cls._find_think_end(content, opening + len("<think>"))
-            if end is None:
-                # Unclosed block: keep it verbatim, as the non-greedy pattern did.
-                parts.append(content[pos:])
-                return "".join(parts)
-            parts.append(content[pos:opening])
-            # The previous pattern also swallowed the whitespace that followed the tag.
-            rest = content[end:]
-            pos = end + (len(rest) - len(rest.lstrip()))
+    @staticmethod
+    def _strip_think_blocks(content: str) -> str:
+        return ThinkFilter().feed(content, complete=True)
 
     @staticmethod
     def _restore_prefilled_think_stream(stream: Generator) -> Generator:
@@ -1006,73 +988,51 @@ class OpenAILargeLanguageModel(OAICompatLargeLanguageModel):
             yield from held
 
     def _filter_thinking_result(self, result: LLMResult) -> LLMResult:
-        """Filter thinking content from non-streaming result"""
-        if result.message and result.message.content:
-            content = result.message.content
-            if isinstance(content, str) and "<think>" in content:
-                filtered_content = self._strip_think_blocks(content)
-                if filtered_content != content:
-                    result.message.content = filtered_content
+        content = result.message.content if result.message else None
+        if isinstance(content, str) and "<think>" in content:
+            result.message.content = self._strip_think_blocks(content)
         return result
 
     def _filter_thinking_stream(self, stream: Generator) -> Generator:
-        """Filter thinking content from streaming result"""
-        buffer = ""
-        in_thinking = False
-        strip_leading_whitespace = False
-        held_chunk = None
+        """Filter text once per delta, preserving tool calls and terminal metadata."""
+        parser = ThinkFilter()
+        previous = None
+
+        def flush_pending() -> Generator:
+            # An unfinished literal "<th" must precede tool calls or final usage.
+            if previous is not None and (tail := parser.flush()):
+                model, index = previous
+                yield LLMResultChunk(
+                    model=model,
+                    delta=LLMResultChunkDelta(
+                        index=index, message=AssistantPromptMessage(content=tail)
+                    ),
+                )
 
         for chunk in stream:
-            if chunk.delta and chunk.delta.message and chunk.delta.message.content:
-                content = chunk.delta.message.content
-                buffer += content
-
-                if not in_thinking:
-                    # Detect start of thinking block
-                    if buffer.startswith("<think>"):
-                        in_thinking = True
-                        held_chunk = None
-                    elif "<think>".startswith(buffer):
-                        # The opening tag may be split across chunks, e.g. "<" + "think>"
-                        held_chunk = chunk
-                        continue
-
-                if in_thinking:
-                    # Detect end of thinking block
-                    if "</think>" not in buffer:
-                        continue
-                    # Remove thinking block and continue with remaining content
-                    end_idx = buffer.find("</think>") + len("</think>")
-                    buffer = buffer[end_idx:]
-                    in_thinking = False
-                    strip_leading_whitespace = True
-
-                # Skip whitespace after </think>, which may arrive in later chunks
-                if strip_leading_whitespace:
-                    buffer = buffer.lstrip()
-                    if not buffer:
-                        continue
-                    strip_leading_whitespace = False
-
-                held_chunk = None
-                chunk.delta.message.content = buffer
-                buffer = ""
+            delta = chunk.delta
+            message = delta.message
+            content = message.content
+            boundary = delta.finish_reason or delta.usage or message.tool_calls
+            if not isinstance(content, str) or not content:
+                if boundary:
+                    yield from flush_pending()
                 yield chunk
-            else:
-                # Flush content held as a possible opening tag before chunks without content,
-                # such as the final chunk with finish_reason and usage
-                if held_chunk is not None:
-                    held_chunk.delta.message.content = buffer
-                    yield held_chunk
-                    held_chunk = None
-                    buffer = ""
-                # Yield chunks without content as-is
+                continue
+
+            previous = chunk.model, delta.index
+            # Each chat delta passes through the wrapper before the SDK yields it.
+            # An empty string denotes reasoning alone, including an SDK-added close.
+            raw = self._unwrapped_content if self._unwrapped_content is not None else content
+            text = parser.feed(raw)
+            if boundary:
+                text += parser.flush()
+            if text or boundary:
+                if text != content:
+                    message.content = text
                 yield chunk
 
-        # Flush content held as a possible opening tag when the stream ends
-        if held_chunk is not None:
-            held_chunk.delta.message.content = buffer
-            yield held_chunk
+        yield from flush_pending()
 
     def _handle_generate_response(
         self,
