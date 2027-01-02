@@ -1,0 +1,206 @@
+provider: lazu
+label:
+  en_US: Lazu
+  zh_Hans: Lazu
+description:
+  en_US: Unified AI gateway (hosted lazu.ai or self-hosted) for Claude, GPT, Gemini, DeepSeek, Kimi, and embedding models with per-key budgets.
+  zh_Hans: 统一 AI 网关（支持托管版 lazu.ai 或自托管），一把 Key 调用 Claude、GPT、Gemini、DeepSeek、Kimi 与向量模型，支持按 Key 硬预算。
+icon_small:
+  en_US: icon.svg
+icon_small_dark:
+  en_US: icon-dark.svg
+icon_large:
+  en_US: icon.svg
+icon_large_dark:
+  en_US: icon-dark.svg
+background: "#FAFAFA"
+help:
+  title:
+    en_US: Get your API key from Lazu
+    zh_Hans: 获取 Lazu API Key
+  url:
+    en_US: https://lazu.ai/console/keys
+    zh_Hans: https://lazu.ai/console/keys
+supported_model_types:
+  - llm
+  - text-embedding
+configurate_methods:
+  - predefined-model
+  - customizable-model
+provider_credential_schema:
+  credential_form_schemas:
+    - variable: api_key
+      label:
+        en_US: API Key
+        zh_Hans: API Key
+      type: secret-input
+      required: true
+      placeholder:
+        en_US: Enter your Lazu API key (sk-...)
+        zh_Hans: 输入您的 Lazu API Key（sk-...）
+    - variable: endpoint_url
+      label:
+        en_US: API Base URL (optional)
+        zh_Hans: API 地址（可选）
+      type: text-input
+      required: false
+      default: https://api.lazu.ai/v1
+      placeholder:
+        en_US: https://api.lazu.ai/v1
+        zh_Hans: https://api.lazu.ai/v1
+      help:
+        en_US: Defaults to https://api.lazu.ai/v1. Set your own host (e.g. http://localhost:3001/v1) for self-hosted Lazu.
+        zh_Hans: 默认为 https://api.lazu.ai/v1。若使用自托管 Lazu，请填写自托管网关地址（例如 http://localhost:3001/v1）。
+model_credential_schema:
+  model:
+    label:
+      en_US: Model Name
+      zh_Hans: 模型名称
+    placeholder:
+      en_US: Model ID from /v1/models, e.g. deepseek-flash
+      zh_Hans: 来自 /v1/models 的模型 ID，例如 deepseek-flash
+  credential_form_schemas:
+    - variable: mode
+      show_on:
+        - variable: __model_type
+          value: llm
+      label:
+        en_US: Completion mode
+        zh_Hans: 对话类型
+      type: select
+      required: true
+      default: chat
+      options:
+        - value: chat
+          label:
+            en_US: Chat
+            zh_Hans: 对话
+        - value: completion
+          label:
+            en_US: Completion
+            zh_Hans: 补全
+    - variable: context_size
+      show_on:
+        - variable: __model_type
+          value: llm
+      label:
+        en_US: Model context size
+        zh_Hans: 模型上下文长度
+      type: text-input
+      required: true
+      default: "128000"
+      placeholder:
+        en_US: Enter the model context size
+        zh_Hans: 输入模型上下文长度
+    - variable: max_tokens_to_sample
+      show_on:
+        - variable: __model_type
+          value: llm
+      label:
+        en_US: Upper bound for max tokens
+        zh_Hans: 最大输出 Token 上限
+      type: text-input
+      required: false
+      default: "16384"
+    - variable: function_calling_type
+      show_on:
+        - variable: __model_type
+          value: llm
+      label:
+        en_US: Function Call Type
+        zh_Hans: 函数调用类型
+      type: select
+      required: false
+      default: tool_call
+      options:
+        - value: tool_call
+          label:
+            en_US: Tool Call
+            zh_Hans: 工具调用
+        - value: function_call
+          label:
+            en_US: Function Call
+            zh_Hans: 函数调用
+        - value: no_call
+          label:
+            en_US: Not Support
+            zh_Hans: 不支持
+    - variable: stream_function_calling
+      show_on:
+        - variable: __model_type
+          value: llm
+      label:
+        en_US: Stream function calling
+        zh_Hans: 流式函数调用
+      type: select
+      required: false
+      default: supported
+      options:
+        - value: supported
+          label:
+            en_US: Support
+            zh_Hans: 支持
+        - value: not_supported
+          label:
+            en_US: Not Support
+            zh_Hans: 不支持
+    - variable: vision_support
+      show_on:
+        - variable: __model_type
+          value: llm
+      label:
+        en_US: Vision Support
+        zh_Hans: 视觉支持
+      type: select
+      required: false
+      default: support
+      options:
+        - value: support
+          label:
+            en_US: Support
+            zh_Hans: 支持
+        - value: no_support
+          label:
+            en_US: Not Support
+            zh_Hans: 不支持
+    - variable: context_size
+      show_on:
+        - variable: __model_type
+          value: text-embedding
+      label:
+        en_US: Model context size
+        zh_Hans: 模型上下文长度
+      type: text-input
+      required: true
+      default: "8191"
+      placeholder:
+        en_US: Enter the model context size
+        zh_Hans: 输入模型上下文长度
+    - variable: max_chunks
+      show_on:
+        - variable: __model_type
+          value: text-embedding
+      label:
+        en_US: Model max chunks per batch
+        zh_Hans: 每批最大分块数
+      type: text-input
+      required: true
+      default: "32"
+      placeholder:
+        en_US: Enter the maximum number of chunks per batch
+        zh_Hans: 输入每批次最大分块数量
+models:
+  llm:
+    position: models/llm/_position.yaml
+    predefined:
+      - models/llm/*.yaml
+  text_embedding:
+    position: models/text_embedding/_position.yaml
+    predefined:
+      - models/text_embedding/*.yaml
+extra:
+  python:
+    provider_source: provider/lazu.py
+    model_sources:
+      - models/llm/llm.py
+      - models/text_embedding/text_embedding.py

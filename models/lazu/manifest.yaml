@@ -1,0 +1,38 @@
+version: 0.0.1
+type: plugin
+author: langgenius
+name: lazu
+label:
+  en_US: Lazu
+  zh_Hans: Lazu
+description:
+  en_US: Connect Dify to Lazu (hosted lazu.ai or self-hosted gateway) for Claude, GPT, Gemini, DeepSeek, Kimi, and embedding models with per-key budgets and usage records.
+  zh_Hans: 连接 Lazu（托管版 lazu.ai 或自托管开源网关），通过一把 Key 调用 Claude、GPT、Gemini、DeepSeek、Kimi 与向量模型，支持按 Key 硬预算与逐次调用账本。
+icon: icon.svg
+icon_dark: icon-dark.svg
+resource:
+  memory: 268435456
+  permission:
+    model:
+      enabled: true
+      llm: true
+      text_embedding: true
+      rerank: false
+      tts: false
+      speech2text: false
+      moderation: false
+plugins:
+  models:
+    - provider/lazu.yaml
+meta:
+  version: 0.0.1
+  arch:
+    - amd64
+    - arm64
+  runner:
+    language: python
+    version: "3.12"
+    entrypoint: main
+created_at: 2027-01-02T10:15:00.000000-08:00
+privacy: PRIVACY.md
+verified: false
